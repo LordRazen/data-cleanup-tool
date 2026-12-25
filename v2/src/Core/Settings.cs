@@ -36,13 +36,15 @@ namespace PhotoSorter.Core
         [DataMember] public string LastFolder { get; set; }
         [DataMember] public List<string> RecentFolders { get; set; }
         [DataMember] public List<FolderTargets> TargetsByFolder { get; set; }
+        /// <summary>Folders marked as "Hauptordner", the latest first.</summary>
+        [DataMember] public List<string> BaseFolders { get; set; }
         [DataMember] public double ThumbSize { get; set; }
         [DataMember] public int SortIndex { get; set; }
         [DataMember] public bool SortDescending { get; set; }
         [DataMember] public double WindowWidth { get; set; }
         [DataMember] public double WindowHeight { get; set; }
         [DataMember] public bool Maximized { get; set; }
-        [DataMember] public bool HideStrip { get; set; }
+        [DataMember] public bool ShowStrip { get; set; }
 
         static string FilePath { get { return Path.Combine(DataFolder, "settings.json"); } }
 
@@ -50,6 +52,7 @@ namespace PhotoSorter.Core
         {
             if (RecentFolders == null) RecentFolders = new List<string>();
             if (TargetsByFolder == null) TargetsByFolder = new List<FolderTargets>();
+            if (BaseFolders == null) BaseFolders = new List<string>();
             if (ThumbSize < 100 || ThumbSize > 260) ThumbSize = 160;
             if (WindowWidth < 900) WindowWidth = 1400;
             if (WindowHeight < 560) WindowHeight = 860;
@@ -80,6 +83,8 @@ namespace PhotoSorter.Core
                     Place(TargetsOf(Path.GetDirectoryName(to)), Path.GetFileName(to), t.Number);
                 }
             }
+            for (int i = 0; i < BaseFolders.Count; i++)
+                if (FileOps.IsInside(BaseFolders[i], from)) BaseFolders[i] = to + BaseFolders[i].Substring(from.Length);
             foreach (FolderTargets f in TargetsByFolder)
                 if (FileOps.IsInside(f.Folder, from)) f.Folder = to + f.Folder.Substring(from.Length);
         }

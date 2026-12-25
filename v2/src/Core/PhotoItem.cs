@@ -54,6 +54,7 @@ namespace PhotoSorter.Core
         public void ReloadThumb()
         {
             Version++;
+            if (thumb == null && !Requested) return; // not visible yet
             ThumbnailLoader.Request(this);
         }
 

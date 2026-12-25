@@ -1,12 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 
 namespace PhotoSorter.Core
 {
-    /// <summary>One change on disk. Turns == 0: From was moved to To. Otherwise From was rotated.</summary>
+    /// <summary>One change on disk. Turns == 0: From was moved to To. Otherwise the display of From was turned.</summary>
     public class Step
     {
         public string From;
@@ -23,7 +24,7 @@ namespace PhotoSorter.Core
     {
         public string Label;
         /// <summary>Set if the move had to create its destination folder.</summary>
-        public string CreatedFolder;
+        public List<string> CreatedFolders = new List<string>();
         /// <summary>Numbered folders that were removed, so that undo can restore the numbers.</summary>
         public List<KeyValuePair<string, int>> Numbered = new List<KeyValuePair<string, int>>();
         public List<Step> Steps = new List<Step>();
@@ -121,7 +122,7 @@ namespace PhotoSorter.Core
                 if (!Directory.Exists(newParent))
                 {
                     Directory.CreateDirectory(newParent);
-                    op.CreatedFolder = newParent;
+                    op.CreatedFolders.Add(newParent);
                 }
                 MoveFolderStep(op, path, UniqueFolder(Path.Combine(newParent, name)));
             });
@@ -203,6 +204,7 @@ namespace PhotoSorter.Core
             Log("MOVED", from, to);
         }
 
+
         public static Operation MoveTo(IList<string> files, string folder, string label)
         {
             Operation op = new Operation { Label = label };
@@ -214,8 +216,7 @@ namespace PhotoSorter.Core
                     if (Same(Path.GetDirectoryName(file), folder.TrimEnd('\\'))) return;
                     if (!Directory.Exists(folder))
                     {
-                        Directory.CreateDirectory(folder);
-                        op.CreatedFolder = folder;
+                        CreateFolder(op, folder);
                     }
                     Move(op, file, UniquePath(Path.Combine(folder, Path.GetFileName(file))));
                 });
@@ -234,8 +235,7 @@ namespace PhotoSorter.Core
                 {
                     if (!Directory.Exists(folder))
                     {
-                        Directory.CreateDirectory(folder);
-                        op.CreatedFolder = folder;
+                        CreateFolder(op, folder);
                     }
                     string to = UniquePath(Path.Combine(folder, Path.GetFileName(file)));
                     File.Copy(file, to, false);
@@ -272,17 +272,26 @@ namespace PhotoSorter.Core
         }
 
         /// <summary>Only removes a folder that the operation itself created and that is empty again.</summary>
+        /// <summary>Remembers the parents that had to be made as well, the innermost first, so that undo can remove all of them.</summary>
+        static void CreateFolder(Operation op, string folder)
+        {
+            List<string> missing = new List<string>();
+            for (string d = folder; d != null && !Directory.Exists(d); d = Path.GetDirectoryName(d.TrimEnd('\\'))) missing.Add(d);
+            Directory.CreateDirectory(folder);
+            op.CreatedFolders.AddRange(missing);
+        }
+
         static void RemoveCreatedFolder(Operation op)
         {
-            try
-            {
-                if (op.CreatedFolder == null || !Directory.Exists(op.CreatedFolder)) return;
-                foreach (string entry in Directory.EnumerateFileSystemEntries(op.CreatedFolder)) return;
-                Directory.Delete(op.CreatedFolder, false);
-                Log("EMPTY_FOLDER_REMOVED", op.CreatedFolder, "");
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            foreach (string folder in op.CreatedFolders)
+                try
+                {
+                    if (!Directory.Exists(folder) || Directory.EnumerateFileSystemEntries(folder).Any()) continue;
+                    Directory.Delete(folder, false);
+                    Log("EMPTY_FOLDER_REMOVED", folder, "");
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
         }
 
         /// <summary>newNames contains full file names including the extension.</summary>
@@ -322,6 +331,7 @@ namespace PhotoSorter.Core
             return op;
         }
 
+        /// <summary>Turns only the display. The files stay as they are.</summary>
         public static Operation Rotate(IList<string> files, int turns)
         {
             Operation op = new Operation();
@@ -330,12 +340,12 @@ namespace PhotoSorter.Core
                 string file = f;
                 Try(op, file, delegate
                 {
-                    ImageTools.Rotate(file, turns);
+                    ViewTurns.Add(file, turns);
                     op.Steps.Add(new Step { From = file, To = file, Turns = turns });
-                    Log("ROTATED", file, (turns * 90).ToString());
+                    Log("VIEW_TURNED", file, (turns * 90).ToString());
                 });
             }
-            op.Label = op.Steps.Count != 1 ? op.Steps.Count + " Dateien gedreht" : VideoFile.CanRotate(op.Steps[0].To) ? "Video gedreht" : "Bild gedreht";
+            op.Label = (op.Steps.Count == 1 ? "Bild" : op.Steps.Count + " Bilder") + " in der Anzeige gedreht";
             return op;
         }
 
@@ -350,9 +360,9 @@ namespace PhotoSorter.Core
                 {
                     if (s.Turns != 0)
                     {
-                        ImageTools.Rotate(s.To, -s.Turns);
+                        ViewTurns.Add(s.To, -s.Turns);
                         op.Steps.Add(new Step { From = s.To, To = s.To, Turns = -s.Turns });
-                        Log("ROTATED", s.To, (-s.Turns * 90).ToString());
+                        Log("VIEW_TURNED_BACK", s.To, "");
                         return;
                     }
                     if (s.IsRemoved)

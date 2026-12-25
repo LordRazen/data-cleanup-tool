@@ -1,0 +1,2 @@
+- Diashowfunktion?
+- Wird mein Tool zur Datenverwaltung... mit Merkfunktion, Datenbank wegen hashes etc?

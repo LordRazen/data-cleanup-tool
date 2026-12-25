@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -45,13 +44,8 @@ namespace PhotoSorter.Core
             }
         }
 
-        static bool UsesPixelRotation(string path)
-        {
-            string e = Path.GetExtension(path).ToLowerInvariant();
-            return e == ".png" || e == ".bmp";
-        }
-
-        public static bool CanRotate(string path) { return UsesOrientationTag(path) || UsesPixelRotation(path) || VideoFile.CanRotate(path); }
+        /// <summary>Only the display is turned, so every picture format works. Videos are shown as their header says.</summary>
+        public static bool CanRotate(string path) { return KindOf(path) == MediaKind.Photo; }
 
         static FileStream OpenShared(string path)
         {
@@ -74,6 +68,11 @@ namespace PhotoSorter.Core
                 small.Freeze();
                 return small;
             }
+            if (IsRaw(path))
+            {
+                BitmapSource inside = LoadEmbedded(path, maxEdge);
+                if (inside != null) return Orient(inside, ShownOrientation(path));
+            }
             try
             {
                 return LoadWic(path, maxEdge, BitmapCreateOptions.None);
@@ -81,13 +80,35 @@ namespace PhotoSorter.Core
             catch (Exception)
             {
                 try { return LoadWic(path, maxEdge, BitmapCreateOptions.IgnoreColorProfile); }
-                catch (Exception) { return ShellInterop.GetThumbnail(path, Math.Min(maxEdge, 1024)); }
+                catch (Exception)
+                {
+                    // Explorer has already applied the rotation the camera noted.
+                    BitmapSource known = ShellInterop.GetThumbnail(path, Math.Min(maxEdge, 1024));
+                    return known == null ? null : Orient(known, ExifTools.Turn(1, ViewTurns.Get(path)));
+                }
             }
+        }
+
+        /// <summary>Preview the camera stored in the RAW file, null if there is none.</summary>
+        static BitmapSource LoadEmbedded(string path, int maxEdge)
+        {
+            try
+            {
+                byte[] jpeg = RawPreview.Read(path, maxEdge);
+                if (jpeg == null) return null;
+                try { return Decode(new MemoryStream(jpeg), maxEdge, BitmapCreateOptions.None); }
+                catch (Exception) { return Decode(new MemoryStream(jpeg), maxEdge, BitmapCreateOptions.IgnoreColorProfile); }
+            }
+            catch (Exception) { return null; } // damaged: the other ways are tried
         }
 
         static BitmapSource LoadWic(string path, int maxEdge, BitmapCreateOptions options)
         {
-            using (FileStream fs = OpenShared(path))
+            using (FileStream fs = OpenShared(path)) return Orient(Decode(fs, maxEdge, options), ShownOrientation(path));
+        }
+
+        static BitmapSource Decode(Stream fs, int maxEdge, BitmapCreateOptions options)
+        {
             {
                 BitmapFrame frame = BitmapDecoder.Create(fs, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
                 int w = frame.PixelWidth, h = frame.PixelHeight;
@@ -103,11 +124,7 @@ namespace PhotoSorter.Core
                 img.StreamSource = fs;
                 img.EndInit();
                 img.Freeze();
-
-                int orientation = 1;
-                DateTime? taken;
-                if (UsesOrientationTag(path)) ExifTools.Read(path, out orientation, out taken);
-                return Orient(img, orientation);
+                return img;
             }
         }
 
@@ -132,93 +149,69 @@ namespace PhotoSorter.Core
         {
             ImageDetails d = new ImageDetails();
             int turns, w, h;
-            if (VideoFile.Read(path, out turns, out w, out h)) { d.Width = turns % 2 == 0 ? w : h; d.Height = turns % 2 == 0 ? h : w; }
+            if (VideoFile.Read(path, out turns, out w, out h))
+            {
+                bool turned = ShownOrientation(path) >= 5;
+                d.Width = turned ? h : w;
+                d.Height = turned ? w : h;
+            }
             if (KindOf(path) != MediaKind.Photo) return d;
             int orientation;
-            ExifTools.Read(path, out orientation, out d.Taken);
+            ExifTools.Read(path, out orientation, out d.Taken, out d.Camera);
+            if (IsRaw(path))
+            {
+                // Windows often knows no decoder, or only sees the small preview.
+                try { RawPreview.ReadSize(path, out d.Width, out d.Height); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                if (d.Width > 0)
+                {
+                    if (ShownOrientation(path) >= 5) { int x = d.Width; d.Width = d.Height; d.Height = x; }
+                    return d;
+                }
+            }
             try
             {
                 using (FileStream fs = OpenShared(path))
                 {
                     BitmapFrame f = BitmapDecoder.Create(fs, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
-                    bool swap = UsesOrientationTag(path) && orientation >= 5;
+                    bool swap = ShownOrientation(path) >= 5;
                     d.Width = swap ? f.PixelHeight : f.PixelWidth;
                     d.Height = swap ? f.PixelWidth : f.PixelHeight;
                     BitmapMetadata m = f.Metadata as BitmapMetadata;
-                    if (m != null) d.Camera = m.CameraModel;
+                    if (m != null) d.Camera = m.CameraModel ?? d.Camera;
                 }
             }
             catch (Exception) { } // metadata is optional, damaged files still have to be sortable
             return d;
         }
 
-        /// <summary>Turns a file clockwise. JPEG/TIFF via orientation tag, PNG/BMP by rewriting the pixels losslessly.</summary>
-        public static void Rotate(string path, int quarterTurns)
-        {
-            int turns = ((quarterTurns % 4) + 4) % 4;
-            if (turns == 0) return;
-            if (!CanRotate(path)) throw new NotSupportedException("Dieses Format kann nicht verlustfrei gedreht werden.");
+        static readonly int[] OrientationOfTurns = { 1, 6, 3, 8 };
 
-            if (VideoFile.CanRotate(path)) { VideoFile.Rotate(path, turns); return; }
-            byte[] source = File.ReadAllBytes(path);
-            byte[] result;
-            if (UsesOrientationTag(path))
+        /// <summary>EXIF value 1 to 8 stored in the file, also for videos. 1 = nothing to turn.</summary>
+        public static int StoredOrientation(string path)
+        {
+            int orientation = 1, turns, w, h;
+            DateTime? taken;
+            if (UsesOrientationTag(path)) ExifTools.Read(path, out orientation, out taken);
+            else if (VideoFile.Read(path, out turns, out w, out h)) orientation = OrientationOfTurns[turns];
+            else if (IsRaw(path))
             {
-                int orientation; DateTime? taken;
-                ExifTools.Read(path, out orientation, out taken);
-                result = ExifTools.SetOrientation(source, ExifTools.Turn(orientation, turns));
+                try { orientation = RawPreview.ReadOrientation(path); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
             }
-            else result = RotatePixels(path, source, turns);
-            ReplaceContent(path, result);
+            return orientation;
         }
 
-        static byte[] RotatePixels(string path, byte[] source, int turns)
+        /// <summary>What the camera noted plus the turns of the user. The file stays as it is.</summary>
+        public static int ShownOrientation(string path)
         {
-            bool png = Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase);
-            if (png && Encoding.ASCII.GetString(source, 0, Math.Min(source.Length, 4096)).Contains("acTL"))
-                throw new NotSupportedException("Animierte PNG-Dateien können nicht gedreht werden.");
-            using (MemoryStream input = new MemoryStream(source))
-            using (MemoryStream output = new MemoryStream())
-            {
-                BitmapFrame f = BitmapDecoder.Create(input, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
-                BitmapEncoder enc;
-                if (png) enc = new PngBitmapEncoder(); else enc = new BmpBitmapEncoder();
-                BitmapMetadata meta = null;
-                if (png && f.Metadata != null) meta = (BitmapMetadata)f.Metadata.Clone();
-                enc.Frames.Add(BitmapFrame.Create(new TransformedBitmap(f, new RotateTransform(turns * 90)), null, meta, png ? f.ColorContexts : null));
-                enc.Save(output);
-                return output.ToArray();
-            }
+            int stored = StoredOrientation(path);
+            return CanRotate(path) ? ExifTools.Turn(stored, ViewTurns.Get(path)) : stored;
         }
 
-        /// <summary>Writes a complete new file first and only then swaps it in. Keeps the file dates.</summary>
-        static void ReplaceContent(string path, byte[] content)
-        {
-            if ((File.GetAttributes(path) & FileAttributes.ReadOnly) != 0)
-                throw new UnauthorizedAccessException("Die Datei ist schreibgeschützt.");
-            DateTime created = File.GetCreationTimeUtc(path), modified = File.GetLastWriteTimeUtc(path);
-            string id = Guid.NewGuid().ToString("N").Substring(0, 8);
-            string temp = path + "." + id + ".new", backup = path + "." + id + ".bak";
-            try
-            {
-                using (FileStream fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
-                {
-                    fs.Write(content, 0, content.Length);
-                    fs.Flush(true);
-                }
-                File.SetCreationTimeUtc(temp, created);
-                File.SetLastWriteTimeUtc(temp, modified);
-                FileOps.MoveWithRetry(path, backup);
-                try { File.Move(temp, path); }
-                catch { File.Move(backup, path); throw; }
-                // NTFS may carry over the creation time of the replaced name, so set it again.
-                File.SetCreationTimeUtc(path, created);
-                File.Delete(backup);
-            }
-            finally
-            {
-                if (File.Exists(temp)) File.Delete(temp);
-            }
-        }
+        /// <summary>Quarter turns of a displayed video.</summary>
+        public static int ShownTurns(string path) { return Math.Max(0, Array.IndexOf(OrientationOfTurns, ShownOrientation(path))); }
     }
 }

@@ -7,7 +7,7 @@ namespace PhotoSorter.Core
 {
     /// <summary>
     /// Favourites are copies in _BestOf. A copy keeps the modification time of its original, which
-    /// links the two without a database, even after the original was moved, rotated or renamed.
+    /// links the two without a database, even after the original was moved or renamed.
     /// </summary>
     public static class Favorites
     {
@@ -37,7 +37,7 @@ namespace PhotoSorter.Core
         {
             if (!FileOps.Same(Path.GetExtension(p.Name), copy.Extension)) return false;
             if (copy.Length == p.Size) return true;
-            // Rotating changes the size. The name may have got a number because of a conflict.
+            // Editing with another program can change the size. The name may have got a number because of a conflict.
             string stem = Path.GetFileNameWithoutExtension(p.Name), other = Path.GetFileNameWithoutExtension(copy.Name);
             if (FileOps.Same(stem, other)) return true;
             int number;

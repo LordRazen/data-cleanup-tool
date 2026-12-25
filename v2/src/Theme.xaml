@@ -9,6 +9,9 @@
     <SolidColorBrush x:Key="Text" Color="#EDEDEF" />
     <SolidColorBrush x:Key="Muted" Color="#A3A3AB" />
     <SolidColorBrush x:Key="Accent" Color="#F2A65A" />
+    <SolidColorBrush x:Key="System" Color="#6CB2F5" />
+    <SolidColorBrush x:Key="Base" Color="#6FCF8A" />
+    <SolidColorBrush x:Key="Outside" Color="#85858E" />
     <SolidColorBrush x:Key="AccentSoft" Color="#33F2A65A" />
     <SolidColorBrush x:Key="OnAccent" Color="#1C1206" />
     <SolidColorBrush x:Key="Danger" Color="#F07A6E" />
@@ -103,7 +106,7 @@
             <DataTrigger Binding="{Binding IsFavorite}" Value="True">
                 <Setter Property="Content" Value="&#xE735;" />
                 <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                <Setter Property="ToolTip" Value="Kein Favorit mehr: Kopie aus _BestOf nach _ToDelete verschieben (+)" />
+                <Setter Property="ToolTip" Value="Kein Favorit mehr: Kopie aus _BestOf nach __ToDelete verschieben (+)" />
             </DataTrigger>
         </Style.Triggers>
     </Style>
@@ -412,4 +415,90 @@
             </Setter.Value>
         </Setter>
     </Style>
+
+    <!-- Large handle, the filled part shows the value. The whole height reacts to the mouse. -->
+    <Style x:Key="BigSlider" TargetType="Slider">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Slider">
+                    <Grid Background="Transparent" Height="40">
+                        <Border Height="8" CornerRadius="4" Background="#4A4A50" />
+                        <Track x:Name="PART_Track">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Focusable="False" Command="Slider.DecreaseLarge">
+                                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Grid Background="Transparent"><Border Height="8" CornerRadius="4,0,0,4" Background="{StaticResource Accent}" Margin="0,0,-8,0" /></Grid></ControlTemplate></RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent" Width="26" Height="40"><Ellipse x:Name="Knob" Width="24" Height="24" Fill="{StaticResource Text}" Stroke="#0A0A0B" StrokeThickness="1" /></Grid></ControlTemplate></Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                            <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Blank}" Command="Slider.IncreaseLarge" /></Track.IncreaseRepeatButton>
+                        </Track>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="Link" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource System}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="Transparent">
+                        <TextBlock x:Name="T" Text="{TemplateBinding Content}" TextWrapping="Wrap" />
+                    </Border>
+                    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="T" Property="TextDecorations" Value="Underline" /></Trigger></ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Looks like a key of a keyboard: raised, with its edge visible below. Without text there is no key. -->
+    <Style x:Key="KeyCap" TargetType="ContentControl">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{StaticResource Text}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Border Background="#0A0A0B" CornerRadius="5" Padding="0,0,0,3">
+                        <Border Background="#3C3C41" BorderBrush="#5A5A61" BorderThickness="1" CornerRadius="5" MinWidth="20" Height="19" Padding="5,0">
+                            <TextBlock Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Content" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+            <Trigger Property="Content" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Picture of a file: grid, film strip and dialog. Without a thumbnail the type is shown. -->
+    <DataTemplate x:Key="Picture">
+        <Grid>
+            <StackPanel VerticalAlignment="Center">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding Thumb}" Value="{x:Null}" /><Condition Binding="{Binding IsVideo}" Value="False" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <TextBlock Text="&#xEB9F;" FontFamily="{StaticResource Icons}" FontSize="26" Foreground="#6A6A72" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding Badge}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+            </StackPanel>
+            <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+            <Border Visibility="{Binding IsVideo, Converter={StaticResource BoolToVis}}" Background="#B0000000" CornerRadius="16" Width="32" Height="32" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="&#xE768;" FontFamily="{StaticResource Icons}" FontSize="13" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+        </Grid>
+    </DataTemplate>
 </ResourceDictionary>

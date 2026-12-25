@@ -11,7 +11,7 @@ namespace PhotoSorter.Core
 {
     /// <summary>
     /// Takes a picture out of a video with the player of Windows. Explorer has no thumbnails for many
-    /// videos, e.g. from an iPhone, and keeps outdated ones after turning.
+    /// videos, e.g. from an iPhone.
     /// </summary>
     public static class VideoFrames
     {
@@ -21,7 +21,7 @@ namespace PhotoSorter.Core
         static readonly object state = new object();
         static int holds;
         static Dispatcher worker;
-        // Pictures before turning. The key survives moving, renaming and turning a file.
+        // Pictures before turning. The key survives moving and renaming a file.
         static readonly Dictionary<string, BitmapSource> cache = new Dictionary<string, BitmapSource>();
         static readonly Queue<string> order = new Queue<string>();
 
@@ -49,8 +49,8 @@ namespace PhotoSorter.Core
                     break;
                 }
             }
-            int turns, w, h;
-            if (!VideoFile.Read(path, out turns, out w, out h) || turns == 0) return frame;
+            int turns = ImageTools.ShownTurns(path);
+            if (turns == 0) return frame;
             BitmapSource r = new CachedBitmap(new TransformedBitmap(frame, new RotateTransform(turns * 90)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
             r.Freeze();
             return r;

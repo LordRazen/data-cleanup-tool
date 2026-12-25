@@ -2,19 +2,17 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Threading;
 
 namespace PhotoSorter.Core
 {
     /// <summary>
-    /// Rotation of MP4 and MOV files. It is stored as a matrix in the header of the video track (tkhd).
-    /// Changing it leaves picture and sound untouched.
+    /// Rotation of MP4 and MOV files. It is stored as a matrix in the header of the video track (tkhd). Only reads.
     /// </summary>
     public static class VideoFile
     {
-        class Track { public long Matrix; public int Width, Height, Turns; }
+        class Track { public int Width, Height, Turns; }
 
-        public static bool CanRotate(string path)
+        static bool HasHeader(string path)
         {
             switch (Path.GetExtension(path).ToLowerInvariant())
             {
@@ -27,7 +25,7 @@ namespace PhotoSorter.Core
         public static bool Read(string path, out int turns, out int width, out int height)
         {
             turns = width = height = 0;
-            if (!CanRotate(path)) return false;
+            if (!HasHeader(path)) return false;
             try
             {
                 using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -40,45 +38,6 @@ namespace PhotoSorter.Core
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             return false;
-        }
-
-        public static void Rotate(string path, int quarterTurns)
-        {
-            DateTime created = File.GetCreationTimeUtc(path), modified = File.GetLastWriteTimeUtc(path);
-            using (FileStream fs = OpenForWriting(path))
-            {
-                List<Track> tracks = Tracks(fs);
-                if (tracks.Count == 0 || tracks.Exists(t => t.Turns < 0)) throw new InvalidDataException("Dieses Video kann nicht verlustfrei gedreht werden.");
-                foreach (Track t in tracks)
-                {
-                    int n = (((t.Turns + quarterTurns) % 4) + 4) % 4, w = t.Width, h = t.Height;
-                    const int One = 0x10000;
-                    // a b u, c d v, x y w: x and y move the turned picture back to the origin.
-                    int[] m = n == 0 ? new[] { One, 0, 0, 0, One, 0, 0, 0 }
-                        : n == 1 ? new[] { 0, One, 0, -One, 0, 0, h * One, 0 }
-                        : n == 2 ? new[] { -One, 0, 0, 0, -One, 0, w * One, h * One }
-                        : new[] { 0, -One, 0, One, 0, 0, 0, w * One };
-                    byte[] b = new byte[32];
-                    for (int i = 0; i < 8; i++)
-                        for (int k = 0; k < 4; k++) b[i * 4 + k] = (byte)(m[i] >> (24 - 8 * k));
-                    fs.Position = t.Matrix;
-                    fs.Write(b, 0, b.Length);
-                }
-                fs.Flush(true);
-            }
-            File.SetCreationTimeUtc(path, created);
-            File.SetLastWriteTimeUtc(path, modified);
-        }
-
-        /// <summary>The player needs a moment to let go of a file.</summary>
-        static FileStream OpenForWriting(string path)
-        {
-            for (int i = 0; ; i++)
-            {
-                try { return new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read); }
-                catch (IOException) { if (i >= 20) throw; }
-                Thread.Sleep(100);
-            }
         }
 
         static List<Track> Tracks(FileStream fs)
@@ -97,7 +56,7 @@ namespace PhotoSorter.Core
                         long at = tkhd.Start + (Bytes(fs, tkhd.Start, 1)[0] == 1 ? 52 : 40);
                         if (at + 44 > tkhd.End) continue;
                         byte[] b = Bytes(fs, at, 44);
-                        found.Add(new Track { Matrix = at, Width = Int(b, 36) >> 16, Height = Int(b, 40) >> 16, Turns = TurnsOf(Int(b, 0), Int(b, 4), Int(b, 12), Int(b, 16)) });
+                        found.Add(new Track { Width = Int(b, 36) >> 16, Height = Int(b, 40) >> 16, Turns = TurnsOf(Int(b, 0), Int(b, 4), Int(b, 12), Int(b, 16)) });
                     }
                 }
             return found;

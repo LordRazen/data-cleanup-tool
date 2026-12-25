@@ -1,0 +1,50 @@
+<Window x:Class="PhotoSorter.Dialogs.SimilarDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:PhotoSorter.Controls"
+        Title="Ähnliche Bilder" Width="980" Height="760" MinWidth="640" MinHeight="480" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource Panel}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <Grid Margin="22,18,22,20">
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock x:Name="Heading" Text="Ähnliche Bilder" FontSize="17" FontWeight="SemiBold" />
+            <TextBlock Text="Bilder, die kurz nacheinander aufgenommen wurden, zählen als ähnlicher. Klick auf ein Bild nimmt es aus oder wieder dazu." Foreground="{StaticResource Muted}" Margin="0,4,0,0" />
+        </StackPanel>
+        <Border Grid.Row="1" Background="{StaticResource Bg}" CornerRadius="8">
+            <ListBox x:Name="Found" Style="{StaticResource PlainList}" ItemContainerStyle="{StaticResource Tile}" SelectionMode="Multiple" Padding="6" SelectionChanged="OnSelectionChanged"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                <ListBox.ItemsPanel><ItemsPanelTemplate><c:VirtualizingWrapPanel ItemWidth="170" ItemHeight="166" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel ToolTip="{Binding Name}">
+                            <TextBlock DockPanel.Dock="Bottom" Text="{Binding Name}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center" FontSize="12" Margin="0,5,0,0" />
+                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Picture}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+        <StackPanel Grid.Row="2" Margin="0,14,0,0">
+            <DockPanel>
+                <TextBlock Text="Nur sehr ähnliche" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock DockPanel.Dock="Right" Text="Auch entfernt ähnliche" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock x:Name="Percent" DockPanel.Dock="Right" Text="50 %" Width="44" TextAlignment="Right" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,14,0" />
+                <Slider x:Name="Level" Minimum="0" Maximum="100" Value="50" SmallChange="1" LargeChange="5" Style="{StaticResource BigSlider}" Margin="12,0" VerticalAlignment="Center" ValueChanged="OnLevelChanged"
+                        PreviewMouseLeftButtonDown="OnLevelDown" PreviewMouseMove="OnLevelMove" PreviewMouseLeftButtonUp="OnLevelUp" PreviewMouseWheel="OnLevelWheel" ToolTip="Klicken, ziehen oder Mausrad: weiter rechts werden mehr Bilder gefunden" />
+            </DockPanel>
+            <DockPanel Height="22" Margin="0,4,0,0">
+                <ProgressBar x:Name="Bar" DockPanel.Dock="Right" Width="240" Height="6" BorderThickness="0" Background="{StaticResource Raised}" Foreground="{StaticResource Accent}" />
+                <TextBlock x:Name="State" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </StackPanel>
+        <StackPanel Grid.Row="3" Margin="0,10,0,0">
+            <TextBlock x:Name="Place" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+            <TextBox x:Name="Input" Tag="Name des neuen Ordners, zum Beispiel Urlaub" FontSize="14" TextChanged="OnTextChanged" />
+            <TextBlock x:Name="Problem" Foreground="{StaticResource Danger}" TextWrapping="Wrap" MinHeight="18" Margin="0,6" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Abbrechen" IsCancel="True" Margin="0,0,8,0" />
+                <Button x:Name="CreateOnly" Style="{StaticResource Filled}" Content="Nur erstellen" Click="OnCreateOnly" Margin="0,0,8,0" />
+                <Button x:Name="Ok" Style="{StaticResource Primary}" IsDefault="True" Click="OnOk" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Window>
