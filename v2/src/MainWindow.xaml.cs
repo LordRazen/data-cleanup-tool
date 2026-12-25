@@ -58,8 +58,10 @@ namespace PhotoSorter
         string FunctionRoot { get { return BaseFolder ?? mainFolder; } }
         string RejectPath { get { return Below(FunctionRoot, RejectName); } }
         static readonly List<Target> NoFolder = new List<Target>();
-        // Both are below __ToDelete.
-        const string DoubletName = "Doublets", OtherName = "Sonstiges";
+        // All are below __ToDelete.
+        const string DoubletName = "Doublets", OtherName = "Sonstiges", UneditedName = "iPhone-Originale";
+        string UneditedPath { get { return Path.Combine(RejectPath, UneditedName); } }
+        static bool IsUneditedFolder(string path) { return FileOps.Same(Path.GetFileName(path), UneditedName) && FolderNode.IsSortedOutName(Path.GetFileName(Path.GetDirectoryName(path) ?? "")); }
         string DoubletPath { get { return Path.Combine(RejectPath, DoubletName); } }
         /// <summary>Also true for the names of earlier versions, which were beside __ToDelete.</summary>
         static bool IsDoubletFolder(string path)
@@ -536,7 +538,8 @@ namespace PhotoSorter
             // Skip loading while somebody holds down an arrow key.
             await Task.Delay(40);
             if (version != previewVersion) return;
-            if (IsDoubletFolder(Path.GetDirectoryName(item.FilePath))) ShowOriginal(item, version);
+            if (IsDoubletFolder(Path.GetDirectoryName(item.FilePath))) ShowOriginal(item, version, false);
+            else if (IsUneditedFolder(Path.GetDirectoryName(item.FilePath))) ShowOriginal(item, version, true);
             BitmapSource image = null;
             ImageDetails details = null;
             string better = null;
@@ -598,14 +601,16 @@ namespace PhotoSorter
             InfoList.ItemsSource = rows;
         }
 
-        /// <summary>For a file in Doublets: link to the file that was kept.</summary>
-        async void ShowOriginal(PhotoItem item, int version)
+        /// <summary>For a file in Doublets: link to the file that was kept. For an iPhone original: link to the edited version.</summary>
+        async void ShowOriginal(PhotoItem item, int version, bool edited)
         {
             string root = mainFolder;
+            OriginalLabel.Text = edited ? "Bearbeitet" : "Original";
+            OriginalLink.ToolTip = (edited ? "Bearbeitete Version" : "Original") + " im Programm anzeigen";
             OriginalLink.Visibility = Visibility.Collapsed;
             OriginalText.Text = "Wird gesucht …";
             OriginalPanel.Visibility = Visibility.Visible;
-            string path = await Task.Run(() => Originals.Find(item.FilePath, root, () => version != previewVersion));
+            string path = await Task.Run(() => edited ? EditedPairs.Find(item.FilePath, root, () => version != previewVersion) : Originals.Find(item.FilePath, root, () => version != previewVersion));
             if (version != previewVersion) return;
             OriginalText.Text = path == null ? "Nicht gefunden" : "";
             OriginalLink.Content = OriginalLink.Tag = path;
@@ -615,7 +620,7 @@ namespace PhotoSorter
         void OnShowOriginal(object sender, RoutedEventArgs e)
         {
             string path = (string)OriginalLink.Tag;
-            if (!File.Exists(path)) { ShowToast("Das Original liegt nicht mehr dort.", false); return; }
+            if (!File.Exists(path)) { ShowToast("Die Datei liegt nicht mehr dort.", false); return; }
             // Nothing may hide the file.
             Search.Text = "";
             FilterAll.IsChecked = true;
@@ -876,6 +881,7 @@ namespace PhotoSorter
         {
             List<string> paths = all.Select(p => p.FilePath).ToList();
             UpdateSearchButtons();
+            SortUnedited.IsEnabled = folder != null && !IsSortedOut(folder) && EditedPairs.In(paths).Count > 0;
             ShowTidy(TidyVideos, "_Videos", paths);
             ShowTidy(TidyRaw, "_RAW", paths);
             ShowTidy(TidyOther, OtherName, paths);
@@ -965,6 +971,37 @@ namespace PhotoSorter
                 return done;
             });
             Finish(op, true);
+            AfterTidy(op, version);
+        }
+
+        /// <summary>Moves IMG_1234 away if the edited IMG_E1234 is in the same folder.</summary>
+        async void OnSortUnedited(object sender, RoutedEventArgs e)
+        {
+            PhotoGrid.Focus();
+            string root = folder, target = UneditedPath;
+            if (root == null) return;
+            int version = scanVersion;
+            StopVideo();
+            Operation op = await Run(delegate
+            {
+                // Read the folder again: files may have been added or moved since it was opened.
+                List<KeyValuePair<string, string>> pairs;
+                Operation failed = new Operation { Label = UneditedName };
+                try { pairs = EditedPairs.In(Scan(root).Select(p => p.FilePath)); }
+                catch (Exception ex) { failed.Errors.Add(ex.Message); return failed; }
+                Dictionary<string, string> edited = pairs.Where(p => EditedPairs.Fits(p.Key, p.Value)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+                Operation done = FileOps.MoveTo(edited.Keys.ToList(), target, "");
+                int skipped = pairs.Count - edited.Count;
+                done.Label = (done.Steps.Count == 0 ? "Kein Original verschoben." : (done.Steps.Count == 1 ? "1 Original" : done.Steps.Count + " Originale") + " nach „" + Path.Combine(RejectName, UneditedName) + "“ verschoben")
+                    + (skipped == 0 ? "" : "\n" + skipped + (skipped == 1 ? " Bild bleibt" : " Bilder bleiben") + ": Die bearbeitete Datei passt nicht dazu (andere Aufnahmezeit oder leer).");
+                // Without the list the edited version is found by its name.
+                try { Originals.Add(done.Steps.Select(s => new KeyValuePair<string, string>(s.To, edited[s.From]))); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                return done;
+            });
+            Finish(op, true);
+            if (op.Steps.Count == 0 && op.Errors.Count == 0) ShowToast(op.Label, false);
             AfterTidy(op, version);
         }
 

@@ -45,7 +45,7 @@ namespace PhotoSorter.Core
         static bool IsSkipped(string name) { return FileOps.Same(name, "_BestOf") || FolderNode.IsSortedOutName(name); }
 
         /// <summary>Files in a folder and all folders below. Links are left out: they would show the same file twice.</summary>
-        public static List<string> FilesBelow(string root, Func<bool> stop)
+        public static List<string> FilesBelow(string root, Func<bool> stop, bool favourites = false)
         {
             List<string> files = new List<string>();
             Queue<string> folders = new Queue<string>(new[] { root });
@@ -56,7 +56,7 @@ namespace PhotoSorter.Core
                 {
                     files.AddRange(new DirectoryInfo(d).EnumerateFiles().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0).Select(f => f.FullName));
                     foreach (DirectoryInfo s in new DirectoryInfo(d).EnumerateDirectories())
-                        if ((s.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) == 0 && !IsSkipped(s.Name)) folders.Enqueue(s.FullName);
+                        if ((s.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) == 0 && (!IsSkipped(s.Name) || (favourites && !FolderNode.IsSortedOutName(s.Name)))) folders.Enqueue(s.FullName);
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }

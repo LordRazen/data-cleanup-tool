@@ -588,6 +588,22 @@ try {
     [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items[0].Thumb.PixelHeight -gt $grid.Items[0].Thumb.PixelWidth }; Assert-That 'Undo turning by key' ($grid.Items[0].Thumb.PixelHeight -gt $grid.Items[0].Thumb.PixelWidth)
     $w.OpenRoot($photos); Wait-For { $grid.Items.Count -eq 40 -and $w.FindName('CameraBox').Items.Count -gt 1 }
 
+    # iPhone: the original goes if the edited version is there
+    $ip = Join-Path $root 'iphone'; New-Item -ItemType Directory "$ip\Unter" -Force | Out-Null; New-Picture "$ip\t.jpg" 300 200 5
+    'IMG_1001.JPG', 'IMG_E1001.JPG', 'IMG_1002.JPG', 'IMG_1003.JPG', 'IMG_E1004.JPG', 'IMG_1005.JPG', 'IMG_E1005.JPG', 'IMG_1006.PNG', 'IMG_E1006.JPG', 'Unter\IMG_E1003.JPG' | ForEach-Object { Copy-Item "$ip\t.jpg" "$ip\$_" }
+    Save-Oriented "$ip\t.jpg" "$ip\IMG_1005.JPG" 1; $b5 = [IO.File]::ReadAllBytes("$ip\IMG_1005.JPG"); $txt = [Text.Encoding]::GetEncoding(28591).GetString($b5).Replace('2023:07:08', '2021:07:08'); [IO.File]::WriteAllBytes("$ip\IMG_E1005.JPG", [Text.Encoding]::GetEncoding(28591).GetBytes($txt))
+    'IMG_1001.MOV', 'IMG_E1001.MOV', 'IMG_1007.MOV', 'IMG_E1007.MOV' | ForEach-Object { [IO.File]::WriteAllText("$ip\$_", $_) }; New-Picture "$ip\IMG_E1001.JPG" 300 200 6; Remove-Item "$ip\t.jpg"
+    $w.OpenRoot($ip); $sortE = $w.FindName('SortUnedited'); Wait-For { $grid.Items.Count -eq 13 -and $sortE.IsEnabled }; Assert-That 'Button for iPhone originals is on' $sortE.IsEnabled
+    $sortE.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-For { $grid.Items.Count -eq 11 }; $un = "$ip\__ToDelete\iPhone-Originale"
+    Assert-That 'Only originals with a fitting edited picture move' (((Get-ChildItem $un | Sort-Object Name | ForEach-Object Name) -join ',') -eq 'IMG_1001.JPG,IMG_1006.PNG' -and @(Get-ChildItem $ip -File).Count -eq 11)
+    Assert-That 'Different capture time is explained' ($w.FindName('ToastText').Text -like '2 Originale*1 Bild bleibt*')
+    Wait-For { Get-Node 'iPhone-Originale' }; (Get-Node 'iPhone-Originale').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 -and $link.Content -eq "$ip\IMG_E1001.JPG" }
+    Assert-That 'Link to the edited version' ($link.Content -eq "$ip\IMG_E1001.JPG" -and $link.IsVisible -and $w.FindName('OriginalLabel').Text -eq 'Bearbeitet' -and -not $sortE.IsEnabled); Save-Shot $w '35-edited.png'
+    Move-Item "$ip\IMG_E1001.JPG" "$ip\Unter\"; $w.SelectIndex(1); Wait-For { $link.Content -like '*E1006.JPG' }; $w.SelectIndex(0); Wait-For { $link.Content -eq "$ip\Unter\IMG_E1001.JPG" }; Assert-That 'A moved edited version is found by its name' ($link.Content -eq "$ip\Unter\IMG_E1001.JPG")
+    & $pressLink; Wait-For { $grid.SelectedItem.Name -eq 'IMG_E1001.JPG' }; Assert-That 'Click shows the edited version' ($grid.SelectedItem.FilePath -eq "$ip\Unter\IMG_E1001.JPG")
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$ip\IMG_1001.JPG" }; Wait-Ui 200; Assert-That 'Undo brings the originals back' ((Test-Path "$ip\IMG_1001.JPG") -and (Test-Path "$ip\IMG_1006.PNG") -and -not (Test-Path "$ip\__ToDelete"))
+    $w.OpenRoot($photos); Wait-For { $grid.Items.Count -eq 40 }
+
     # camera filter
     $cams = Join-Path $root 'cams'; New-Item -ItemType Directory $cams | Out-Null; $n = 0
     foreach ($model in 'ILCE-7M3', 'ILCE-7M3', 'iPhone 12', '') {

@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace PhotoSorter.Core
 {
-    /// <summary>Remembers for each file in Doublets which file with the same content was kept.</summary>
+    /// <summary>Remembers for each file in Doublets which file with the same content was kept, and for each iPhone original its edited version.</summary>
     public static class Originals
     {
         static readonly object gate = new object();
@@ -46,17 +46,28 @@ namespace PhotoSorter.Core
             }
         }
 
+        /// <summary>The remembered file, even if it does not exist any longer. Null if there is none.</summary>
+        public static string Known(string path)
+        {
+            try
+            {
+                string kept;
+                lock (gate)
+                {
+                    Load();
+                    return known.TryGetValue(KeyOf(path), out kept) ? kept : null;
+                }
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
         /// <summary>The kept file. If it was moved or renamed since, it is looked for by its content below root. Null if there is none.</summary>
         public static string Find(string doublet, string root, Func<bool> stop)
         {
             try
             {
-                string path;
-                lock (gate)
-                {
-                    Load();
-                    known.TryGetValue(KeyOf(doublet), out path);
-                }
+                string path = Known(doublet);
                 if (path != null && File.Exists(path)) return path;
                 return Search(doublet, new FileInfo(doublet).Length, root, stop);
             }

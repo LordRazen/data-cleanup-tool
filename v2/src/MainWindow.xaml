@@ -118,6 +118,12 @@
                             <TextBlock Text="Doubletten finden" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
+                    <Button x:Name="SortUnedited" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnSortUnedited" ToolTipService.ShowOnDisabled="True" ToolTip="Verschiebt iPhone-Originale (IMG_1234) nach „__ToDelete\iPhone-Originale“, wenn die bearbeitete Version (IMG_E1234) im selben Ordner liegt. Strg+Z macht es rückgängig.">
+                        <DockPanel>
+                            <TextBlock Text="&#xE70F;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="iPhone-Originale aussortieren" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
                     <TextBlock Text="Sammlungen" FontSize="14" FontWeight="SemiBold" Margin="8,14,0,6" />
                     <Button x:Name="TidyVideos" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnTidy">
                         <DockPanel>
@@ -286,7 +292,7 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <DockPanel x:Name="OriginalPanel" Margin="0,4" Visibility="Collapsed">
-                    <TextBlock Text="Original" Width="104" Foreground="{StaticResource Muted}" />
+                    <TextBlock x:Name="OriginalLabel" Text="Original" Width="104" Foreground="{StaticResource Muted}" />
                     <Grid>
                         <TextBlock x:Name="OriginalText" TextWrapping="Wrap" Foreground="{StaticResource Muted}" />
                         <Button x:Name="OriginalLink" Style="{StaticResource Link}" ToolTip="Original im Programm anzeigen" Click="OnShowOriginal" />

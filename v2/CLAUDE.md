@@ -15,7 +15,7 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 
 ### 2.1 Aufteilung
 
-- **Links:** Ordnerbaum, „Ordner hinzufügen“, „Funktionen“ (Ähnliche Bilder, Doubletten), darunter „Sammlungen“ (Buttons „Videos“, „RAW“, „Sonstiges“). Es gibt nur diese eine Ordnerliste. Der Baum ist von Anfang an ganz aufgeklappt (höchstens 500 Ordner, `OpenTree`). Was der Nutzer zuklappt, bleibt zu.
+- **Links:** Ordnerbaum, „Ordner hinzufügen“, „Funktionen“ (Ähnliche Bilder, Doubletten, iPhone-Originale), darunter „Sammlungen“ (Buttons „Videos“, „RAW“, „Sonstiges“). Es gibt nur diese eine Ordnerliste. Der Baum ist von Anfang an ganz aufgeklappt (höchstens 500 Ordner, `OpenTree`). Was der Nutzer zuklappt, bleibt zu.
 - **Mitte:** Raster oder Einzelbild.
 - **Rechts:** nur Bildinformationen: Vorschau, Drehen, Umbenennen, Öffnen, Details.
 - **Obere Leiste**, unterteilt wie der Bereich darunter:
@@ -52,7 +52,7 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 
 ### 2.5 Ordner mit Funktion
 
-Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges` und `Doublets` liegen darin in `__ToDelete`.
+Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Doublets` und `iPhone-Originale` liegen darin in `__ToDelete`.
 
 | Ordner | Auslöser |
 |---|---|
@@ -60,12 +60,15 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges` und `Dou
 | `_BestOf` | Stern oder + |
 | `__ToDelete` | Entf, Rechtsklick oder Ziehen. Links gibt es dafür bewusst **keinen** Button |
 | `__ToDelete\Doublets` | „Doubletten finden“ |
+| `__ToDelete\iPhone-Originale` | „iPhone-Originale aussortieren“ |
 
 - Sie entstehen erst, wenn etwas hinein verschoben wird.
 - Alte Namen: `_ToDelete`, `_Doublets`, `__Doublets`, `_Sonstiges`. Vorhandene Ordner werden nicht umbenannt oder verschoben. Die ersten drei sind grau, ohne Taste und ohne Doublettensuche, `_Sonstiges` bleibt blau und ohne Taste.
 - Die Buttons unter „Sammlungen“ verschieben alle passenden Dateien des gewählten Ordners. „Sonstiges“ ist alles außer Foto, RAW und Video. Suche und Filter wirken dabei nicht.
 
 **Doubletten finden:** nur absolut eindeutige, also Byte für Byte gleiche Dateien (keine Ähnlichkeit) im angezeigten Ordner **und allen Unterordnern**, auch ordnerübergreifend, alle Dateitypen. Ausgenommen sind `_BestOf` (gewollte Kopien) und `__ToDelete` (darf nie als Original gelten) sowie Verknüpfungen auf Ordner. Die Datei mit dem ältesten Erstelldatum bleibt, die anderen kommen nach `__ToDelete\Doublets`. Für ein Bild dort steht rechts der anklickbare Pfad zum Original (`Originals`, Liste `data/doublets.txt`, ersatzweise Suche nach gleichem Inhalt). Fortschrittsbalken mit Abbrechen. Technik: `DuplicateSearch`, erst Größe, dann SHA-256 der ganzen Datei, vor dem Verschieben erneuter Blick auf die Platte.
+
+**iPhone-Originale aussortieren:** `IMG_1234` wird verschoben, wenn die bearbeitete Version `IMG_E1234` im selben (angezeigten) Ordner liegt. Nur Bilder, Endung egal. Bei verschiedener Aufnahmezeit (EXIF, über 1 min) oder leerer E-Datei bleibt das Original, weil sich die Nummern wiederholen. Rechts steht der anklickbare Pfad zur E-Version (Liste `data/doublets.txt`, ersatzweise Suche nach dem Namen). Technik: `EditedPairs`.
 
 **Ähnliche Bilder gruppieren:** ein Bild auswählen, dann S oder Button. Dialog (`SimilarDialog`): oben die ähnlichen Bilder aus dem angezeigten Ordner, darunter ein Regler für das Maß an Ähnlichkeit, der die Bilder live ändert (kurz nacheinander aufgenommene Bilder gelten als ähnlicher, zeitlich weit entfernte als unähnlicher), unten dieselben Möglichkeiten wie bei N mit mehreren Bildern (Name, Abbrechen, Nur erstellen, Erstellen und verschieben). Als Name ist `Gruppe-01` vorgeschlagen (nächste freie Nummer), markiert zum Überschreiben. Klick nimmt ein Bild aus. Es gibt keine automatische Gruppierung mehr.
 
@@ -174,6 +177,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges` und `Dou
 | `src/Core/RawPreview.cs` | Vorschaubild aus RAW-Dateien |
 | `src/Core/PictureHash.cs` | ähnliche Bilder finden |
 | `src/Core/DuplicateSearch.cs`, `Originals.cs` | gleiche Dateien finden, Verweis zum Original |
+| `src/Core/EditedPairs.cs` | iPhone-Originale mit bearbeiteter Version finden |
 | `src/Core/ViewTurns.cs` | Drehungen des Nutzers, nur für die Anzeige |
 | `src/Core/FileType.cs` | echtes Format am Inhalt erkennen |
 | `src/Core/Favorites.cs` | Kopien in `_BestOf` erkennen (Datum plus Größe oder Name) |

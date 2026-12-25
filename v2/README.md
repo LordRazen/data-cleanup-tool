@@ -74,6 +74,10 @@ Die Buttons „Videos“, „RAW“ und „Sonstiges“ links unten verschieben 
 
 Der Button links unten sucht im gewählten Ordner und in allen seinen Unterordnern nach Dateien mit exakt gleichem Inhalt, egal wie sie heißen und in welchem dieser Ordner sie liegen. `_BestOf` und `__ToDelete` darunter bleiben außen vor. Die Datei mit dem ältesten Erstelldatum bleibt, alle anderen kommen nach `__ToDelete\Doublets`. Wählst du dort ein Bild aus, steht rechts der Pfad zum Original. Ein Klick darauf zeigt es an. Bilder, die nur ähnlich aussehen oder neu gespeichert wurden, zählen nicht. Abbrechen geht jederzeit, Strg+Z macht alles rückgängig.
 
+## iPhone-Originale aussortieren
+
+Bearbeitest du ein Bild auf dem iPhone, gibt es danach zwei: das Original `IMG_1234` und die bearbeitete Version `IMG_E1234`. Der Button links unten verschiebt im gewählten Ordner alle Originale nach `__ToDelete\iPhone-Originale`, zu denen es dort eine bearbeitete Version gibt. Die Endung darf verschieden sein, zum Beispiel HEIC und JPG. Unterordner und Videos bleiben, wie sie sind. Haben beide Bilder verschiedene Aufnahmezeiten, gehören sie nicht zusammen, und das Original bleibt. Wählst du ein aussortiertes Original aus, steht rechts unter „Bearbeitet“ der Pfad zur bearbeiteten Version. Ein Klick darauf zeigt sie an. Strg+Z macht alles rückgängig.
+
 ## Ähnliche Bilder gruppieren
 
 Bild auswählen und **S** drücken, oder den Button links unten. Ein Fenster zeigt alle ähnlichen Bilder aus demselben Ordner, die ähnlichsten zuerst. Mit dem Regler bestimmst du, wie ähnlich sie sein müssen: Er startet immer bei 50 %, weiter rechts kommen sofort mehr dazu. Auch die Aufnahmezeit zählt: Kurz nacheinander aufgenommene Bilder gelten als ähnlicher, Bilder von einem anderen Tag als weniger ähnlich. Ein Klick auf ein Bild nimmt es aus. Unten steht ein Name für den neuen Ordner, zum Beispiel `Gruppe-01`. Tippe einfach los, um ihn zu ersetzen. Enter erstellt den Ordner und verschiebt die Bilder. Strg+Z macht es rückgängig.
