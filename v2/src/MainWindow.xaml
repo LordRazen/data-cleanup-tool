@@ -35,18 +35,18 @@
     </Window.Resources>
 
     <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="54" /><RowDefinition /></Grid.RowDefinitions>
+        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition /></Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="260" MinWidth="200" MaxWidth="480" />
+            <ColumnDefinition x:Name="LeftColumn" Width="260" MinWidth="230" MaxWidth="480" />
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition MinWidth="380" />
             <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="340" MinWidth="280" MaxWidth="760" />
+            <ColumnDefinition x:Name="RightColumn" Width="340" MinWidth="280" MaxWidth="760" />
         </Grid.ColumnDefinitions>
 
-        <!-- Toolbar -->
-        <Border Grid.ColumnSpan="5" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
-            <DockPanel Margin="12,0" LastChildFill="True">
+        <!-- Toolbar, divided like the area below it -->
+        <Border x:Name="LeftBar" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <StackPanel Orientation="Horizontal" Margin="10,10,0,10" VerticalAlignment="Top">
                 <Button x:Name="OpenButton" Style="{StaticResource Filled}" Click="OnOpenFolder" ToolTip="Ordner öffnen (Strg+O)">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE838;" FontFamily="{StaticResource Icons}" FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -54,9 +54,15 @@
                     </StackPanel>
                 </Button>
                 <Button x:Name="RecentButton" Style="{StaticResource Icon}" Content="&#xE81C;" ToolTip="Zuletzt geöffnet" Click="OnRecent" Margin="4,0,0,0" />
-                <Button x:Name="UndoButton" Style="{StaticResource Icon}" Content="&#xE7A7;" ToolTip="Rückgängig (Strg+Z)" Click="OnUndo" Margin="0,0,12,0" />
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Border Style="{StaticResource SegmentHost}">
+                <Button x:Name="UndoButton" Style="{StaticResource Icon}" Content="&#xE7A7;" ToolTip="Rückgängig (Strg+Z)" Click="OnUndo" />
+            </StackPanel>
+        </Border>
+        <Border x:Name="CentreBar" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <DockPanel Margin="10,5,6,5">
+                <TextBox x:Name="Search" DockPanel.Dock="Left" Tag="Dateinamen durchsuchen" Width="200" VerticalAlignment="Top" Margin="0,5,8,5" TextChanged="OnSearch" ToolTip="Strg+F" />
+                <!-- Wraps into a second line in a narrow window -->
+                <WrapPanel HorizontalAlignment="Right">
+                    <Border Style="{StaticResource SegmentHost}" Margin="4,5">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton x:Name="FilterAll" Style="{StaticResource Segment}" Content="Alle" GroupName="Filter" IsChecked="True" Checked="OnFilter" />
                             <RadioButton x:Name="FilterPhotos" Style="{StaticResource Segment}" Content="Fotos" GroupName="Filter" Checked="OnFilter" />
@@ -64,26 +70,35 @@
                             <RadioButton x:Name="FilterOther" Style="{StaticResource Segment}" Content="Sonstige" GroupName="Filter" Checked="OnFilter" />
                         </StackPanel>
                     </Border>
-                    <ComboBox x:Name="SortBox" Width="150" Margin="10,0,0,0" ToolTip="Sortieren nach" SelectionChanged="OnSortChanged">
-                        <ComboBoxItem Content="Name" />
-                        <ComboBoxItem Content="Aufnahmedatum" />
-                        <ComboBoxItem Content="Änderungsdatum" />
-                        <ComboBoxItem Content="Größe" />
+                    <ComboBox x:Name="CameraBox" Width="170" Margin="4,5" ToolTip="Nach Kamera filtern" IsEnabled="False" SelectedIndex="0" SelectionChanged="OnCamera" DropDownClosed="OnCameraClosed">
+                        <ComboBoxItem Content="Alle Kameras" />
                     </ComboBox>
-                    <Button x:Name="DirectionButton" Style="{StaticResource Icon}" Content="&#xE74A;" ToolTip="Reihenfolge umkehren" Click="OnDirection" />
-                    <Border Style="{StaticResource SegmentHost}" Margin="8,0,0,0">
-                        <StackPanel Orientation="Horizontal">
-                            <RadioButton x:Name="ViewGrid" Style="{StaticResource Segment}" Content="Raster" GroupName="View" IsChecked="True" Checked="OnView" ToolTip="Esc" />
-                            <RadioButton x:Name="ViewSingle" Style="{StaticResource Segment}" Content="Einzelbild" GroupName="View" Checked="OnView" ToolTip="Leertaste oder Eingabe" />
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-                <TextBox x:Name="Search" Tag="Dateinamen durchsuchen" MaxWidth="320" HorizontalAlignment="Stretch" Margin="0,0,12,0" TextChanged="OnSearch" ToolTip="Strg+F" />
+                    <StackPanel Orientation="Horizontal" Margin="4,5,0,5">
+                        <ComboBox x:Name="SortBox" Width="145" ToolTip="Sortieren nach" SelectionChanged="OnSortChanged">
+                            <ComboBoxItem Content="Name" />
+                            <ComboBoxItem Content="Aufnahmedatum" />
+                            <ComboBoxItem Content="Änderungsdatum" />
+                            <ComboBoxItem Content="Größe" />
+                        </ComboBox>
+                        <Button x:Name="DirectionButton" Style="{StaticResource Icon}" Content="&#xE74A;" ToolTip="Reihenfolge umkehren" Click="OnDirection" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="4,5,0,5">
+                        <Border Style="{StaticResource SegmentHost}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="ViewGrid" Style="{StaticResource Segment}" Content="Raster" GroupName="View" IsChecked="True" Checked="OnView" ToolTip="Esc" />
+                                <RadioButton x:Name="ViewSingle" Style="{StaticResource Segment}" Content="Einzelbild" GroupName="View" Checked="OnView" ToolTip="Leertaste oder Eingabe" />
+                            </StackPanel>
+                        </Border>
+                        <ToggleButton x:Name="StripToggle" Style="{StaticResource IconToggle}" Content="&#xE8B9;" IsChecked="True" IsEnabled="False" Margin="4,0,0,0" ToolTip="Vorschauleiste im Einzelbild ein- oder ausblenden" ToolTipService.ShowOnDisabled="True" Click="OnStripToggle" />
+                        <Button x:Name="FullscreenButton" Style="{StaticResource Icon}" Content="&#xE740;" ToolTip="Vollbild (F11)" Click="OnFullscreen" />
+                    </StackPanel>
+                </WrapPanel>
             </DockPanel>
         </Border>
+        <Border x:Name="RightBar" Grid.Column="4" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" />
 
         <!-- Folder tree -->
-        <DockPanel Grid.Row="1" Background="{StaticResource Panel}">
+        <DockPanel x:Name="LeftPanel" Grid.Row="1" Background="{StaticResource Panel}">
             <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="8,12,8,12">
                 <StackPanel>
                     <TextBlock Text="Funktionen" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,6" />
@@ -106,7 +121,7 @@
                         </DockPanel>
                     </Button>
                     <Button x:Name="RejectButton" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnReject"
-                            AllowDrop="True" DragOver="OnTargetDragOver" DragLeave="OnTargetDragLeave" Drop="OnTargetDrop" ToolTip="Verschiebt die Auswahl nach „_ToDelete“ im Hauptordner. Es wird nichts endgültig gelöscht.">
+                            AllowDrop="True" DragOver="OnTargetDragOver" DragLeave="OnTargetDragLeave" Drop="OnTargetDrop" ToolTip="Verschiebt die Auswahl nach „_ToDelete“ im obersten Ordner. Es wird nichts endgültig gelöscht.">
                         <DockPanel>
                             <TextBlock Text="&#xE74D;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Danger}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBlock x:Name="RejectText" Text="Auswahl löschen" TextTrimming="CharacterEllipsis" />
@@ -128,11 +143,11 @@
                 <TreeView.ContextMenu><ContextMenu /></TreeView.ContextMenu>
             </TreeView>
         </DockPanel>
-        <GridSplitter Grid.Row="1" Grid.Column="1" Width="5" HorizontalAlignment="Center" Background="{StaticResource Bg}" Focusable="False" />
+        <GridSplitter x:Name="LeftSplitter" Grid.RowSpan="2" Grid.Column="1" Width="5" HorizontalAlignment="Center" Background="{StaticResource Bg}" Focusable="False" />
 
         <!-- Centre -->
         <Grid Grid.Row="1" Grid.Column="2">
-            <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /><RowDefinition Height="38" /></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <ListBox x:Name="PhotoGrid" Style="{StaticResource PlainList}" ItemContainerStyle="{StaticResource Tile}" SelectionMode="Extended" Padding="6"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
                      SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnGridDoubleClick"
@@ -158,8 +173,8 @@
             </ListBox>
 
             <Grid x:Name="SinglePane" Visibility="Collapsed">
-                <c:ZoomImage x:Name="Big" Margin="8" />
-                <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True" Margin="8,8,8,56" Visibility="Collapsed"
+                <c:ZoomImage x:Name="Big" />
+                <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True" Margin="0,0,0,60" Visibility="Collapsed"
                               MediaOpened="OnMediaOpened" MediaEnded="OnMediaEnded" MediaFailed="OnMediaFailed" />
                 <Border x:Name="PlayerBar" Visibility="Collapsed" VerticalAlignment="Bottom" Background="{StaticResource Panel}" CornerRadius="8" Margin="60,8" Padding="6,4" MaxWidth="640">
                     <DockPanel>
@@ -171,6 +186,10 @@
                 </Border>
                 <Button Style="{StaticResource Icon}" Content="&#xE76B;" FontSize="20" Width="44" Height="72" HorizontalAlignment="Left" Background="#80161617" Margin="8" ToolTip="Vorheriges (Pfeil links)" Click="OnPrevious" />
                 <Button Style="{StaticResource Icon}" Content="&#xE76C;" FontSize="20" Width="44" Height="72" HorizontalAlignment="Right" Background="#80161617" Margin="8" ToolTip="Nächstes (Pfeil rechts)" Click="OnNext" />
+                <StackPanel x:Name="VideoFailed" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#D0161617" MaxWidth="400">
+                    <TextBlock Text="Windows kann dieses Videoformat hier nicht abspielen." TextWrapping="Wrap" TextAlignment="Center" Margin="24,20,24,14" />
+                    <Button Style="{StaticResource Primary}" Content="Mit Standardprogramm öffnen" HorizontalAlignment="Center" Margin="24,0,24,20" Click="OnOpenExternal" />
+                </StackPanel>
                 <Button x:Name="BigStar" Style="{StaticResource Star}" Width="46" Height="46" FontSize="22" Margin="8" Click="OnStar" />
             </Grid>
 
@@ -197,7 +216,7 @@
                 </DockPanel>
             </Border>
 
-            <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+            <Border x:Name="StatusBar" Grid.Row="2" Height="38" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
                 <DockPanel Margin="14,0">
                     <StackPanel x:Name="SizePanel" DockPanel.Dock="Right" Orientation="Horizontal">
                         <TextBlock Text="&#xEB9F;" FontFamily="{StaticResource Icons}" FontSize="11" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
@@ -208,15 +227,23 @@
                 </DockPanel>
             </Border>
         </Grid>
-        <GridSplitter Grid.Row="1" Grid.Column="3" Width="5" HorizontalAlignment="Center" Background="{StaticResource Bg}" Focusable="False" />
+        <GridSplitter x:Name="RightSplitter" Grid.RowSpan="2" Grid.Column="3" Width="5" HorizontalAlignment="Center" Background="{StaticResource Bg}" Focusable="False" />
 
         <!-- Picture: preview, actions, information -->
-        <DockPanel Grid.Row="1" Grid.Column="4" LastChildFill="False" Background="{StaticResource Panel}">
+        <DockPanel x:Name="RightPanel" Grid.Row="1" Grid.Column="4" LastChildFill="False" Background="{StaticResource Panel}">
             <Border x:Name="PreviewBox" DockPanel.Dock="Top" Height="320" Background="{StaticResource Bg}" CornerRadius="8" Margin="14,14,14,0">
                 <Grid>
                     <TextBlock x:Name="PreviewHint" Text="Kein Bild ausgewählt" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <Image x:Name="Preview" Margin="6" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality" Cursor="Hand" ToolTip="Groß anzeigen" MouseLeftButtonUp="OnPreviewClick" />
+                    <Button x:Name="PreviewPlay" Style="{StaticResource Icon}" Content="&#xE768;" FontSize="22" Width="60" Height="60" Background="#C0161617" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Focusable="False" ToolTip="Video abspielen" Click="OnPreviewPlay" />
                 </Grid>
+            </Border>
+            <!-- Wrong extension, e.g. a video named .jpg -->
+            <Border x:Name="FixPanel" DockPanel.Dock="Top" Visibility="Collapsed" Background="{StaticResource Raised}" CornerRadius="8" Margin="14,12,14,0" Padding="14,12">
+                <StackPanel>
+                    <TextBlock x:Name="FixText" TextWrapping="Wrap" LineHeight="19" />
+                    <Button x:Name="FixButton" Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,10,0,0" Click="OnFixExtension" ToolTip="Nur die Endung ändert sich. Der Inhalt bleibt gleich, Strg+Z macht es rückgängig." />
+                </StackPanel>
             </Border>
             <StackPanel DockPanel.Dock="Top" Margin="14,12,14,0">
                 <TextBlock x:Name="InfoName" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,12" MinHeight="20" />

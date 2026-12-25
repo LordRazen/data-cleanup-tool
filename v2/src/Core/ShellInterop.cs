@@ -58,6 +58,16 @@ namespace PhotoSorter.Core
         static extern void SHCreateItemFromParsingName(string path, IntPtr pbc, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object item);
         [DllImport("gdi32.dll")]
         static extern bool DeleteObject(IntPtr h);
+        [DllImport("user32.dll")]
+        static extern bool SetForegroundWindow(IntPtr hwnd);
+        [DllImport("user32.dll")]
+        static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")]
+        static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr processId);
+        [DllImport("kernel32.dll")]
+        static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")]
+        static extern bool AttachThreadInput(uint from, uint to, bool attach);
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]
@@ -139,6 +149,25 @@ namespace PhotoSorter.Core
                 return path;
             }
             finally { Marshal.ReleaseComObject(dlg); }
+        }
+
+        /// <summary>Started from a .cmd file, Windows often leaves the new window behind the others. Then it looks as if nothing had started.</summary>
+        public static void BringToFront(Window w)
+        {
+            IntPtr hwnd = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            IntPtr front = GetForegroundWindow();
+            if (front != hwnd)
+            {
+                // Windows only lets the thread that has the input pass on the foreground.
+                uint own = GetCurrentThreadId(), other = GetWindowThreadProcessId(front, IntPtr.Zero);
+                bool attached = other != 0 && other != own && AttachThreadInput(own, other, true);
+                try { SetForegroundWindow(hwnd); }
+                finally { if (attached) AttachThreadInput(own, other, false); }
+            }
+            // Puts the window on top even if Windows refuses the focus.
+            w.Topmost = true;
+            w.Topmost = false;
+            w.Activate();
         }
 
         public static void UseDarkTitleBar(Window w)

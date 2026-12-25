@@ -13,6 +13,8 @@ namespace PhotoSorter.Core
     public class Target
     {
         [DataMember(Order = 0)] public string Name { get; set; }
+        /// <summary>Given once in the order of creation, never changes. Only 1 to 9 have a key. -1: the user removed the key.</summary>
+        [DataMember(Order = 1)] public int Number { get; set; }
 
         public string Key { get; set; }
         public string FullPath { get; set; }
@@ -40,6 +42,7 @@ namespace PhotoSorter.Core
         [DataMember] public double WindowWidth { get; set; }
         [DataMember] public double WindowHeight { get; set; }
         [DataMember] public bool Maximized { get; set; }
+        [DataMember] public bool HideStrip { get; set; }
 
         static string FilePath { get { return Path.Combine(DataFolder, "settings.json"); } }
 
@@ -74,7 +77,7 @@ namespace PhotoSorter.Core
                 else
                 {
                     TargetsOf(Path.GetDirectoryName(from)).Remove(t);
-                    TargetsOf(Path.GetDirectoryName(to)).Add(new Target { Name = Path.GetFileName(to) });
+                    Place(TargetsOf(Path.GetDirectoryName(to)), Path.GetFileName(to), t.Number);
                 }
             }
             foreach (FolderTargets f in TargetsByFolder)
@@ -82,16 +85,39 @@ namespace PhotoSorter.Core
         }
 
         /// <summary>The folder itself and all folders below it that have a number.</summary>
-        public List<string> NumberedInside(string path)
+        public List<KeyValuePair<string, int>> NumberedInside(string path)
         {
-            return TargetsByFolder.SelectMany(f => f.Targets.Select(t => Path.Combine(f.Folder, t.Name))).Where(p => FileOps.IsInside(p, path)).ToList();
+            return TargetsByFolder.SelectMany(f => f.Targets.Select(t => new KeyValuePair<string, int>(Path.Combine(f.Folder, t.Name), t.Number))).Where(p => FileOps.IsInside(p.Key, path)).ToList();
         }
 
-        public void AddNumber(string path)
+        /// <summary>Gives a restored folder its old number back.</summary>
+        public void AddNumber(string path, int number)
         {
             List<Target> list = TargetsOf(Path.GetDirectoryName(path));
             string name = Path.GetFileName(path);
-            if (!list.Any(t => FileOps.Same(t.Name, name))) list.Add(new Target { Name = name });
+            if (number <= 0 || !list.Any(t => t.Number == number && !FileOps.Same(t.Name, name))) list.RemoveAll(t => FileOps.Same(t.Name, name));
+            Place(list, name, number);
+        }
+
+        /// <summary>
+        /// Adds a folder to a list. It gets the wanted number if that is free, otherwise the one after the
+        /// highest. When 9 is used, gaps are filled. The numbers of the other folders never change.
+        /// </summary>
+        public const int NoKey = -1;
+
+        public static void Place(List<Target> list, string name, int wanted)
+        {
+            if (list.Any(t => FileOps.Same(t.Name, name))) return;
+            int number = wanted > 0 ? wanted : 0;
+            if (wanted == NoKey) { list.Add(new Target { Name = name, Number = NoKey }); return; }
+            if (number == 0 || list.Any(t => t.Number == number))
+            {
+                number = list.Count == 0 ? 1 : Math.Max(0, list.Max(t => t.Number)) + 1;
+                if (number > 9)
+                    for (int i = 9; i >= 1; i--)
+                        if (!list.Any(t => t.Number == i)) number = i;
+            }
+            list.Add(new Target { Name = name, Number = number });
         }
 
         public static Settings Load()

@@ -11,7 +11,7 @@ namespace PhotoSorter.Core
     /// </summary>
     public static class Favorites
     {
-        /// <summary>_BestOf folder of the opened main folder.</summary>
+        /// <summary>_BestOf folder of the folder that is shown.</summary>
         public static string Folder;
         static ILookup<long, FileInfo> copies = new FileInfo[0].ToLookup(f => 0L);
 
@@ -21,7 +21,7 @@ namespace PhotoSorter.Core
             try
             {
                 if (Folder != null && Directory.Exists(Folder))
-                    files = new DirectoryInfo(Folder).EnumerateFiles("*", SearchOption.AllDirectories).ToList();
+                    files = new DirectoryInfo(Folder).EnumerateFiles("*", SearchOption.TopDirectoryOnly).ToList();
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

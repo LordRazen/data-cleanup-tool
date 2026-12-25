@@ -51,7 +51,7 @@ namespace PhotoSorter.Core
             return e == ".png" || e == ".bmp";
         }
 
-        public static bool CanRotate(string path) { return UsesOrientationTag(path) || UsesPixelRotation(path); }
+        public static bool CanRotate(string path) { return UsesOrientationTag(path) || UsesPixelRotation(path) || VideoFile.CanRotate(path); }
 
         static FileStream OpenShared(string path)
         {
@@ -63,7 +63,17 @@ namespace PhotoSorter.Core
         public static BitmapSource Load(string path, int maxEdge)
         {
             if (KindOf(path) == MediaKind.Other) return ShellInterop.GetThumbnailOrIcon(path, Math.Min(maxEdge, 1024));
-            if (KindOf(path) == MediaKind.Video) return ShellInterop.GetThumbnail(path, maxEdge);
+            if (KindOf(path) == MediaKind.Video)
+            {
+                // Explorer is only asked for formats the player does not know.
+                BitmapSource frame = VideoFrames.Get(path);
+                if (frame == null) return ShellInterop.GetThumbnail(path, maxEdge);
+                double f = maxEdge / (double)Math.Max(frame.PixelWidth, frame.PixelHeight);
+                if (f >= 1) return frame;
+                BitmapSource small = new CachedBitmap(new TransformedBitmap(frame, new ScaleTransform(f, f)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                small.Freeze();
+                return small;
+            }
             try
             {
                 return LoadWic(path, maxEdge, BitmapCreateOptions.None);
@@ -121,6 +131,8 @@ namespace PhotoSorter.Core
         public static ImageDetails ReadDetails(string path)
         {
             ImageDetails d = new ImageDetails();
+            int turns, w, h;
+            if (VideoFile.Read(path, out turns, out w, out h)) { d.Width = turns % 2 == 0 ? w : h; d.Height = turns % 2 == 0 ? h : w; }
             if (KindOf(path) != MediaKind.Photo) return d;
             int orientation;
             ExifTools.Read(path, out orientation, out d.Taken);
@@ -147,6 +159,7 @@ namespace PhotoSorter.Core
             if (turns == 0) return;
             if (!CanRotate(path)) throw new NotSupportedException("Dieses Format kann nicht verlustfrei gedreht werden.");
 
+            if (VideoFile.CanRotate(path)) { VideoFile.Rotate(path, turns); return; }
             byte[] source = File.ReadAllBytes(path);
             byte[] result;
             if (UsesOrientationTag(path))

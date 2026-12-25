@@ -25,7 +25,7 @@ namespace PhotoSorter.Core
         /// <summary>Set if the move had to create its destination folder.</summary>
         public string CreatedFolder;
         /// <summary>Numbered folders that were removed, so that undo can restore the numbers.</summary>
-        public List<string> Numbered = new List<string>();
+        public List<KeyValuePair<string, int>> Numbered = new List<KeyValuePair<string, int>>();
         public List<Step> Steps = new List<Step>();
         public List<string> Errors = new List<string>();
     }
@@ -335,7 +335,7 @@ namespace PhotoSorter.Core
                     Log("ROTATED", file, (turns * 90).ToString());
                 });
             }
-            op.Label = op.Steps.Count == 1 ? "Bild gedreht" : op.Steps.Count + " Bilder gedreht";
+            op.Label = op.Steps.Count != 1 ? op.Steps.Count + " Dateien gedreht" : VideoFile.CanRotate(op.Steps[0].To) ? "Video gedreht" : "Bild gedreht";
             return op;
         }
 

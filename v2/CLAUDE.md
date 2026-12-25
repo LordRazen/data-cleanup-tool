@@ -1,106 +1,153 @@
-# Foto-Sortierer (v2): Arbeitsdoku für Claude
+# Foto-Sortierer (v2)
 
-Diese Datei zuerst lesen. Sie enthält alle Anweisungen des Nutzers und die getroffenen Entscheidungen. Bei jeder neuen Anweisung hier ergänzen.
+Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wächst in Runden nach den Wünschen des Nutzers.
 
-## Anweisungen des Nutzers
+## 1. Arbeitsweise
 
-Stand 2026-12-25:
+- **Nur in `v2` arbeiten.** Den Ordner `v1` ignorieren: nicht lesen, nicht ändern, nichts übernehmen.
+- **Diese Datei pflegen.** Sie beschreibt den gültigen Stand, nicht den Verlauf. Neue Anweisungen in den passenden Bereich einarbeiten, Überholtes löschen. `README.md` ist die Anleitung für den Nutzer.
+- **`TODO.md`** im Hauptordner des Repos: umgesetzte Punkte dort entfernen.
+- **Sprache:** Antworten und Oberfläche deutsch, Code und Kommentare englisch.
+- **Entscheidungsspielraum:** Framework und Gestaltung entscheidet Claude, sinnvolle Ergänzungen sind willkommen.
+- **Nie mit echten Fotos des Nutzers testen.** Das offene Programm des Nutzers nie beenden.
 
-1. Nur im Ordner `v2` arbeiten. Hier entsteht eine neue Variante des Data-Cleanup-Tools.
-2. **Den Ordner `v1` ignorieren**: nicht lesen, nicht ändern, nichts daraus übernehmen.
-3. Das Tool soll das Sortieren von Fotos einfacher machen und eine schöne Oberfläche haben.
-4. Gewünschte Funktionen:
-   - Vorschau wie im Windows-Explorer
-   - Dateien drehen
-   - umbenennen
-   - in einige Standardordner verschieben
-   - „etc.“: Ergänzungen in diesem Sinn sind willkommen
-5. Framework und UI entscheidet Claude.
-6. Danach geht es gemeinsam weiter („dann machen wir weiter“): v2 ist eine erste Version, die in Runden wächst.
-7. Diese Doku mit allen Anweisungen führen.
+## 2. Anforderungen
 
-8. Drei Buttons für den geöffneten Ordner: alle Videos nach `Videos`, alle RAW-Dateien nach `RAW`, alle sonstigen Dateien nach `Sonstiges`. Die Unterordner werden neu erstellt.
+### 2.1 Aufteilung
 
-9. Kein Ordner `Sortiert`. Alle Unterordner entstehen **direkt im geöffneten Ordner**.
-10. Standardmäßig gibt es keine Unterordner. `Videos`, `RAW` und `Sonstiges` entstehen automatisch, sobald dorthin verschoben wird.
-11. Alle anderen Ordner erstellt der Nutzer per Button und verschiebt dann dorthin. „Verschieben nach“ ist anfangs leer. (Ersetzt die Standardordner aus Punkt 4.)
+- **Links:** Ordnerbaum, „Ordner hinzufügen“, Funktionen. Es gibt nur diese eine Ordnerliste.
+- **Mitte:** Raster oder Einzelbild.
+- **Rechts:** nur Bildinformationen: Vorschau, Drehen, Umbenennen, Öffnen, Details.
+- **Obere Leiste**, unterteilt wie der Bereich darunter:
+  - links: Ordner öffnen, Verlauf, Rückgängig
+  - Mitte: Suchfeld linksbündig. Filter, Kamera, Sortierung, Ansicht, Vorschauleiste und Vollbild rechtsbündig
+  - rechts: leer
+- Schöne, dunkle, neutral graue Oberfläche, eine Akzentfarbe, keine unterschiedlichen Ordnerfarben.
 
-12. Favoriten-Stern oben rechts auf jedem Bild im Raster und in der Einzelbildansicht. Ein Klick verschiebt das Bild in den Ordner `_BestOf` auf der Hauptebene.
+### 2.2 Ordner
 
-13. Keine unterschiedlichen Farben für Ordner.
-14. `Videos`, `RAW` und `Sonstiges` erscheinen in der Ordnerliste, sobald es sie gibt.
-15. Filter: Alle, Fotos, Videos, Sonstige. „Alle“ zeigt auch sonstige Dateien.
-16. In der Einzelansicht mehrere Dateien markieren und zusammen per Drag and Drop in Ordner verschieben.
-17. Klick auf einen Ordner zeigt nur dessen Dateien.
-18. **Links: Ordnermanagement und Funktionen. Rechts: Bildinformationen.** Nur eine Ordnerliste, und zwar links. Dort ist auch „Ordner hinzufügen“.
-19. Ordner im Baum per Drag and Drop verschieben, Kontextmenü mit Umbenennen und Löschen.
-20. **Löschen verschiebt nur nach `_ToDelete`**, Ordner wie Dateien. (Ersetzt `Aussortiert`.)
+- Das Programm arbeitet nur mit den Dateien direkt im gewählten Ordner, nie mit Unterordnern.
+- Hinter jedem Ordnernamen steht die Anzahl der Dateien in Klammern.
+- Standardmäßig wird kein Ordner angelegt. Eigene Ordner erstellt der Nutzer per Button (N).
+- Ordner per Drag and Drop verschieben. Kontextmenü auf der ganzen Zeile: neuer Unterordner, umbenennen, löschen, Zifferntaste, im Explorer öffnen.
 
-21. **Der Favoriten-Stern kopiert, er verschiebt nicht.** (Korrigiert Punkt 12.)
-22. Der Favoriten-Ordner heißt `_BestOf`.
-23. Der Rückgängig-Button sitzt oben neben dem Button für zuletzt geöffnete Ordner.
-24. Ordner mit Funktion haben einen Unterstrich und feste Tasten: `_Videos` = V, `_RAW` = R, `_Sonstiges` = S, `_ToDelete` = Entf, `_BestOf` = +. (Ersetzt die Namen in den Punkten 8, 10 und 14.)
-25. Selbst erstellte Ordner sind alphabetisch durchnummeriert. Kommt `b` zu `a` und `c` hinzu, gilt a=1, b=2, c=3.
-26. „Unterordner einbeziehen“ gibt es nicht mehr. Das Programm arbeitet immer nur mit den Dateien des aktuellen Ordners.
-27. Hinter jedem Ordnernamen steht die Anzahl der Dateien in Klammern.
-28. Ordner löschen: Leere Ordner (auch mit leeren Unterordnern) werden wirklich gelöscht. Ordner mit Inhalt kommen nach `_ToDelete`. (Ergänzt Punkt 20.)
-29. In der Liste „Funktionen“ stehen weder Anzahl noch Taste. Die Funktionen werden nur per Button ausgelöst. (Hebt V, R und S aus Punkt 24 auf.)
+### 2.3 Zifferntasten 1 bis 9
 
-Der Nutzer schreibt Deutsch. Antworten und sichtbare Texte der Oberfläche sind deutsch.
+- Alle Unterordner des gewählten Ordners bekommen automatisch eine Taste, sie steht im Baum. Ausgenommen sind die Ordner aus 2.4.
+- Vergabe in der Reihenfolge des Erstellens. Eine Nummer ändert sich nie, auch nicht nach Neustart, Löschen oder Rückgängig.
+- Lücken werden erst nach der 9 gefüllt. Weitere Ordner haben keine Taste.
+- Hat der gewählte Ordner keine Unterordner, gelten die Tasten des übergeordneten Ordners weiter.
 
-## Entscheidungen von Claude (änderbar)
+### 2.4 Ordner mit Funktion
 
-- **C# und WPF auf .NET Framework 4.8.** Auf dem Rechner gibt es weder .NET SDK noch Node oder Python. Compiler, MSBuild und Laufzeit sind in Windows enthalten, es muss also nichts installiert werden.
-- **Dateien nie endgültig löschen, nie überschreiben.** Nur Ordner ganz ohne Dateien werden entfernt (auch versteckte Dateien zählen als Inhalt). Entf löscht den geöffneten Ordner nur, wenn er schon beim Öffnen leer war. `_ToDelete` liegt im Hauptordner (oberster Ordner im Baum), entsteht bei Bedarf, das Programm leert es nie. Bei gleichem Namen entsteht `Name_2.jpg`.
-- **Sofort ausführen, mit Rückgängig** statt Bestätigungsdialogen. Strg+Z gilt für die laufende Sitzung, das Log bleibt dauerhaft.
-- **Verlustfrei drehen.** JPEG und TIFF: nur das EXIF-Orientierungsfeld ändert sich. PNG und BMP: Pixel werden verlustfrei neu gespeichert. HEIC, WEBP, GIF und RAW werden nicht gedreht. Dateidaten bleiben erhalten.
-- **Zifferntasten 1 bis 9** gelten je Ordner (`TargetsByFolder` in `settings.json`) und stehen im Baum neben dem Ordnernamen. Neue Ordner werden alphabetisch eingereiht, vorhandene über das Kontextmenü aufgenommen. Entf und + gelten für die Auswahl. Drehen liegt auf Strg+R und Strg+L. `home` ist der Ordner, dem die Tasten gehören: Er bleibt gleich, solange einer seiner Ordner angezeigt wird.
-- Rückgängig entfernt einen automatisch angelegten Ordner wieder, wenn er leer ist.
-- **Ordner aufräumen** (Anweisung 8): Zielort ist `home`. „Sonstige“ sind alle Dateien, die weder Foto, RAW noch Video sind. Suche und Filter wirken nicht. Versteckte Dateien bleiben liegen.
-- **Stern** (Anweisungen 12 und 21): kopiert nach `_BestOf` im obersten Ordner des Baums, auch aus Unterordnern. Der Stern ist gefüllt, solange die Kopie dort liegt. Original und Kopie werden über gleiches Änderungsdatum plus Größe oder Name erkannt (`Favorites.cs`). Erneuter Klick verschiebt die Kopie nach `_ToDelete`. Rückgängig entfernt die Kopie nur, wenn sie noch bytegleich zum Original ist.
-- Dunkle, neutral graue Oberfläche, damit Bildfarben nicht verfälscht wirken. Eine Akzentfarbe.
+| Ordner | Ort | Auslöser |
+|---|---|---|
+| `_Videos`, `_RAW`, `_Sonstiges` | im gewählten Ordner | nur Button links, ohne Anzahl und ohne Taste |
+| `_BestOf` | im gewählten Ordner | Stern oder + |
+| `_ToDelete` | **nur einmal, im obersten geöffneten Ordner** | Entf oder Button |
 
-## Technische Regeln
+- Sie entstehen erst, wenn etwas hinein verschoben wird.
+- Die Buttons verschieben alle passenden Dateien des gewählten Ordners. „Sonstige“ ist alles außer Foto, RAW und Video. Suche und Filter wirken dabei nicht.
 
-- Der Windows-Compiler kann nur **C# 5**: kein `$""`, `?.`, `nameof`, `=>`-Member, `out var`, kein `await` in `catch`/`finally`.
-- `.cs`- und `.ps1`-Dateien als UTF-8 **mit BOM** speichern, sonst werden Umlaute zerstört.
-- Code und Kommentare englisch, Oberfläche deutsch.
-- Jede Änderung an Nutzerdateien läuft über `FileOps` (Log und Rückgängig) und in `MainWindow` über `Run()` (nacheinander, im Hintergrund).
-- Bilder immer mit `FileShare.Delete` öffnen und sofort schließen, sonst scheitert das Verschieben.
-- Neue `.cs`-Dateien unter `src/` und Dialoge unter `src/Dialogs/` nimmt das Projekt automatisch auf.
+### 2.5 Löschen
 
-- Werte aus Dialogen und Steuerelementen **vor** `Run()` in Variablen lesen. Der Code darin läuft in einem anderen Thread.
-- Ob es einen Ordner gibt, immer auf der Festplatte prüfen, nie nur in `settings.json`.
-- `OriginalSource` von Mausereignissen kann ein `Run` sein (Text im Baum). Immer `NodeAt()` benutzen, nie direkt auf `FrameworkElement` prüfen.
+- Dateien und Ordner mit Inhalt kommen nach `_ToDelete`. Das Programm leert es nie.
+- Leere Ordner, auch mit leeren Unterordnern, werden wirklich gelöscht. Versteckte Dateien zählen als Inhalt.
+- Entf löscht den geöffneten Ordner nur, wenn er schon beim Öffnen leer war.
 
-## Aufbau
+### 2.6 Favoriten
+
+- Stern oben rechts auf jedem Bild, im Raster und im Einzelbild. Er **kopiert** nach `_BestOf`.
+- Gefüllt, solange die Kopie im `_BestOf` des gewählten Ordners liegt. Erneuter Klick verschiebt die Kopie nach `_ToDelete`.
+
+### 2.7 Ansicht
+
+- **Filter:** Alle, Fotos, Videos, Sonstige. Dazu Kamera als Dropdown mit den vorhandenen Kameras, gilt bis zum Ordnerwechsel.
+- **Einzelbild:** Bild immer so groß wie möglich, auch kleine werden vergrößert. Mehrere Dateien in der Vorschauleiste markieren und zusammen ziehen. Die Leiste ist ausblendbar.
+- **Vollbild:** F11.
+
+### 2.8 Bearbeiten
+
+- **Drehen** immer verlustfrei: JPG, TIFF, PNG, BMP, MP4, MOV, M4V, 3GP.
+- **Umbenennen**, bei mehreren Dateien mit Muster.
+- **Rückgängig** statt Bestätigungsdialogen, für die laufende Sitzung.
+- **Falsche Endung:** Hat ein Foto keine Vorschau, am Inhalt das echte Format erkennen und rechts einen Button zum Ändern der Endung anbieten. Nichts wird umgewandelt.
+
+### 2.9 Videos
+
+- Abspielbar, mit Abspielknopf in der Vorschau. Alle Videos haben ein Vorschaubild.
+- Kann Windows ein Format nicht abspielen, Button zum Standardprogramm anbieten.
+
+### 2.10 Start
+
+- Das Fenster muss beim ersten Start sichtbar vorn liegen.
+- Es läuft nur ein Fenster. Ein zweiter Start holt das offene nach vorn.
+
+## 3. Technik
+
+### 3.1 Grundlagen
+
+- **C# und WPF auf .NET Framework 4.8**, gebaut mit dem MSBuild von Windows. Es gibt hier kein .NET SDK, Node oder Python.
+- **Nur C# 5:** kein `$""`, `?.`, `nameof`, `=>`-Member, `out var`, kein `await` in `catch`/`finally`.
+- `.cs` und `.ps1` als UTF-8 **mit BOM**, sonst gehen Umlaute kaputt.
+- Neue Dateien unter `src/` nimmt das Projekt automatisch auf.
+
+### 3.2 Dateien und Threads
+
+- Nie endgültig löschen, nie überschreiben. Gleiche Namen werden zu `Name_2.jpg`. Dateidaten bleiben erhalten.
+- Jede Änderung läuft über `FileOps` (Log, Rückgängig) und in `MainWindow` über `Run()` (nacheinander, im Hintergrund).
+- Werte aus Dialogen und Steuerelementen **vor** `Run()` lesen, der Code darin läuft in einem anderen Thread.
+- Bilder mit `FileShare.Delete` öffnen und sofort schließen. Die Videowiedergabe sperrt Dateien: vorher `StopVideo()`, `VideoFrames.Without` macht das in `Run()` für Vorschaubilder.
+- Ob es einen Ordner gibt, auf der Festplatte prüfen, nie nur in `settings.json`.
+
+### 3.3 Ordner im Code
+
+- `mainFolder`: oberster Ordner im Baum. `folder`: angezeigter Ordner. `home`: Besitzer der Zifferntasten (`HomeOf`).
+- Nummern stehen in `Target.Number` und werden in `Settings.Place` vergeben. `-1` heißt: Taste vom Nutzer entfernt.
+- `OriginalSource` von Mausereignissen kann ein `Run` sein. Immer `NodeAt()` benutzen.
+
+### 3.4 Videos
+
+- `MediaElement` und `MediaPlayer` ignorieren die Drehangabe der Datei. Die Anzeige dreht selbst (`VideoFile.Read`).
+- Drehen ändert nur die Matrix im Kopf der Videospur (`tkhd`). Bei AVI, MTS, MKV und WMV geht das nicht.
+- Der Explorer liefert für iPhone-Videos kein Vorschaubild (Fehler 8004B200) und nach dem Drehen ein veraltetes. Darum nimmt `VideoFrames` ein Bild aus der Wiedergabe, etwa 1 s je Video, in eigener Warteschlange.
+- Auf dem Rechner des Nutzers fehlt der HEVC-Decoder, seine Videos sind H.264 aus dem iPhone.
+
+### 3.5 Start
+
+- Aus einer `.cmd` gestartet liegt das Fenster sonst oft hinten: `ShellInterop.BringToFront` nicht entfernen.
+- Windows hält jede neue Exe beim ersten Start rund 10 s zurück. `build.cmd` startet sie darum einmal mit `--check`.
+- Zwei Fenster würden sich gegenseitig die Einstellungen überschreiben (`App.IsFirst`).
+
+### 3.6 Aufbau
 
 | Pfad | Inhalt |
 |---|---|
+| `src/App.xaml(.cs)`, `src/Theme.xaml`, `src/App.ico` | Start, Farben und Stile, Programmsymbol |
 | `src/MainWindow.xaml(.cs)` | Hauptfenster, Tasten, Auswahl, Ablauf |
-| `src/Theme.xaml` | Farben und Stile |
-| `src/Core/ExifTools.cs` | EXIF lesen, Orientierung setzen |
-| `src/Core/ImageTools.cs` | Laden, Details, Drehen |
 | `src/Core/FileOps.cs` | Verschieben, Umbenennen, Rückgängig, Log |
-| `src/Core/PhotoItem.cs` | Listeneintrag und Thumbnail-Lader |
-| `src/Core/FolderNode.cs` | Ordnerbaum |
-| `src/Core/Settings.cs` | Einstellungen und Zielordner je Ordner |
-| `src/Core/ShellInterop.cs` | Windows-Shell (Video-Thumbnails, Ordnerauswahl) |
-| `src/Controls/` | virtualisiertes Raster, Zoom-Bild |
-| `src/Dialogs/` | Umbenennen, neuer Ordner |
-| `data/` | `settings.json` und `Logs/` (nicht in Git) |
+| `src/Core/ImageTools.cs`, `ExifTools.cs` | Laden, Details, Drehen, EXIF |
+| `src/Core/VideoFile.cs`, `VideoFrames.cs` | Videodrehung, Vorschaubilder aus Videos |
+| `src/Core/FileType.cs` | echtes Format am Inhalt erkennen |
+| `src/Core/Favorites.cs` | Kopien in `_BestOf` erkennen (Datum plus Größe oder Name) |
+| `src/Core/PhotoItem.cs`, `FolderNode.cs` | Listeneintrag mit Thumbnail-Lader, Ordnerbaum |
+| `src/Core/Settings.cs` | Einstellungen, Zifferntasten |
+| `src/Core/ShellInterop.cs` | Windows-Shell und Fenster |
+| `src/Controls/`, `src/Dialogs/` | Raster, Zoom-Bild, Dialoge |
+| `data/` | `settings.json`, `Logs/` (nicht in Git) |
 
-## Bauen und testen
+## 4. Bauen und testen
 
-- `build.cmd` baut `bin\PhotoSorter.exe`. Das laufende Programm vorher schließen. Warnung MSB3644 ist erwartet.
-- Test (beide Teile sind unabhängig, parallel starten, zusammen etwa 12 s):
+- **Bauen:** `build.cmd`. Warnung MSB3644 ist normal. MSB3027 heißt: Das Programm ist beim Nutzer offen. Die neue Exe liegt dann in `obj\Release`, `Start.cmd` übernimmt sie beim nächsten Start.
+- **Testen:** beide Teile parallel starten, zusammen unter einer Minute. Bei offenem Programm mit `-Exe obj\Release\PhotoSorter.exe`.
   `powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests\SelfTest.ps1 -Part Core` und `-Part Ui`
-- Ist das Programm beim Nutzer offen, nicht beenden: Der Build kompiliert trotzdem nach `obj\Release`, dann mit `-Exe obj\Release\PhotoSorter.exe` testen. `Start.cmd` übernimmt die neuere Exe beim nächsten Start.
-- `-ShotFolder <Ordner>` speichert Screenshots der Oberfläche. Nach UI-Änderungen ansehen.
-- Der Test nutzt nur künstliche Bilder in einem Temp-Ordner. Nie mit echten Fotos des Nutzers testen.
+- `-ShotFolder <Ordner>` speichert Screenshots. Nach Änderungen an der Oberfläche ansehen.
+- `-VideoFolder <Ordner>` testet die Wiedergabe mit `h264.mov` und `hevc.mov` (mit ffmpeg aus dem ImageMagick-Ordner erzeugbar).
+- Beim Vollbildtest ist kurz ein Fenster zu sehen.
 
-## Noch nicht geprüft oder offen
+## 5. Offen
 
-- Videowiedergabe, HEIC, RAW, das Ziehen mit einer echten Maus (nur die Ablege-Ereignisse sind getestet) und sehr große Ordner sind nicht automatisch getestet.
-- Rückgängig über einen Neustart hinaus gibt es nicht.
-- Ideen: Doubletten finden, nach Aufnahmedatum gruppieren, Bildvergleich, Favoriten.
+- Nicht automatisch getestet: HEIC, echte RAW-Dateien, Ziehen mit echter Maus, sehr große Ordner.
+- Der Test „Undo restores empty folders and number“ schlug einmal ohne erkennbare Ursache fehl.
+- Unbeantwortet: Soll „Ordner hinzufügen“ in einem Ordner ohne Unterordner darin statt daneben anlegen?
+- Ideen: Doubletten finden, nach Aufnahmedatum gruppieren, Bildvergleich.

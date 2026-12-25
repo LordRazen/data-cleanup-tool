@@ -17,10 +17,12 @@ namespace PhotoSorter.Core
         public long Size { get; private set; }
         public DateTime Modified { get; private set; }
         public DateTime? Taken { get; set; }
+        /// <summary>Camera model, null if unknown. Read together with Taken.</summary>
+        public string Camera { get; set; }
         public bool TakenRead { get; set; }
         public DateTime BestDate { get { return Taken ?? Modified; } }
         public bool IsVideo { get { return Kind == MediaKind.Video; } }
-        public bool IsFavorite { get { return FileOps.IsInside(FilePath, Favorites.Folder) || Favorites.CopiesOf(this).Count > 0; } }
+        public bool IsFavorite { get { return FileOps.Same(Path.GetDirectoryName(FilePath), Favorites.Folder ?? "") || Favorites.CopiesOf(this).Count > 0; } }
         public void FavoriteChanged() { Raise("IsFavorite"); }
         public string Badge { get { return Path.GetExtension(FilePath).TrimStart('.').ToUpperInvariant(); } }
 
@@ -64,23 +66,27 @@ namespace PhotoSorter.Core
     {
         const int Edge = 300;
         const int CacheSize = 700;
-        static readonly LinkedList<KeyValuePair<PhotoItem, int>> stack = new LinkedList<KeyValuePair<PhotoItem, int>>();
+        static readonly LinkedList<KeyValuePair<PhotoItem, int>> photos = new LinkedList<KeyValuePair<PhotoItem, int>>();
+        // One video takes about a second, photos must not wait for it.
+        static readonly LinkedList<KeyValuePair<PhotoItem, int>> videos = new LinkedList<KeyValuePair<PhotoItem, int>>();
         static readonly Queue<PhotoItem> cached = new Queue<PhotoItem>(); // UI thread only
         static bool started;
 
         public static void Request(PhotoItem item)
         {
             item.Requested = true;
+            LinkedList<KeyValuePair<PhotoItem, int>> stack = item.IsVideo ? videos : photos;
             lock (stack)
             {
                 stack.AddFirst(new KeyValuePair<PhotoItem, int>(item, item.Version));
-                if (!started)
+                if (!started) // called on the UI thread only
                 {
                     started = true;
                     int n = Math.Max(2, Math.Min(6, Environment.ProcessorCount - 1));
-                    for (int i = 0; i < n; i++)
+                    for (int i = 0; i <= n; i++)
                     {
-                        Thread t = new Thread(Work) { IsBackground = true, Priority = ThreadPriority.BelowNormal };
+                        LinkedList<KeyValuePair<PhotoItem, int>> own = i == 0 ? videos : photos;
+                        Thread t = new Thread(delegate() { Work(own); }) { IsBackground = true, Priority = ThreadPriority.BelowNormal };
                         t.SetApartmentState(ApartmentState.STA);
                         t.Start();
                     }
@@ -91,14 +97,15 @@ namespace PhotoSorter.Core
 
         public static void Clear()
         {
-            lock (stack)
-            {
-                foreach (KeyValuePair<PhotoItem, int> p in stack) p.Key.Requested = false;
-                stack.Clear();
-            }
+            foreach (LinkedList<KeyValuePair<PhotoItem, int>> stack in new[] { photos, videos })
+                lock (stack)
+                {
+                    foreach (KeyValuePair<PhotoItem, int> p in stack) p.Key.Requested = false;
+                    stack.Clear();
+                }
         }
 
-        static void Work()
+        static void Work(LinkedList<KeyValuePair<PhotoItem, int>> stack)
         {
             while (true)
             {

@@ -12,6 +12,7 @@ namespace PhotoSorter.Core
     public static class ExifTools
     {
         const int HeadSize = 256 * 1024;
+        const int TagModel = 0x0110;
         const int TagOrientation = 0x0112;
         const int TagExifIfd = 0x8769;
         const int TagDateTimeOriginal = 0x9003;
@@ -29,8 +30,15 @@ namespace PhotoSorter.Core
 
         public static void Read(string path, out int orientation, out DateTime? taken)
         {
+            string camera;
+            Read(path, out orientation, out taken, out camera);
+        }
+
+        public static void Read(string path, out int orientation, out DateTime? taken, out string camera)
+        {
             orientation = 1;
             taken = null;
+            camera = null;
             try
             {
                 byte[] head = ReadHead(path);
@@ -44,6 +52,15 @@ namespace PhotoSorter.Core
                 {
                     int o = t.U16(e + 8);
                     if (o >= 1 && o <= 8) orientation = o;
+                }
+                int m = t.FindEntry(ifd, TagModel);
+                if (m >= 0)
+                {
+                    int n = t.I32(m + 4), at = n <= 4 ? m + 8 : t.I32(m + 8);
+                    // A damaged entry must not hide the date.
+                    if (n > 0 && n < 256 && at >= 0 && start + at + n <= head.Length)
+                        camera = Encoding.UTF8.GetString(head, start + at, n).Split('\0')[0].Trim();
+                    if (camera == "") camera = null;
                 }
                 int sub = t.FindEntry(ifd, TagExifIfd);
                 if (sub < 0) return;

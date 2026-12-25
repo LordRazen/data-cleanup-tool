@@ -1,12 +1,12 @@
-﻿# Self test. Works only with generated pictures in a new temp folder and never shows a window on screen.
-# powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests\SelfTest.ps1 [-Part Core|Ui] [-ShotFolder <folder for screenshots>]
+﻿# Self test. Works only with generated pictures in a new temp folder and shows no window, except briefly in the full screen test.
+# powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests\SelfTest.ps1 [-Part Core|Ui] [-VideoFolder <folder with h264.mov and hevc.mov>] [-ShotFolder <folder for screenshots>]
 # The parts are independent (own temp folder each) and can run at the same time.
-param([string]$ShotFolder, [ValidateSet('All', 'Core', 'Ui')][string]$Part = 'All', [string]$Exe = (Join-Path $PSScriptRoot '..\bin\PhotoSorter.exe'))
+param([string]$VideoFolder, [string]$ShotFolder, [ValidateSet('All', 'Core', 'Ui')][string]$Part = 'All', [string]$Exe = (Join-Path $PSScriptRoot '..\bin\PhotoSorter.exe'))
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 $script:failed = 0
 function Assert-That($Name, $Condition) {
-    if ($Condition) { Write-Output "PASS  $Name" } else { $script:failed++; Write-Output "FAIL  $Name" }
+    if ($Condition) { Write-Output "PASS  $Name" } else { $script:failed++; Write-Output "FAIL  $Name"; if ($w -is [Windows.Window]) { Write-Output ("      message: " + $w.FindName("ToastText").Text) } }
 }
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Drawing
 $asm = [Reflection.Assembly]::LoadFrom((Resolve-Path $Exe).Path)
@@ -94,6 +94,16 @@ try {
     Assert-That 'Damaged file: error, content untouched' ($op.Errors.Count -eq 1 -and [IO.File]::ReadAllText($bad) -eq 'this is not a picture')
     Assert-That 'No temporary files left' (-not (Get-ChildItem $root -File | Where-Object { $_.Name -match '\.(new|bak|tmp)$' }))
 
+    # --- real format of files with a wrong extension
+    function New-Head($Name, [byte[]]$Bytes) { $f = Join-Path $root $Name; $b = New-Object byte[] 1200; [Array]::Copy($Bytes, $b, $Bytes.Length); [IO.File]::WriteAllBytes($f, $b); $f }
+    $latin = [Text.Encoding]::GetEncoding(28591); $ts = New-Object byte[] 1000; 0..4 | ForEach-Object { $ts[$_ * 188] = 0x47 }
+    foreach ($c in @(@('mp4', "`0`0`0$([char]0x18)ftypisom"), @('mov', "`0`0`0$([char]0x14)ftypqt  "), @('avi', 'RIFF1234AVI LIST'), @('3gp', "`0`0`0$([char]0x18)ftyp3gp4"), @('heic', "`0`0`0$([char]0x18)ftypheic"), @('mov', "`0`0`0$([char]0x8)wide`0`0`0`0mdat"))) {
+        $f = New-Head 'fake.jpg' ($latin.GetBytes($c[1])); Assert-That "Content $($c[0]) recognized" ([PhotoSorter.Core.FileType]::BetterExtension($f) -eq ".$($c[0])")
+    }
+    Assert-That 'Content mts recognized' ([PhotoSorter.Core.FileType]::BetterExtension((New-Head 'fake.jpg' $ts)) -eq '.mts')
+    Assert-That 'Content mkv recognized' ([PhotoSorter.Core.FileType]::BetterExtension((New-Head 'fake.jpg' ([byte[]](0x1A, 0x45, 0xDF, 0xA3)))) -eq '.mkv')
+    Assert-That 'No suggestion for real, damaged and empty pictures' (-not [PhotoSorter.Core.FileType]::BetterExtension($a) -and -not [PhotoSorter.Core.FileType]::BetterExtension($bad) -and -not [PhotoSorter.Core.FileType]::BetterExtension((New-Head 'zero.jpg' ([byte[]]@(0)))))
+
     # --- move, conflict, undo
     $dst = Join-Path $root 'Ziel'; New-Item -ItemType Directory $dst | Out-Null
     [IO.File]::WriteAllText((Join-Path $dst 'x.jpg'), 'old'); $x = Join-Path $root 'x.jpg'; [IO.File]::WriteAllText($x, 'new')
@@ -107,6 +117,21 @@ try {
     Assert-That 'Batch rename swaps names' ([IO.File]::ReadAllText($n1) -eq 'two' -and [IO.File]::ReadAllText($n2) -eq 'one')
     [void]$ops::Undo($op); Assert-That 'Undo batch rename' ([IO.File]::ReadAllText($n1) -eq 'one' -and [IO.File]::ReadAllText($n2) -eq 'two')
     $op = $ops::Rename((List $n1), (List '1.JPG')); Assert-That 'Rename case only' ((Get-ChildItem $dst).Name -ccontains '1.JPG')
+    # video header with a rotation matrix: ftyp, mdat, moov(trak(tkhd, mdia(hdlr)))
+    function New-Box([string]$Type, [byte[]]$Data) { $n = $Data.Length + 8; , [byte[]](@(($n -shr 24), (($n -shr 16) -band 255), (($n -shr 8) -band 255), ($n -band 255)) + [Text.Encoding]::ASCII.GetBytes($Type) + $Data) }
+    foreach ($version in 0, 1) {
+        $skip = if ($version) { 52 } else { 40 }
+        $tk = New-Object byte[] ($skip + 44); $tk[0] = $version; $tk[$skip + 1] = 1; $tk[$skip + 17] = 1; $tk[$skip + 32] = 0x40; $tk[$skip + 36] = 2; $tk[$skip + 37] = 0x80; $tk[$skip + 40] = 1; $tk[$skip + 41] = 0x68
+        $hd = [byte[]]((New-Object byte[] 8) + [Text.Encoding]::ASCII.GetBytes('vide') + (New-Object byte[] 13))
+        $trak = New-Box 'trak' ([byte[]]((New-Box 'tkhd' $tk) + (New-Box 'mdia' (New-Box 'hdlr' $hd))))
+        $mp4 = Join-Path $root "v$version.mp4"; [IO.File]::WriteAllBytes($mp4, [byte[]]((New-Box 'ftyp' (New-Object byte[] 8)) + (New-Box 'mdat' (New-Object byte[] 50)) + (New-Box 'moov' $trak)))
+        (Get-Item $mp4).LastWriteTime = $old; $orig = [Convert]::ToBase64String([IO.File]::ReadAllBytes($mp4)); $ok = $true
+        foreach ($turn in 1, 2, 3, 0) { $tools::Rotate($mp4, 1); $a1 = 0; $a2 = 0; $a3 = 0; $ok = $ok -and [PhotoSorter.Core.VideoFile]::Read($mp4, [ref]$a1, [ref]$a2, [ref]$a3) -and $a1 -eq $turn -and $a2 -eq 640 -and $a3 -eq 360 }
+        Assert-That "Video header v$version turns, four turns restore every byte" ($ok -and [Convert]::ToBase64String([IO.File]::ReadAllBytes($mp4)) -eq $orig -and (Get-Item $mp4).LastWriteTime -eq $old)
+    }
+    $bad = Join-Path $root 'bad.mp4'; [IO.File]::WriteAllText($bad, 'no video at all'); $refused = $false; try { $tools::Rotate($bad, 1) } catch { $refused = $true }
+    Assert-That 'Damaged video is refused and unchanged' ($refused -and [IO.File]::ReadAllText($bad) -eq 'no video at all')
+    Assert-That 'AVI cannot be turned' (-not $tools::CanRotate('x.avi') -and $tools::CanRotate('x.MOV'))
     Assert-That 'Invalid names rejected' ($ops::CheckName('a:b') -and $ops::CheckName('CON') -and $ops::CheckName('') -and -not $ops::CheckName('Oma am See'))
 
     }
@@ -147,10 +172,14 @@ try {
     Save-Shot $w '2-grid.png'
     $none = [Windows.Input.ModifierKeys]::None
     function Get-Keys { ($w.FindName('Tree').Items[0].Children | Where-Object { $_.Key -match '^\d' } | Sort-Object { [int]$_.Key } | ForEach-Object { $_.Name }) -join ',' }
-    Assert-That 'No targets and no new folders at first' (-not (Get-Keys) -and @(Get-ChildItem $photos -Directory).Count -eq 2)
+    Assert-That 'Existing subfolders have keys at once' (((Get-Keys) -split ',' | Sort-Object) -join ',' -eq 'Handy,Urlaub 2024')
+    # the following tests use only their own folders: take these keys away like the context menu does
+    $set = $w.GetType().GetField('settings', [Reflection.BindingFlags]'NonPublic,Instance').GetValue($w)
+    $set.TargetsOf($photos) | ForEach-Object { $_.Number = -1 }; [void]$w.HandleKey('F5', [Windows.Input.ModifierKeys]::None); Wait-For { -not (Get-Keys) }; Wait-For { $grid.Items.Count -eq 40 }
+    Assert-That 'Removed keys stay removed' (-not (Get-Keys) -and @(Get-ChildItem $photos -Directory).Count -eq 2)
     [void]$w.HandleKey('D1', $none); Wait-Ui 200; Assert-That 'Key 1 without target does nothing' ($grid.Items.Count -eq 40)
     $names = 'Familie', 'Freunde', 'Memes', 'Natur', 'Rezepte', 'Urlaub'
-    $names[5..0] | ForEach-Object { [void]$w.AddTarget($photos, $_) }
+    $names | ForEach-Object { [void]$w.AddTarget($photos, $_) }
     Assert-That 'Created folders are direct subfolders' ((Get-Keys) -eq ($names -join ',') -and (Test-Path (Join-Path $photos 'Urlaub')))
     function Get-Sorted { $n = 0; foreach ($f in $names + '_ToDelete') { $n += Get-Count (Join-Path $photos $f) }; $n }
     [void]$w.HandleKey('Down', $none); Assert-That 'Arrow down moves one row' ($grid.SelectedIndex -gt 1)
@@ -208,17 +237,17 @@ try {
     Push-Star $w.FindName('BigStar'); Wait-For { (Get-Count $best) -eq 1 }; Wait-Ui 100
     Assert-That 'Second click: copy to _ToDelete, original stays' ((Test-Path (Join-Path $del 'IMG_0001.jpg')) -and (Test-Path (Join-Path $photos 'IMG_0001.jpg')) -and -not $grid.SelectedItem.IsFavorite)
     $w.FindName('ViewGrid').IsChecked = $true
-    # from a subfolder: _BestOf is still on the main level; same name as another favourite
-    New-Picture (Join-Path $photos 'Handy\IMG_0006.jpg') 300 200 99
-    $top = $w.FindName('Tree').Items[0]
-    ($top.Children | Where-Object { $_.Name -eq 'Handy' }).IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }
+    # from a subfolder: _BestOf belongs to the selected folder; same name as another favourite
+    New-Picture (Join-Path $photos 'Handy\IMG_0006.jpg') 300 200 99; $best2 = Join-Path $photos 'Handy\_BestOf'
+    $top = $w.FindName('Tree').Items[0]; $hn = $top.Children | Where-Object { $_.Name -eq 'Handy' }
+    $hn.IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }
     Assert-That 'Same name but other picture is no favourite' (-not $grid.Items[0].IsFavorite)
-    [void]$w.HandleKey('OemPlus', $none); Wait-For { (Get-Count $best) -eq 2 }; Wait-Ui 100
-    Assert-That 'From a subfolder into _BestOf of the main folder' ((Test-Path (Join-Path $best 'IMG_0006_2.jpg')) -and $grid.Items[0].IsFavorite -and -not (Test-Path (Join-Path $photos 'Handy\_BestOf')))
-    ($top.Children | Where-Object { $_.Name -eq '_BestOf' }).IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }
-    Assert-That 'Pictures in _BestOf have a filled star' (@($grid.Items | Where-Object { $_.IsFavorite }).Count -eq 2)
-    [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 1 }
-    Assert-That 'Undo a copy while _BestOf is open' ($grid.Items.Count -eq 1 -and (Test-Path (Join-Path $photos 'Handy\IMG_0006.jpg')))
+    [void]$w.HandleKey('OemPlus', $none); Wait-For { (Get-Count $best2) -eq 1 }; Wait-Ui 100
+    Assert-That 'Star creates _BestOf in the selected folder' ((Test-Path (Join-Path $best2 'IMG_0006.jpg')) -and $grid.Items[0].IsFavorite -and (Get-Count $best) -eq 1)
+    $hn.IsExpanded = $true; ($hn.Children | Where-Object { $_.Name -eq '_BestOf' }).IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 -and $grid.Items[0].FilePath -like '*_BestOf*' }
+    Assert-That 'Pictures in _BestOf have a filled star' ($grid.Items[0].IsFavorite)
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { -not (Test-Path $best2) }; Wait-For { $grid.Items.Count -eq 1 -and $grid.Items[0].FilePath -notlike '*_BestOf*' }
+    Assert-That 'Undo a copy while _BestOf is open' (-not (Test-Path $best2) -and $grid.Items[0].FilePath -eq (Join-Path $photos 'Handy\IMG_0006.jpg') -and -not $grid.Items[0].IsFavorite)
     $top.IsSelected = $true; Wait-For { $grid.Items.Count -eq 40 }
     1..3 | ForEach-Object { [void]$w.HandleKey('Z', $ctrl) }; Wait-For { -not (Test-Path $best) -and -not (Test-Path $del) }; Wait-Ui 200
     Assert-That 'Undo all stars, empty folders removed' (-not (Test-Path $best) -and -not (Test-Path $del) -and (Get-FileHash $six).Hash -eq $sixHash -and @($grid.Items | Where-Object { $_.IsFavorite }).Count -eq 0)
@@ -319,23 +348,121 @@ try {
     (Get-Node 'Zwei').IsSelected = $true; Wait-For { $grid.Items.Count -eq 0 -and $w.FindName('RejectText').Text -eq 'Ordner löschen' }; Save-Shot $w '15-empty.png'
     [void]$w.HandleKey('Delete', $none); Wait-For { $grid.Items.Count -eq 1 }
     Assert-That 'Delete key removes an open empty folder with empty subfolders' (-not (Test-Path (Join-Path $dlgDir 'Zwei')) -and -not (Test-Path (Join-Path $dlgDir '_ToDelete')))
-    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Node 'Zwei').Key -eq '2' }
-    Assert-That 'Undo restores empty folders and number' ((Test-Path (Join-Path $dlgDir 'Zwei\leer\tief')) -and (Get-Node 'Zwei').Key -eq '2')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Node 'Zwei').Key -eq '1' }
+    Assert-That 'Undo restores empty folders and number' ((Test-Path (Join-Path $dlgDir 'Zwei\leer\tief')) -and (Get-Node 'Zwei').Key -eq '1' -and (Get-Node 'Voll').Key -eq '2')
     $w.DeleteFolder("$dlgDir\Voll"); Wait-For { Test-Path (Join-Path $dlgDir '_ToDelete\Voll\sub\x.txt') }; Wait-Ui 200
     Assert-That 'Folder with a file only in a subfolder goes to _ToDelete' ((Test-Path (Join-Path $dlgDir '_ToDelete\Voll\sub\x.txt')) -and -not (Test-Path (Join-Path $dlgDir 'Voll')))
     [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path (Join-Path $dlgDir 'Voll\sub\x.txt') }; Wait-Ui 200
     # the last picture was deleted by key: the next press must not take the folder
-    [void]$w.HandleKey('D1', $none); Wait-For { Test-Path (Join-Path $dlgDir 'Voll\p.jpg') }
+    [void]$w.HandleKey('D2', $none); Wait-For { Test-Path (Join-Path $dlgDir 'Voll\p.jpg') }
     (Get-Node 'Voll').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }
     1..3 | ForEach-Object { [void]$w.HandleKey('Delete', $none); Wait-Ui 150 }
-    Assert-That 'Pressing Delete too often keeps the folder' ((Test-Path (Join-Path $dlgDir 'Voll')) -and (Test-Path (Join-Path $dlgDir '_ToDelete\p.jpg')))
+    Assert-That 'Pressing Delete too often keeps the folder' ((Test-Path (Join-Path $dlgDir 'Voll')) -and (Test-Path (Join-Path $dlgDir '_ToDelete\p.jpg')) -and -not (Test-Path (Join-Path $dlgDir 'Voll\_ToDelete')))
+    (Get-Node '_ToDelete').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }
+    [void]$w.HandleKey('Delete', $none); Wait-Ui 200
+    Assert-That 'No _ToDelete inside _ToDelete' ((Test-Path (Join-Path $dlgDir '_ToDelete\p.jpg')) -and -not (Test-Path (Join-Path $dlgDir '_ToDelete\_ToDelete')))
+    $w.DeleteFolder("$dlgDir\Voll"); Wait-For { Get-Node 'Voll' }; (Get-Node '_ToDelete').IsExpanded = $true; Wait-Ui 100; (Get-Node 'Voll').IsExpanded = $true; (Get-Node 'sub').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 -and $grid.Items[0].Name -eq 'x.txt' }
+    [void]$w.HandleKey('Delete', $none); Wait-Ui 200; Assert-That 'Files of a deleted folder stay in it' (Test-Path (Join-Path $dlgDir '_ToDelete\Voll\sub\x.txt'))
 
-    # numbers stay alphabetical when a folder is added in between
+
+    # a video named .jpg gets a button, a damaged picture does not
+    $fix = Join-Path $root 'fix'; New-Item -ItemType Directory $fix | Out-Null
+    $video = New-Object byte[] 5000; [Array]::Copy([Text.Encoding]::ASCII.GetBytes('RIFF1234AVI LIST'), $video, 16); [IO.File]::WriteAllBytes((Join-Path $fix 'a.jpg'), $video)
+    [IO.File]::WriteAllText((Join-Path $fix 'b.jpg'), 'this is a damaged picture'); New-Picture (Join-Path $fix 'c.jpg') 300 200 7
+    $panel2 = $w.FindName('FixPanel'); $hash = (Get-FileHash (Join-Path $fix 'a.jpg')).Hash
+    $w.OpenRoot($fix); Wait-For { $grid.Items.Count -eq 3 -and $panel2.Visibility -eq 'Visible' }; Save-Shot $w '16-fix.png'
+    Assert-That 'Video named .jpg: button is offered' ($panel2.Visibility -eq 'Visible' -and $w.FindName('FixButton').Tag -eq '.avi')
+    [void]$w.HandleKey('Right', $none); Wait-Ui 500; Assert-That 'Damaged picture: no button' ($panel2.Visibility -eq 'Collapsed' -and $w.FindName('PreviewHint').Visibility -eq 'Visible')
+    [void]$w.HandleKey('Right', $none); Wait-Ui 400; Assert-That 'Real picture: no button' ($panel2.Visibility -eq 'Collapsed' -and $w.FindName('Preview').Source)
+    [void]$w.HandleKey('Home', $none); Wait-For { $panel2.Visibility -eq 'Visible' }; Push-Star $w.FindName('FixButton'); Wait-For { $grid.SelectedItem.Name -eq 'a.avi' }
+    Assert-That 'Button changes only the extension' ((Get-FileHash (Join-Path $fix 'a.avi')).Hash -eq $hash -and -not (Test-Path (Join-Path $fix 'a.jpg')) -and $grid.SelectedItem.IsVideo -and $panel2.Visibility -eq 'Collapsed')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path (Join-Path $fix 'a.jpg') }; Wait-Ui 200; Assert-That 'Undo the extension' (Test-Path (Join-Path $fix 'a.jpg'))
+
+    # function folders are created in the selected folder, not on the main level
+    $deep = Join-Path $root 'deep'; New-Item -ItemType Directory $deep | Out-Null; New-Picture (Join-Path $deep 'p.jpg') 300 200 8
+    $w.OpenRoot($deep); Wait-For { $grid.Items.Count -eq 1 }; [void]$w.AddTarget($deep, 'Reise')
+    foreach ($f in 'v.mp4', 'r.cr2', 's.pdf') { [IO.File]::WriteAllText((Join-Path $deep "Reise\$f"), $f) }
+    (Get-Node 'Reise').IsSelected = $true; Wait-For { $grid.Items.Count -eq 3 }
+    foreach ($b in 'TidyVideos', 'TidyRaw', 'TidyOther') { $w.FindName($b).RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 200 }
+    Wait-For { $grid.Items.Count -eq 0 }
+    Assert-That 'Function folders inside the selected folder' ((Test-Path (Join-Path $deep 'Reise\_Videos\v.mp4')) -and (Test-Path (Join-Path $deep 'Reise\_RAW\r.cr2')) -and (Test-Path (Join-Path $deep 'Reise\_Sonstiges\s.pdf')))
+    Assert-That 'Nothing created on the main level' (@(Get-ChildItem $deep -Directory).Count -eq 1)
+    (Get-Node 'Reise').IsExpanded = $true; (Get-Node '_Videos').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }
+    Assert-That 'No _Videos inside _Videos' (-not $w.FindName('TidyVideos').IsEnabled)
+
+    # numbers follow the order of creation and never change
     $abc = Join-Path $root 'abc'; New-Item -ItemType Directory $abc | Out-Null; New-Picture (Join-Path $abc 'p.jpg') 300 200 5
     $w.OpenRoot($abc); Wait-For { $grid.Items.Count -eq 1 }
-    'c', 'a' | ForEach-Object { [void]$w.AddTarget($abc, $_) }; Assert-That 'a=1, c=2' ((Get-Node 'a').Key -eq '1' -and (Get-Node 'c').Key -eq '2')
-    [void]$w.AddTarget($abc, 'b'); Assert-That 'b added: a=1, b=2, c=3' ((Get-Node 'a').Key -eq '1' -and (Get-Node 'b').Key -eq '2' -and (Get-Node 'c').Key -eq '3')
-    [void]$w.HandleKey('D2', $none); Wait-For { Test-Path (Join-Path $abc 'b\p.jpg') }; Assert-That 'Key 2 now moves to b' (Test-Path (Join-Path $abc 'b\p.jpg'))
+    'c', 'a' | ForEach-Object { [void]$w.AddTarget($abc, $_) }; Assert-That 'c=1, a=2' ((Get-Node 'c').Key -eq '1' -and (Get-Node 'a').Key -eq '2')
+    [void]$w.AddTarget($abc, 'b'); Assert-That 'b added: b=3, others keep theirs' ((Get-Node 'c').Key -eq '1' -and (Get-Node 'a').Key -eq '2' -and (Get-Node 'b').Key -eq '3')
+    [void]$w.HandleKey('D3', $none); Wait-For { Test-Path (Join-Path $abc 'b\p.jpg') }; Assert-That 'Key 3 moves to b' (Test-Path (Join-Path $abc 'b\p.jpg'))
+    $w.DeleteFolder("$abc\c"); Wait-For { -not (Get-Node 'c') }
+    Assert-That 'Deleting 1 leaves the other numbers' ((Get-Node 'a').Key -eq '2' -and (Get-Node 'b').Key -eq '3')
+    [void]$w.HandleKey('D1', $none); [void]$w.AddTarget($abc, 'd'); Assert-That 'New folder gets the next number, not the gap' ((Get-Node 'd').Key -eq '4')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Node 'c').Key -eq '1' }; Assert-That 'Undo gives the old number back' ((Get-Node 'c').Key -eq '1' -and (Get-Node 'd').Key -eq '4')
+    $place = [PhotoSorter.Core.Settings]; $list = New-Object 'Collections.Generic.List[PhotoSorter.Core.Target]'
+    1..9 | ForEach-Object { $place::Place($list, "f$_", 0) }; $list.RemoveAt(3); $place::Place($list, 'new', 0); $place::Place($list, 'ten', 0)
+    Assert-That 'After 9 a gap is filled, then no key' ($list[8].Number -eq 4 -and $list[9].Number -eq 10)
+    $w.GetType().GetField('settings', $flags).GetValue($w).TargetsOf($abc) | ForEach-Object { $_.Number = 0 }; [void]$w.HandleKey('F5', $none); Wait-Ui 300
+    Assert-That 'Old settings keep the alphabetical numbers' ((Get-Node 'a').Key -eq '1' -and (Get-Node 'b').Key -eq '2' -and (Get-Node 'c').Key -eq '3' -and (Get-Node 'd').Key -eq '4')
+
+    # keys belong to the open folder if it has subfolders, otherwise to its parent
+    'x', 'y' | ForEach-Object { New-Item -ItemType Directory (Join-Path $abc "a\$_") | Out-Null; Start-Sleep -Milliseconds 30 }
+    [void]$w.HandleKey('F5', $none); Wait-Ui 300; (Get-Node 'a').IsExpanded = $true; (Get-Node 'a').IsSelected = $true; Wait-For { (Get-Node 'x').Key -eq '1' }
+    Assert-That 'Open folder with subfolders: their keys' ((Get-Node 'x').Key -eq '1' -and (Get-Node 'y').Key -eq '2' -and -not (Get-Node 'b').Key)
+    (Get-Node 'y').IsSelected = $true; Wait-Ui 300; Assert-That 'Folder without subfolders keeps the keys around it' ((Get-Node 'x').Key -eq '1' -and (Get-Node 'y').Key -eq '2')
+    $w.OpenRoot($abc); Wait-Ui 300; Assert-That 'Back on top: the old keys' ((Get-Node 'a').Key -eq '1' -and (Get-Node 'b').Key -eq '2' -and (Get-Node 'd').Key -eq '4')
+
+    # camera filter
+    $cams = Join-Path $root 'cams'; New-Item -ItemType Directory $cams | Out-Null; $n = 0
+    foreach ($model in 'ILCE-7M3', 'ILCE-7M3', 'iPhone 12', '') {
+        $n++; $f = Join-Path $cams "$n.jpg"; New-Picture "$f.tmp.jpg" 300 200 $n
+        $src = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]"$f.tmp.jpg", 'None', 'OnLoad'); $m = New-Object Windows.Media.Imaging.BitmapMetadata 'jpg'; if ($model) { $m.CameraModel = $model }
+        $enc = New-Object Windows.Media.Imaging.JpegBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($src, $null, $m, $null)); $fs = [IO.File]::Create($f); $enc.Save($fs); $fs.Close(); Remove-Item "$f.tmp.jpg"
+    }
+    $box = $w.FindName('CameraBox'); function Get-Cams { ($box.Items | ForEach-Object { $_.Content }) -join ';' }
+    $w.OpenRoot($cams); Wait-For { $box.Items.Count -eq 4 }
+    Assert-That 'Cameras with counts' ((Get-Cams) -eq 'Alle Kameras;ILCE-7M3 (2);iPhone 12 (1);Ohne Kameraangabe (1)')
+    $box.SelectedIndex = 1; Wait-Ui 200; Assert-That 'Camera filter' ($grid.Items.Count -eq 2); Save-Shot $w '20-camera.png'
+    [void]$w.HandleKey('F5', $none); Wait-Ui 500; Assert-That 'Camera filter survives F5' ($grid.Items.Count -eq 2 -and $box.SelectedIndex -eq 1)
+    [void]$w.HandleKey('Delete', $none); Wait-Ui 400; Assert-That 'Counts follow a move' ($grid.Items.Count -eq 1 -and (Get-Cams) -like '*ILCE-7M3 (1)*')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 2 }; Assert-That 'Undo with camera filter' ($grid.Items.Count -eq 2)
+    $box.SelectedIndex = 3; Wait-Ui 200; Assert-That 'Without camera' ($grid.Items.Count -eq 1 -and $grid.Items[0].Name -eq '4.jpg')
+
+    # single picture as large as possible, strip toggle, full screen
+    [void]$w.HandleKey('Space', $none); Wait-Ui 500; $big = $w.FindName('Big'); $img = $big.Child; $bar = $w.FindName('StripToggle')
+    function Test-Fill { [Math]::Abs($img.ActualWidth - $big.ActualWidth) -lt 2 -or [Math]::Abs($img.ActualHeight - $big.ActualHeight) -lt 2 }
+    Assert-That 'Small picture fills the area' ($img.ActualWidth -gt 400 -and (Test-Fill)); Save-Shot $w '21-single.png'
+    $before = $big.ActualHeight; $bar.IsChecked = $false; $bar.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 200
+    Assert-That 'Strip hidden, picture area grows' ($strip.Visibility -eq 'Collapsed' -and $big.ActualHeight -gt $before + 90)
+    $bar.IsChecked = $true; $bar.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 200; Assert-That 'Strip shown again' ($strip.Visibility -eq 'Visible')
+    $box.SelectedIndex = 0; [void]$w.HandleKey('Escape', $none); Wait-Ui 200; $size = $w.ActualWidth; $state = $w.WindowState
+    $w.SetFullscreen($true); Wait-Ui 400
+    Assert-That 'Full screen shows only the picture' ($w.WindowStyle -eq 'None' -and $w.WindowState -eq 'Maximized' -and [Math]::Abs($big.ActualWidth - $w.Content.ActualWidth) -lt 2 -and [Math]::Abs($big.ActualHeight - $w.Content.ActualHeight) -lt 2 -and (Test-Fill)); Save-Shot $w '22-full.png'
+    $at = $grid.SelectedIndex; [void]$w.HandleKey('Home', $none); [void]$w.HandleKey('Right', $none); Assert-That 'Arrows work in full screen' ($grid.SelectedIndex -eq 1)
+    [void]$w.HandleKey('Escape', $none); Wait-Ui 300
+    Assert-That 'Esc restores window and grid' ($w.WindowStyle -eq 'SingleBorderWindow' -and $w.WindowState -eq $state -and $w.ActualWidth -eq $size -and $grid.Visibility -eq 'Visible' -and $w.FindName('LeftPanel').ActualWidth -gt 200 -and $w.FindName('RightPanel').ActualWidth -gt 250)
+
+    # real videos: -VideoFolder with h264.mov (playable) and hevc.mov (needs an extension)
+    if ($VideoFolder) {
+        $vd = Join-Path $root 'vid'; Copy-Item $VideoFolder $vd -Recurse; $w.OpenRoot($vd); Wait-For { $grid.Items.Count -ge 2 }
+        $pl = $w.FindName('Player'); $pl.Volume = 0; $idx = 0..($grid.Items.Count - 1)
+        $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'h264.mov' })); Wait-Ui 400
+        Assert-That 'Play button in the preview' ($w.FindName('PreviewPlay').Visibility -eq 'Visible'); Save-Shot $w '23-video-grid.png'
+        $w.FindName("PreviewPlay").RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-For { $pl.Position.TotalSeconds -gt 0.5 }
+        Assert-That 'Video plays' ($pl.HasVideo -and $pl.Position.TotalSeconds -gt 0.5); Save-Shot $w '24-video.png'
+        [void]$w.HandleKey('R', $ctrl); Wait-For { $pl.LayoutTransform.Angle -eq 90 -and $pl.HasVideo }; Wait-Ui 500
+        Assert-That 'Playing video is turned' ($pl.LayoutTransform.Angle -eq 90 -and $pl.ActualHeight -gt 0); Save-Shot $w '26-video-turned.png'
+        [void]$w.HandleKey('Escape', $none); Wait-For { $grid.SelectedItem.Thumb.PixelHeight -gt $grid.SelectedItem.Thumb.PixelWidth -and $w.FindName('Preview').Source }
+        Assert-That 'Thumbnail and preview are turned' ($grid.SelectedItem.Thumb.PixelHeight -gt $grid.SelectedItem.Thumb.PixelWidth -and $w.FindName('Preview').Source.PixelHeight -gt $w.FindName('Preview').Source.PixelWidth); Save-Shot $w '27-video-grid-turned.png'
+        [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.SelectedItem.Thumb.PixelWidth -gt $grid.SelectedItem.Thumb.PixelHeight }; Assert-That 'Undo turns the video back' ($grid.SelectedItem.Thumb.PixelWidth -gt $grid.SelectedItem.Thumb.PixelHeight)
+        [void]$w.HandleKey('Space', $none); Wait-For { $pl.Position.TotalSeconds -gt 0.3 }
+        [void]$w.HandleKey('Space', $none); Wait-Ui 100; $p1 = $pl.Position; Wait-Ui 400; Assert-That 'Space pauses' ($pl.Position -eq $p1 -and $grid.Visibility -ne 'Visible')
+        $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'hevc.mov' })); Wait-For { $w.FindName('VideoFailed').Visibility -eq 'Visible' -or $pl.HasVideo }
+        Assert-That 'Unknown format offers the default program' ($w.FindName('VideoFailed').Visibility -eq 'Visible' -or $pl.HasVideo); Save-Shot $w '25-video-failed.png'
+        [void]$w.HandleKey('Delete', $none); Wait-For { Test-Path (Join-Path $vd '_ToDelete\hevc.mov') }; Assert-That 'Video can be moved after playing' (Test-Path (Join-Path $vd '_ToDelete\hevc.mov'))
+        [void]$w.HandleKey('Escape', $none)
+    }
     $w.OpenRoot($photos); Wait-For { $grid.Items.Count -eq 40 }
 
     # every spot of a folder row (icon, name, count, key, gap) belongs to the folder and opens its menu
@@ -399,7 +526,9 @@ try {
     Assert-That 'New folder: valid name accepted' ($z.FindName('Ok').IsEnabled); Wait-Ui 200; Save-Shot $z '6-newfolder.png'; $z.Close()
     $w.Close()
     $again = [PhotoSorter.Core.Settings]::Load()
-    Assert-That 'Folders are remembered per picture folder' ($again.TargetsOf($photos).Count -eq 6 -and $again.TargetsOf($handy).Count -eq 0)
+    Assert-That 'Folders are remembered per picture folder' (@($again.TargetsOf($photos) | Where-Object { $_.Number -gt 0 }).Count -eq 6 -and $again.TargetsOf($handy).Count -eq 0)
+    $w = New-Object PhotoSorter.MainWindow; Show-Hidden $w; Wait-Ui 500
+    Assert-That 'Keys are shown after a restart' ((Get-Keys) -eq ($names -join ',')); $w.Close()
     Assert-That 'Settings saved' (Test-Path (Join-Path $root 'data\settings.json'))
     Assert-That 'Log written' (@(Get-ChildItem (Join-Path $root 'data\Logs')).Count -eq 1)
     }

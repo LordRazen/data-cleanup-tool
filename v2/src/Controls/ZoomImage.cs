@@ -9,7 +9,7 @@ namespace PhotoSorter.Controls
     /// <summary>Image with wheel zoom around the cursor, panning and double click zoom.</summary>
     public class ZoomImage : Border
     {
-        readonly Image image = new Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly };
+        readonly Image image = new Image { Stretch = Stretch.Uniform };
         readonly ScaleTransform scale = new ScaleTransform(1, 1);
         readonly TranslateTransform move = new TranslateTransform();
         Point last;
@@ -27,6 +27,7 @@ namespace PhotoSorter.Controls
             image.RenderTransform = g;
             RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
             Child = image;
+            SizeChanged += delegate { if (IsZoomed) Reset(); };
         }
 
         public bool IsZoomed { get { return scale.ScaleX > 1; } }
@@ -34,18 +35,12 @@ namespace PhotoSorter.Controls
 
         public void Show(ImageSource source)
         {
-            image.Width = image.Height = double.NaN;
             image.Source = source;
             Reset();
         }
 
-        /// <summary>Swaps in a sharper version without changing the visible size.</summary>
-        public void Sharpen(ImageSource source)
-        {
-            image.Width = image.ActualWidth;
-            image.Height = image.ActualHeight;
-            image.Source = source;
-        }
+        /// <summary>Swaps in a sharper version. The picture always fills the area, so its visible size stays the same.</summary>
+        public void Sharpen(ImageSource source) { image.Source = source; }
 
         public void Reset() { scale.ScaleX = scale.ScaleY = 1; move.X = move.Y = 0; Cursor = null; }
 

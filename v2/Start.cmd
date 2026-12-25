@@ -8,4 +8,6 @@ if not exist "%~dp0bin\PhotoSorter.exe" (
   pause
   exit /b 1
 )
+echo Foto-Sortierer wird gestartet ...
+echo Nach einer Aktualisierung kann das einmalig etwa 15 Sekunden dauern. Bitte nicht noch einmal starten.
 start "" "%~dp0bin\PhotoSorter.exe" %*

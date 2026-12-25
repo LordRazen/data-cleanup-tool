@@ -94,7 +94,7 @@ namespace PhotoSorter.Core
             }
         }
 
-        static IEnumerable<string> SubFolders(string path)
+        internal static IEnumerable<string> SubFolders(string path)
         {
             try
             {

@@ -37,11 +37,11 @@ namespace PhotoSorter
         PhotoItem current;
         int anchor;
         string folder;
-        string mainFolder; // top of the tree, holds _BestOf
+        string mainFolder; // top of the tree
         const string FavoriteName = "_BestOf";
         bool keepScroll;
         const string RejectName = "_ToDelete";
-        /// <summary>One place for everything deleted, on the main level like _BestOf.</summary>
+        /// <summary>There is only one _ToDelete, in the main folder (top of the tree).</summary>
         string RejectPath { get { return FileOps.Same(Path.GetFileName(mainFolder.TrimEnd('\\')), RejectName) ? mainFolder : Path.Combine(mainFolder, RejectName); } }
         static readonly List<Target> NoFolder = new List<Target>();
         static readonly string[] TidyNames = { "_Videos", "_RAW", "_Sonstiges" };
@@ -75,6 +75,7 @@ namespace PhotoSorter
             if (settings.Maximized) WindowState = WindowState.Maximized;
             SizeSlider.Value = settings.ThumbSize;
             SortBox.SelectedIndex = Math.Max(0, Math.Min(3, settings.SortIndex));
+            StripToggle.IsChecked = !settings.HideStrip;
             ready = true;
             ApplyCellSize();
             ShowDirection();
@@ -106,7 +107,6 @@ namespace PhotoSorter
             path = Path.GetFullPath(path);
             settings.LastFolder = path;
             mainFolder = path;
-            Favorites.Folder = FileOps.Same(Path.GetFileName(path.TrimEnd('\\')), FavoriteName) ? path : Path.Combine(path, FavoriteName);
             settings.RecentFolders.RemoveAll(p => FileOps.Same(p, path));
             settings.RecentFolders.Insert(0, path);
             if (settings.RecentFolders.Count > 10) settings.RecentFolders.RemoveRange(10, settings.RecentFolders.Count - 10);
@@ -119,7 +119,9 @@ namespace PhotoSorter
 
         async void LoadFolder(string path)
         {
+            if (!FileOps.Same(folder ?? "", path)) cameraFilter = null;
             folder = path;
+            Favorites.Folder = FileOps.Same(Path.GetFileName(path.TrimEnd('\\')), FavoriteName) ? path : Path.Combine(path, FavoriteName);
             home = HomeOf(path);
             RefreshTargets();
             int version = ++scanVersion;
@@ -138,7 +140,7 @@ namespace PhotoSorter
             openedEmpty = found.Count == 0 && error == null;
             current = null;
             if (error != null) ShowToast("Der Ordner kann nicht gelesen werden: " + error, false);
-            if (SortBox.SelectedIndex == 1) await ReadTakenDates();
+            if (SortBox.SelectedIndex == 1 || cameraFilter != null) await ReadTakenDates();
             if (version != scanVersion) return;
             ApplyView(null, 0);
         }
@@ -177,10 +179,74 @@ namespace PhotoSorter
         static void ReadTaken(PhotoItem p)
         {
             if (p.TakenRead) return;
-            int o; DateTime? taken;
-            if (p.Kind == MediaKind.Photo) { ExifTools.Read(p.FilePath, out o, out taken); p.Taken = taken; }
+            int o; DateTime? taken; string camera;
+            if (p.Kind == MediaKind.Photo)
+            {
+                ExifTools.Read(p.FilePath, out o, out taken, out camera);
+                // HEIC and some RAW formats need the decoder of Windows.
+                if (camera == null && (ImageTools.IsRaw(p.FilePath) || p.Badge == "HEIC" || p.Badge == "HEIF")) camera = ImageTools.ReadDetails(p.FilePath).Camera;
+                p.Taken = taken;
+                p.Camera = string.IsNullOrWhiteSpace(camera) ? null : camera.Trim();
+            }
             p.TakenRead = true;
         }
+
+        // ---------------------------------------------------------------- camera filter
+
+        /// <summary>null = all, "" = files without a camera name.</summary>
+        string cameraFilter;
+        string camerasShown;
+        bool readingCameras, fillingCameras;
+
+        /// <summary>Reads the camera names in the background, so that opening a folder does not wait for it.</summary>
+        async void ReadCameras()
+        {
+            if (readingCameras) return;
+            readingCameras = true;
+            try
+            {
+                List<PhotoItem> open;
+                while ((open = all.Where(p => !p.TakenRead).ToList()).Count > 0)
+                {
+                    int version = scanVersion;
+                    // Two threads only: the thumbnails need the disk at the same time.
+                    await Task.Run(() => Parallel.ForEach(open, new ParallelOptions { MaxDegreeOfParallelism = 2 }, p => { if (version == scanVersion) ReadTaken(p); }));
+                    // Another folder is being opened: wait for its list instead of spinning.
+                    if (version != scanVersion) await Task.Delay(50);
+                }
+            }
+            finally { readingCameras = false; }
+            FillCameras();
+        }
+
+        void FillCameras()
+        {
+            if (all.Any(p => !p.TakenRead)) { ReadCameras(); return; }
+            List<KeyValuePair<string, int>> list = all.GroupBy(p => p.Camera ?? "").Select(g => new KeyValuePair<string, int>(g.Key, g.Count())).ToList();
+            // The chosen camera stays in the list after its last picture was moved away.
+            if (cameraFilter != null && !list.Any(c => c.Key == cameraFilter)) list.Add(new KeyValuePair<string, int>(cameraFilter, 0));
+            list = list.OrderBy(c => c.Key == "").ThenBy(c => c.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
+            CameraBox.IsEnabled = list.Any(c => c.Key != "");
+            string now = cameraFilter + "|" + string.Join("|", list.Select(c => c.Key + c.Value));
+            if (now == camerasShown || CameraBox.IsDropDownOpen) return;
+            camerasShown = now;
+            fillingCameras = true;
+            CameraBox.Items.Clear();
+            CameraBox.Items.Add(new ComboBoxItem { Content = "Alle Kameras" });
+            foreach (KeyValuePair<string, int> c in list)
+                CameraBox.Items.Add(new ComboBoxItem { Content = (c.Key == "" ? "Ohne Kameraangabe" : c.Key) + " (" + c.Value + ")", Tag = c.Key });
+            CameraBox.SelectedItem = CameraBox.Items.Cast<ComboBoxItem>().First(i => (string)i.Tag == cameraFilter);
+            fillingCameras = false;
+        }
+
+        void OnCamera(object sender, SelectionChangedEventArgs e)
+        {
+            if (fillingCameras || !ready || CameraBox.SelectedItem == null) return;
+            cameraFilter = (string)((ComboBoxItem)CameraBox.SelectedItem).Tag;
+            ReapplyView();
+        }
+
+        void OnCameraClosed(object sender, EventArgs e) { FillCameras(); PhotoGrid.Focus(); }
 
         /// <summary>Filters and sorts. Selects the given files, otherwise the item at fallbackIndex.</summary>
         void ApplyView(ICollection<string> select, int fallbackIndex)
@@ -190,6 +256,7 @@ namespace PhotoSorter
             if (FilterPhotos.IsChecked == true) q = q.Where(p => p.Kind == MediaKind.Photo);
             if (FilterVideos.IsChecked == true) q = q.Where(p => p.Kind == MediaKind.Video);
             if (FilterOther.IsChecked == true) q = q.Where(p => p.Kind == MediaKind.Other);
+            if (cameraFilter != null) q = q.Where(p => (p.Camera ?? "") == cameraFilter);
             if (search.Length > 0) q = q.Where(p => p.Name.IndexOf(search, StringComparison.CurrentCultureIgnoreCase) >= 0);
             List<PhotoItem> list = q.ToList();
             int sign = settings.SortDescending ? -1 : 1;
@@ -206,6 +273,7 @@ namespace PhotoSorter
             });
 
             view = list;
+            FillCameras();
             UpdateTidy();
             syncing = true;
             PhotoGrid.ItemsSource = view;
@@ -388,8 +456,11 @@ namespace PhotoSorter
             BigStar.DataContext = item;
             BigStar.Visibility = item == null ? Visibility.Collapsed : Visibility.Visible;
             PreviewHint.Visibility = item == null ? Visibility.Visible : Visibility.Collapsed;
+            FixPanel.Visibility = VideoFailed.Visibility = Visibility.Collapsed;
             if (item == null)
             {
+                PreviewPlay.Visibility = Visibility.Collapsed;
+                PreviewHint.Text = "Kein Bild ausgewählt";
                 Preview.Source = null;
                 Big.Show(null);
                 InfoName.Text = "";
@@ -398,6 +469,7 @@ namespace PhotoSorter
             }
             // Show the small picture at once, the sharp one follows.
             Preview.Source = item.Thumb;
+            PreviewPlay.Visibility = item.IsVideo ? Visibility.Visible : Visibility.Collapsed;
             if (IsSingle && item.IsVideo) StartVideo(item);
             else if (IsSingle && item.Thumb == null) Big.Show(null);
             InfoName.Text = item.Name;
@@ -409,22 +481,47 @@ namespace PhotoSorter
             if (version != previewVersion) return;
             BitmapSource image = null;
             ImageDetails details = null;
+            string better = null;
+            bool playing = IsSingle && item.IsVideo; // the preview is hidden then
             await Task.Run(delegate
             {
-                try { image = ImageTools.Load(item.FilePath, PreviewEdge); } catch (Exception) { }
+                try { if (!playing) image = ImageTools.Load(item.FilePath, PreviewEdge); } catch (Exception) { }
                 details = ImageTools.ReadDetails(item.FilePath);
+                if (image == null && item.Kind == MediaKind.Photo) better = FileType.BetterExtension(item.FilePath);
             });
             if (version != previewVersion) return;
             Preview.Source = image;
-            if (image == null)
+            if (image == null && !playing)
             {
                 PreviewHint.Text = item.IsVideo ? "Keine Videovorschau verfügbar" : "Keine Vorschau verfügbar";
                 PreviewHint.Visibility = Visibility.Visible;
             }
             else PreviewHint.Text = "Kein Bild ausgewählt";
+            if (better != null)
+            {
+                string real = better.TrimStart('.').ToUpperInvariant();
+                FixText.Text = ImageTools.KindOf("x" + better) == MediaKind.Video
+                    ? "Diese Datei ist kein Bild, sondern ein Video (" + real + ") mit falscher Endung."
+                    : "Dieses Bild hat die falsche Endung. Der Inhalt ist " + real + ".";
+                FixButton.Content = "In „" + better + "“ ändern";
+                FixButton.Tag = better;
+                FixPanel.Visibility = Visibility.Visible;
+            }
             if (IsSingle && !item.IsVideo) Big.Show(image);
 
             ShowDetails(item, details);
+        }
+
+        async void OnFixExtension(object sender, RoutedEventArgs e)
+        {
+            if (current == null) return;
+            string path = current.FilePath, name = Path.GetFileNameWithoutExtension(path) + (string)FixButton.Tag;
+            FixPanel.Visibility = Visibility.Collapsed; // no second click while the file is being renamed
+            Operation op = await Run(() => FileOps.Rename(new[] { path }, new[] { name }));
+            Finish(op, true);
+            ApplySteps(op);
+            if (op.Steps.Count == 0) UpdatePreview();
+            PhotoGrid.Focus();
         }
 
         void ShowDetails(PhotoItem item, ImageDetails d)
@@ -486,8 +583,13 @@ namespace PhotoSorter
 
         void StartVideo(PhotoItem item)
         {
-            Big.Show(null);
+            // The first frame can take a moment. Until then the thumbnail is visible behind the player.
+            Big.Show(item.Thumb);
             Player.Visibility = PlayerBar.Visibility = Visibility.Visible;
+            // The player ignores the rotation stored in the file.
+            int turns, w, h;
+            VideoFile.Read(item.FilePath, out turns, out w, out h);
+            Player.LayoutTransform = new RotateTransform(turns * 90);
             Player.Source = new Uri(item.FilePath);
             Player.Play();
             SetPlaying(true);
@@ -521,15 +623,21 @@ namespace PhotoSorter
 
         void OnMediaOpened(object sender, RoutedEventArgs e)
         {
+            if (Player.Source == null) return;
+            // Windows opens some files with sound only when the picture format is unknown.
+            if (!Player.HasVideo) { ShowVideoFailed(); return; }
+            Big.Show(null);
             if (Player.NaturalDuration.HasTimeSpan) Seek.Maximum = Player.NaturalDuration.TimeSpan.TotalSeconds;
             ShowPlayTime();
         }
         void OnMediaEnded(object sender, RoutedEventArgs e) { Player.Position = TimeSpan.Zero; Player.Pause(); SetPlaying(false); ShowPlayTime(); }
-        void OnMediaFailed(object sender, ExceptionRoutedEventArgs e)
+        void OnMediaFailed(object sender, ExceptionRoutedEventArgs e) { if (Player.Source != null) ShowVideoFailed(); }
+
+        void ShowVideoFailed()
         {
             StopVideo();
             if (current != null) Big.Show(current.Thumb);
-            ShowToast("Dieses Videoformat kann hier nicht abgespielt werden. Öffne es mit dem Standardprogramm.", false);
+            VideoFailed.Visibility = Visibility.Visible;
         }
         void OnPlayPause(object sender, RoutedEventArgs e) { if (playing) Player.Pause(); else Player.Play(); SetPlaying(!playing); }
         void OnMute(object sender, RoutedEventArgs e) { Player.IsMuted = !Player.IsMuted; MuteButton.Content = Player.IsMuted ? "\uE74F" : "\uE767"; }
@@ -543,7 +651,7 @@ namespace PhotoSorter
             running++;
             UpdateInfo();
             await gate.WaitAsync();
-            try { return await Task.Run(work); }
+            try { return await Task.Run(() => VideoFrames.Without(work)); }
             finally
             {
                 gate.Release();
@@ -575,10 +683,9 @@ namespace PhotoSorter
             // A second key press while the copy is still being made must not create another one.
             items = items.Where(p => !starring.Contains(p.FilePath)).ToList();
             if (items.Count == 0) return;
-            if (FileOps.Same(Favorites.Folder, mainFolder)) { ShowToast("Du hast den Ordner _BestOf selbst geöffnet, hier sind alle Bilder Favoriten.", false); return; }
             // A mixed selection only adds the missing ones.
             List<PhotoItem> add = items.Where(p => !p.IsFavorite).ToList();
-            if (add.Count == 0 && items.All(p => FileOps.IsInside(p.FilePath, Favorites.Folder)))
+            if (add.Count == 0 && FileOps.Same(folder, Favorites.Folder))
             {
                 await MoveItems(items, RejectPath, RejectName);
                 return;
@@ -613,6 +720,8 @@ namespace PhotoSorter
         {
             if (items.Count == 0) { ShowToast("Keine Datei ausgewählt.", false); return; }
             items = items.Where(p => !FileOps.Same(Path.GetDirectoryName(p.FilePath), targetFolder.TrimEnd('\\'))).ToList();
+            // Files in a deleted folder stay with it.
+            if (FileOps.Same(targetFolder, RejectPath)) items = items.Where(p => !FileOps.IsInside(p.FilePath, RejectPath)).ToList();
             if (items.Count == 0) { ShowToast("Liegt schon in „" + targetName + "“.", false); return; }
             string started = folder;
             StopVideo();
@@ -649,7 +758,7 @@ namespace PhotoSorter
                 if (known.Contains(p) || !File.Exists(p)) continue;
                 if (!InScope(p)) continue;
                 PhotoItem item = new PhotoItem(new FileInfo(p));
-                if (SortBox.SelectedIndex == 1) ReadTaken(item);
+                if (SortBox.SelectedIndex == 1 || cameraFilter != null) ReadTaken(item);
                 all.Add(item);
                 added = true;
             }
@@ -660,10 +769,10 @@ namespace PhotoSorter
 
         // ---------------------------------------------------------------- tidy up the open folder
 
-        /// <summary>Folder in the list on the right. A folder that already has this name is used itself.</summary>
+        /// <summary>Always below the folder that is shown. A folder that already has this name is used itself.</summary>
         string TidyFolder(string name)
         {
-            return FileOps.Same(Path.GetFileName(home.TrimEnd('\\')), name) ? home : Path.Combine(home, name);
+            return FileOps.Same(Path.GetFileName(folder.TrimEnd('\\')), name) ? folder : Path.Combine(folder, name);
         }
 
         static bool BelongsTo(string name, string path)
@@ -735,6 +844,7 @@ namespace PhotoSorter
                 if (current != null) ShowToast("Dieses Format kann nicht verlustfrei gedreht werden.", false);
                 return;
             }
+            if (items.Any(p => p.IsVideo)) StopVideo(); // the player locks the file
             List<string> paths = items.Select(p => p.FilePath).ToList();
             Operation op = await Run(() => FileOps.Rotate(paths, turns));
             Finish(op, true);
@@ -786,7 +896,7 @@ namespace PhotoSorter
             if (history.Count == 0) { UpdateInfo(); return; }
             Operation last = history.Pop();
             op = await Run(() => FileOps.Undo(last));
-            foreach (string p in last.Numbered.Where(Directory.Exists)) settings.AddNumber(p);
+            foreach (KeyValuePair<string, int> p in last.Numbered.Where(p => Directory.Exists(p.Key))) settings.AddNumber(p.Key, p.Value);
             string show = FollowFolders(op);
             Finish(op, false);
             if (op.Steps.Any(s => s.IsFolder)) { OpenFolder(show); LoadFolder(show); return; }
@@ -802,12 +912,19 @@ namespace PhotoSorter
             List<Target> targets = Targets;
             // Folders that vanished outside the app must not keep a number or block their name.
             targets.RemoveAll(t => IsSpecial(t.Name) || (Directory.Exists(home) && !Directory.Exists(Path.Combine(home, t.Name))));
-            // Numbers follow the order in the tree.
-            targets.Sort((a, b) => ShellInterop.StrCmpLogicalW(a.Name, b.Name));
-            for (int i = 0; i < targets.Count; i++)
+            // Lists from older versions have no numbers yet: keep the alphabetical ones that were shown so far.
+            List<Target> old = targets.Where(t => t.Number == 0).OrderBy(t => t.Name, Comparer<string>.Create(ShellInterop.StrCmpLogicalW)).ToList();
+            targets.RemoveAll(old.Contains);
+            foreach (Target t in old) Settings.Place(targets, t.Name, 0);
+            // All other subfolders get a key as well, the oldest first.
+            if (home != null)
+                foreach (string p in FolderNode.SubFolders(home).Where(p => !IsSpecial(Path.GetFileName(p))).OrderBy(p => Directory.GetCreationTimeUtc(p)).ThenBy(p => p, Comparer<string>.Create(ShellInterop.StrCmpLogicalW)))
+                    Settings.Place(targets, Path.GetFileName(p), 0);
+            targets.Sort((a, b) => a.Number.CompareTo(b.Number));
+            foreach (Target t in targets)
             {
-                targets[i].Key = i < 9 ? (i + 1).ToString() : "";
-                targets[i].FullPath = Path.Combine(home, targets[i].Name);
+                t.Key = t.Number >= 1 && t.Number <= 9 ? t.Number.ToString() : "";
+                t.FullPath = Path.Combine(home, t.Name);
             }
             NewFolderButton.IsEnabled = folder != null;
             RejectButton.Tag = folder == null ? null : new Target { Name = RejectName, FullPath = RejectPath };
@@ -859,16 +976,15 @@ namespace PhotoSorter
         }
 
         /// <summary>
-        /// A folder of somebody's list belongs to its parent, so the list stays in place while its
-        /// folders are shown. Every other folder has its own list.
+        /// The keys belong to the subfolders of the open folder. A folder without subfolders keeps the
+        /// keys of its parent, so that sorting can go on there. The same applies inside _ToDelete.
         /// </summary>
         string HomeOf(string path)
         {
-            string parent = Path.GetDirectoryName(path.TrimEnd('\\')), name = Path.GetFileName(path.TrimEnd('\\'));
+            if (FileOps.IsInside(path, RejectPath)) return mainFolder;
+            string parent = Path.GetDirectoryName(path.TrimEnd('\\'));
             if (parent == null || !FileOps.IsInside(parent, mainFolder)) return path;
-            bool listed = FileOps.Same(path, RejectPath) || FileOps.Same(path, Favorites.Folder)
-                || TidyNames.Any(n => FileOps.Same(n, name)) || settings.TargetsOf(parent).Any(t => FileOps.Same(t.Name, name));
-            return listed ? parent : path;
+            return FolderNode.SubFolders(path).Any(p => !IsSpecial(Path.GetFileName(p))) ? path : parent;
         }
 
         /// <summary>Shows a folder and selects it in the tree as well.</summary>
@@ -896,16 +1012,16 @@ namespace PhotoSorter
                 ShowToast("Der Ordner konnte nicht erstellt werden: " + ex.Message, false);
                 return false;
             }
-            List<Target> targets = settings.TargetsOf(parent);
-            if (!targets.Any(t => FileOps.Same(t.Name, name))) targets.Add(new Target { Name = name });
+            Settings.Place(settings.TargetsOf(parent), name, 0);
             TargetsChanged();
             return true;
         }
 
         void TargetsChanged()
         {
-            SaveSettings();
+            if (folder != null) home = HomeOf(folder);
             RefreshTargets();
+            SaveSettings();
             SyncTree();
         }
 
@@ -965,7 +1081,7 @@ namespace PhotoSorter
             if (FileOps.Same(path, mainFolder)) return;
             if (FileOps.IsInside(folder, path)) OpenFolder(Path.GetDirectoryName(path));
             string target = RejectPath;
-            List<string> numbered = settings.NumberedInside(path);
+            List<KeyValuePair<string, int>> numbered = settings.NumberedInside(path);
             ChangeFolder(delegate
             {
                 Operation op = FileOps.DeleteFolder(path, target);
@@ -1039,9 +1155,11 @@ namespace PhotoSorter
             {
                 List<Target> list = settings.TargetsOf(parent);
                 Target t = list.Find(x => FileOps.Same(x.Name, n.Name));
-                AddMenu(m, t == null ? "Zifferntaste zuweisen" : "Zifferntaste entfernen", "", true, delegate
+                bool noKey = t == null || t.Number == Settings.NoKey;
+                AddMenu(m, noKey ? "Zifferntaste zuweisen" : "Zifferntaste entfernen", "", true, delegate
                 {
-                    if (t == null) list.Add(new Target { Name = n.Name }); else list.Remove(t);
+                    list.Remove(t);
+                    Settings.Place(list, n.Name, noKey ? 0 : Settings.NoKey);
                     SaveSettings();
                     if (folder != null) LoadFolder(folder);
                 });
@@ -1184,7 +1302,16 @@ namespace PhotoSorter
             if (moving != null)
             {
                 e.Handled = true;
-                if (CanDropFolder(moving, n)) ChangeFolder(() => FileOps.MoveFolder(moving, n.FullPath));
+                if (CanDropFolder(moving, n))
+                {
+                    List<KeyValuePair<string, int>> numbered = settings.NumberedInside(moving);
+                    ChangeFolder(delegate
+                    {
+                        Operation op = FileOps.MoveFolder(moving, n.FullPath);
+                        op.Numbered = numbered;
+                        return op;
+                    });
+                }
                 return;
             }
             if (n == null || !e.Data.GetDataPresent(DragFormat)) return;
@@ -1257,6 +1384,7 @@ namespace PhotoSorter
         void OnPrevious(object sender, RoutedEventArgs e) { Navigate(-1, false); }
         void OnNext(object sender, RoutedEventArgs e) { Navigate(1, false); }
         void OnPreviewClick(object sender, MouseButtonEventArgs e) { if (current != null) ViewSingle.IsChecked = true; }
+        void OnPreviewPlay(object sender, RoutedEventArgs e) { if (current != null) ViewSingle.IsChecked = true; }
         void OnGridDoubleClick(object sender, MouseButtonEventArgs e) { if (ItemAt(e.OriginalSource) != null && !OnStarButton(e.OriginalSource)) ViewSingle.IsChecked = true; }
 
         void OnOpenExternal(object sender, RoutedEventArgs e)
@@ -1311,7 +1439,9 @@ namespace PhotoSorter
             bool single = IsSingle;
             if (single && PhotoGrid.SelectedItems.Count != 1) SelectIndex(current == null ? 0 : view.IndexOf(current));
             PhotoGrid.Visibility = single ? Visibility.Hidden : Visibility.Visible;
-            SinglePane.Visibility = Strip.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
+            SinglePane.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
+            StripToggle.IsEnabled = single;
+            ShowStrip();
             PreviewBox.Visibility = SizePanel.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
             SyncStrip();
             UpdatePreview();
@@ -1325,8 +1455,61 @@ namespace PhotoSorter
             }));
         }
 
+        void ShowStrip() { Strip.Visibility = IsSingle && !fullscreen && StripToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; }
+
+        void OnStripToggle(object sender, RoutedEventArgs e)
+        {
+            settings.HideStrip = StripToggle.IsChecked != true;
+            ShowStrip();
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate
+            {
+                int i = current == null ? -1 : view.IndexOf(current);
+                if (IsSingle && i >= 0) Strip.ScrollIntoView(view[i]);
+                PhotoGrid.Focus();
+            }));
+        }
+
+        // ---------------------------------------------------------------- full screen
+
+        bool fullscreen, gridBefore;
+        WindowState stateBefore;
+        GridLength leftBefore, rightBefore;
+
+        void OnFullscreen(object sender, RoutedEventArgs e) { SetFullscreen(!fullscreen); }
+
+        /// <summary>Only the picture, on the whole screen. All keys for sorting keep working.</summary>
+        public void SetFullscreen(bool on)
+        {
+            if (on == fullscreen) return;
+            if (on && current == null) { ShowToast("Kein Bild ausgewählt.", false); return; }
+            fullscreen = on;
+            if (on)
+            {
+                gridBefore = !IsSingle;
+                stateBefore = WindowState;
+                leftBefore = LeftColumn.Width;
+                rightBefore = RightColumn.Width;
+                ViewSingle.IsChecked = true;
+            }
+            LeftColumn.MinWidth = on ? 0 : 230;
+            RightColumn.MinWidth = on ? 0 : 280;
+            LeftColumn.Width = on ? new GridLength(0) : leftBefore;
+            RightColumn.Width = on ? new GridLength(0) : rightBefore;
+            Visibility v = on ? Visibility.Collapsed : Visibility.Visible;
+            foreach (UIElement e in new UIElement[] { LeftBar, CentreBar, RightBar, LeftPanel, RightPanel, LeftSplitter, RightSplitter, StatusBar }) e.Visibility = v;
+            ShowStrip();
+            // Maximized without a frame covers the taskbar, but only if the window was not maximized before.
+            if (on) WindowState = WindowState.Normal;
+            WindowStyle = on ? WindowStyle.None : WindowStyle.SingleBorderWindow;
+            ResizeMode = on ? ResizeMode.NoResize : ResizeMode.CanResize;
+            WindowState = on ? WindowState.Maximized : stateBefore;
+            if (!on && gridBefore) ViewGrid.IsChecked = true;
+            PhotoGrid.Focus();
+        }
+
         void OnKey(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.F11) { if (!e.IsRepeat) SetFullscreen(!fullscreen); e.Handled = true; return; }
             ModifierKeys mod = Keyboard.Modifiers;
             if (Keyboard.FocusedElement is TextBox)
             {
@@ -1357,11 +1540,12 @@ namespace PhotoSorter
             }
             if (key == Key.F5) { SyncTree(); if (folder != null) LoadFolder(folder); return true; }
             if (key == Key.F2) { OnRename(null, null); return true; }
+            if (key == Key.Escape && fullscreen) { SetFullscreen(false); return true; }
             if (key == Key.Escape) { ViewGrid.IsChecked = true; return true; }
 
             // Tree, combo box and buttons keep their own arrow, space and enter keys.
             DependencyObject focus = Keyboard.FocusedElement as DependencyObject;
-            bool inTree = Tree.IsKeyboardFocusWithin, inCombo = SortBox.IsKeyboardFocusWithin;
+            bool inTree = Tree.IsKeyboardFocusWithin, inCombo = SortBox.IsKeyboardFocusWithin || CameraBox.IsKeyboardFocusWithin;
             bool onButton = focus is System.Windows.Controls.Primitives.ButtonBase;
             if (!inTree && !inCombo && (mod == ModifierKeys.None || shift))
             {
@@ -1381,7 +1565,9 @@ namespace PhotoSorter
                     case Key.Space:
                     case Key.Enter:
                         if (onButton) return false;
-                        if (IsSingle) ViewGrid.IsChecked = true; else if (current != null) ViewSingle.IsChecked = true;
+                        if (key == Key.Space && IsSingle && Player.Source != null) { OnPlayPause(null, null); return true; }
+                        if (fullscreen) SetFullscreen(false);
+                        else if (IsSingle) ViewGrid.IsChecked = true; else if (current != null) ViewSingle.IsChecked = true;
                         return true;
                 }
             }
@@ -1390,8 +1576,9 @@ namespace PhotoSorter
             if (mod != ModifierKeys.None) return false;
             if (key == Key.N) { OnNewFolder(null, null); return true; }
             if (key == Key.Delete) { DeleteSelection(); return true; }
-            int number = key >= Key.D1 && key <= Key.D9 ? key - Key.D1 : key >= Key.NumPad1 && key <= Key.NumPad9 ? key - Key.NumPad1 : -1;
-            if (number >= 0 && number < Targets.Count) { MoveToTarget(Targets[number]); return true; }
+            int number = key >= Key.D1 && key <= Key.D9 ? key - Key.D0 : key >= Key.NumPad1 && key <= Key.NumPad9 ? key - Key.NumPad0 : 0;
+            Target numbered = number == 0 ? null : Targets.Find(t => t.Number == number);
+            if (numbered != null) { MoveToTarget(numbered); return true; }
             return false;
         }
 
@@ -1420,6 +1607,7 @@ namespace PhotoSorter
                 ShowToast("Das Programm schließt, sobald alle Dateien verschoben sind.", false);
                 return;
             }
+            SetFullscreen(false);
             settings.Maximized = WindowState == WindowState.Maximized;
             if (WindowState == WindowState.Normal) { settings.WindowWidth = ActualWidth; settings.WindowHeight = ActualHeight; }
             SaveSettings();
