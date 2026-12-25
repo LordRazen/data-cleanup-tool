@@ -1,0 +1,398 @@
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading;
+
+namespace PhotoSorter.Core
+{
+    /// <summary>One change on disk. Turns == 0: From was moved to To. Otherwise From was rotated.</summary>
+    public class Step
+    {
+        public string From;
+        public string To;
+        public int Turns;
+        public bool IsFolder;
+        /// <summary>The empty folder From (= To) was removed, undo creates it again.</summary>
+        public bool IsRemoved;
+        /// <summary>To is a new copy, From stays where it is.</summary>
+        public bool IsCopy;
+    }
+
+    public class Operation
+    {
+        public string Label;
+        /// <summary>Set if the move had to create its destination folder.</summary>
+        public string CreatedFolder;
+        /// <summary>Numbered folders that were removed, so that undo can restore the numbers.</summary>
+        public List<string> Numbered = new List<string>();
+        public List<Step> Steps = new List<Step>();
+        public List<string> Errors = new List<string>();
+    }
+
+    /// <summary>
+    /// All changes to user files go through this class. Nothing is ever deleted or
+    /// overwritten, every step is logged and can be undone. Only undoing a copy removes that copy.
+    /// </summary>
+    public static class FileOps
+    {
+        static readonly string[] Reserved = { "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+            "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9" };
+
+        public static bool Same(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
+
+        public static bool IsInside(string path, string folder)
+        {
+            if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(folder)) return false;
+            return (path.TrimEnd('\\') + "\\").StartsWith(folder.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>Image.jpg, Image_2.jpg, Image_3.jpg ...</summary>
+        public static string UniquePath(string path)
+        {
+            if (!File.Exists(path) && !Directory.Exists(path)) return path;
+            string stem = Path.Combine(Path.GetDirectoryName(path), Path.GetFileNameWithoutExtension(path));
+            string ext = Path.GetExtension(path);
+            for (int i = 2; ; i++)
+            {
+                string p = stem + "_" + i + ext;
+                if (!File.Exists(p) && !Directory.Exists(p)) return p;
+            }
+        }
+
+        /// <summary>Returns a German message, or null if the name (without extension) is valid.</summary>
+        public static string CheckName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return "Bitte einen Namen eingeben.";
+            if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return "Diese Zeichen sind nicht erlaubt:  \\ / : * ? \" < > |";
+            if (name.EndsWith(".") || name.EndsWith(" ") || name.StartsWith(" ")) return "Der Name darf nicht mit einem Punkt oder Leerzeichen enden oder mit einem Leerzeichen beginnen.";
+            if (Array.IndexOf(Reserved, name.Split('.')[0].ToUpperInvariant()) >= 0) return "Dieser Name ist unter Windows reserviert.";
+            return null;
+        }
+
+        /// <summary>Waits briefly if the file is still in use, e.g. by the thumbnail loader or video player.</summary>
+        public static void MoveWithRetry(string from, string to)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                try { File.Move(from, to); return; }
+                catch (IOException ex)
+                {
+                    int code = ex.HResult & 0xFFFF;
+                    bool sharing = code == 32 || code == 33;
+                    if (!sharing || attempt >= 10) throw;
+                    Thread.Sleep(100);
+                }
+            }
+        }
+
+        static string UniqueFolder(string path)
+        {
+            string p = path;
+            for (int i = 2; File.Exists(p) || Directory.Exists(p); i++) p = path + "_" + i;
+            return p;
+        }
+
+        static void MoveFolderStep(Operation op, string from, string to)
+        {
+            for (int attempt = 0; ; attempt++)
+            {
+                // Access denied (5) and sharing violations are reported while a file inside is still being read.
+                try { Directory.Move(from, to); break; }
+                catch (IOException ex)
+                {
+                    int code = ex.HResult & 0xFFFF;
+                    if ((code != 5 && code != 32) || attempt >= 10) throw;
+                    Thread.Sleep(100);
+                }
+            }
+            op.Steps.Add(new Step { From = from, To = to, IsFolder = true });
+            Log("FOLDER_MOVED", from, to);
+        }
+
+        public static Operation MoveFolder(string path, string newParent)
+        {
+            string name = Path.GetFileName(path);
+            Operation op = new Operation { Label = "Ordner „" + name + "“ nach „" + Path.GetFileName(newParent.TrimEnd('\\')) + "“ verschoben" };
+            Try(op, path, delegate
+            {
+                if (IsInside(newParent, path)) throw new IOException("Ein Ordner kann nicht in sich selbst verschoben werden.");
+                if (Same(Path.GetDirectoryName(path), newParent.TrimEnd('\\'))) return;
+                if (!Directory.Exists(newParent))
+                {
+                    Directory.CreateDirectory(newParent);
+                    op.CreatedFolder = newParent;
+                }
+                MoveFolderStep(op, path, UniqueFolder(Path.Combine(newParent, name)));
+            });
+            if (op.Steps.Count == 0) RemoveCreatedFolder(op);
+            return op;
+        }
+
+        /// <summary>Folders without any file, at any depth. Links count as content.</summary>
+        static bool HasNoFiles(DirectoryInfo dir)
+        {
+            foreach (FileSystemInfo e in dir.EnumerateFileSystemInfos())
+            {
+                DirectoryInfo sub = e as DirectoryInfo;
+                if (sub == null || (sub.Attributes & FileAttributes.ReparsePoint) != 0 || !HasNoFiles(sub)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Removes one level at a time and never recursively: a file that appears meanwhile stops it.</summary>
+        static void RemoveEmpty(Operation op, DirectoryInfo dir)
+        {
+            foreach (DirectoryInfo sub in dir.GetDirectories()) RemoveEmpty(op, sub);
+            if ((dir.Attributes & FileAttributes.ReadOnly) != 0) dir.Attributes &= ~FileAttributes.ReadOnly;
+            dir.Delete(false);
+            op.Steps.Add(new Step { From = dir.FullName, To = dir.FullName, IsFolder = true, IsRemoved = true });
+            Log("EMPTY_FOLDER_REMOVED", dir.FullName, "");
+        }
+
+        /// <summary>Empty folders are removed, everything else moves to the reject folder.</summary>
+        public static Operation DeleteFolder(string path, string rejectFolder)
+        {
+            string name = Path.GetFileName(path);
+            Operation op = new Operation { Label = "Leerer Ordner „" + name + "“ gelöscht" };
+            bool empty = false;
+            Try(op, path, delegate
+            {
+                DirectoryInfo dir = new DirectoryInfo(path);
+                empty = (dir.Attributes & FileAttributes.ReparsePoint) == 0 && HasNoFiles(dir);
+                if (empty) RemoveEmpty(op, dir);
+                else if (IsInside(path, rejectFolder)) throw new IOException("Der Ordner enthält Dateien und liegt schon in „" + Path.GetFileName(rejectFolder) + "“. Endgültig löschen kannst du ihn nur im Windows-Explorer.");
+            });
+            return empty || op.Errors.Count > 0 ? op : MoveFolder(path, rejectFolder);
+        }
+
+        public static Operation RenameFolder(string path, string newName)
+        {
+            Operation op = new Operation { Label = "Ordner in „" + newName + "“ umbenannt" };
+            Try(op, path, delegate
+            {
+                string to = Path.Combine(Path.GetDirectoryName(path), newName);
+                if (string.Equals(path, to, StringComparison.Ordinal)) return;
+                if (Same(path, to))
+                {
+                    // Directory.Move refuses a change of case only.
+                    string parked = UniqueFolder(path + "_tmp");
+                    MoveFolderStep(op, path, parked);
+                    MoveFolderStep(op, parked, to);
+                }
+                else if (Directory.Exists(to) || File.Exists(to)) throw new IOException("Diesen Namen gibt es hier schon.");
+                else MoveFolderStep(op, path, to);
+            });
+            return op;
+        }
+
+        static void Try(Operation op, string path, Action action)
+        {
+            try { action(); }
+            catch (Exception ex)
+            {
+                op.Errors.Add(Path.GetFileName(path) + ": " + ex.Message);
+                Log("ERROR", path, ex.Message);
+            }
+        }
+
+        static void Move(Operation op, string from, string to)
+        {
+            MoveWithRetry(from, to);
+            op.Steps.Add(new Step { From = from, To = to });
+            Log("MOVED", from, to);
+        }
+
+        public static Operation MoveTo(IList<string> files, string folder, string label)
+        {
+            Operation op = new Operation { Label = label };
+            foreach (string f in files)
+            {
+                string file = f;
+                Try(op, file, delegate
+                {
+                    if (Same(Path.GetDirectoryName(file), folder.TrimEnd('\\'))) return;
+                    if (!Directory.Exists(folder))
+                    {
+                        Directory.CreateDirectory(folder);
+                        op.CreatedFolder = folder;
+                    }
+                    Move(op, file, UniquePath(Path.Combine(folder, Path.GetFileName(file))));
+                });
+            }
+            if (op.Steps.Count == 0) RemoveCreatedFolder(op);
+            return op;
+        }
+
+        public static Operation CopyTo(IList<string> files, string folder, string label)
+        {
+            Operation op = new Operation { Label = label };
+            foreach (string f in files)
+            {
+                string file = f;
+                Try(op, file, delegate
+                {
+                    if (!Directory.Exists(folder))
+                    {
+                        Directory.CreateDirectory(folder);
+                        op.CreatedFolder = folder;
+                    }
+                    string to = UniquePath(Path.Combine(folder, Path.GetFileName(file)));
+                    File.Copy(file, to, false);
+                    op.Steps.Add(new Step { From = file, To = to, IsCopy = true });
+                    Log("COPIED", file, to);
+                });
+            }
+            if (op.Steps.Count == 0) RemoveCreatedFolder(op);
+            return op;
+        }
+
+        /// <summary>Undo of a copy. Only removes it while the identical original still exists.</summary>
+        static void RemoveCopy(string original, string copy)
+        {
+            if (!File.Exists(copy)) return;
+            if (!File.Exists(original) || !SameContent(original, copy))
+                throw new IOException("Original und Kopie sind nicht mehr gleich. Die Kopie bleibt erhalten.");
+            FileAttributes a = File.GetAttributes(copy);
+            if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(copy, a & ~FileAttributes.ReadOnly);
+            File.Delete(copy);
+            Log("COPY_REMOVED", copy, original);
+        }
+
+        static bool SameContent(string a, string b)
+        {
+            using (FileStream x = new FileStream(a, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16))
+            using (FileStream y = new FileStream(b, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16))
+            {
+                if (x.Length != y.Length) return false;
+                int v;
+                while ((v = x.ReadByte()) >= 0) if (v != y.ReadByte()) return false;
+                return true;
+            }
+        }
+
+        /// <summary>Only removes a folder that the operation itself created and that is empty again.</summary>
+        static void RemoveCreatedFolder(Operation op)
+        {
+            try
+            {
+                if (op.CreatedFolder == null || !Directory.Exists(op.CreatedFolder)) return;
+                foreach (string entry in Directory.EnumerateFileSystemEntries(op.CreatedFolder)) return;
+                Directory.Delete(op.CreatedFolder, false);
+                Log("EMPTY_FOLDER_REMOVED", op.CreatedFolder, "");
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        /// <summary>newNames contains full file names including the extension.</summary>
+        public static Operation Rename(IList<string> files, IList<string> newNames)
+        {
+            Operation op = new Operation { Label = files.Count == 1 ? "Umbenannt in „" + newNames[0] + "“" : files.Count + " Dateien umbenannt" };
+            string[] current = new string[files.Count], wanted = new string[files.Count];
+            HashSet<string> own = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < files.Count; i++)
+            {
+                current[i] = files[i];
+                wanted[i] = Path.Combine(Path.GetDirectoryName(files[i]), newNames[i]);
+            }
+            // A new name may still belong to another file of the same batch: park those files first.
+            for (int i = 0; i < files.Count; i++)
+            {
+                int n = i;
+                bool blocks = false;
+                for (int k = 0; k < files.Count && !blocks; k++) blocks = k != n && own.Contains(wanted[k]) && Same(wanted[k], files[n]);
+                if (!blocks || Same(files[n], wanted[n])) continue;
+                Try(op, files[n], delegate
+                {
+                    string parked = files[n] + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
+                    Move(op, files[n], parked);
+                    current[n] = parked;
+                });
+            }
+            for (int i = 0; i < files.Count; i++)
+            {
+                int n = i;
+                if (string.Equals(current[n], wanted[n], StringComparison.Ordinal)) continue;
+                Try(op, files[n], delegate
+                {
+                    Move(op, current[n], Same(current[n], wanted[n]) ? wanted[n] : UniquePath(wanted[n]));
+                });
+            }
+            return op;
+        }
+
+        public static Operation Rotate(IList<string> files, int turns)
+        {
+            Operation op = new Operation();
+            foreach (string f in files)
+            {
+                string file = f;
+                Try(op, file, delegate
+                {
+                    ImageTools.Rotate(file, turns);
+                    op.Steps.Add(new Step { From = file, To = file, Turns = turns });
+                    Log("ROTATED", file, (turns * 90).ToString());
+                });
+            }
+            op.Label = op.Steps.Count == 1 ? "Bild gedreht" : op.Steps.Count + " Bilder gedreht";
+            return op;
+        }
+
+        /// <summary>Reverts the steps in reverse order. The result contains the steps that were actually done.</summary>
+        public static Operation Undo(Operation source)
+        {
+            Operation op = new Operation { Label = "Rückgängig: " + source.Label };
+            for (int i = source.Steps.Count - 1; i >= 0; i--)
+            {
+                Step s = source.Steps[i];
+                Try(op, s.To, delegate
+                {
+                    if (s.Turns != 0)
+                    {
+                        ImageTools.Rotate(s.To, -s.Turns);
+                        op.Steps.Add(new Step { From = s.To, To = s.To, Turns = -s.Turns });
+                        Log("ROTATED", s.To, (-s.Turns * 90).ToString());
+                        return;
+                    }
+                    if (s.IsRemoved)
+                    {
+                        Directory.CreateDirectory(s.From);
+                        op.Steps.Add(new Step { From = s.From, To = s.From, IsFolder = true });
+                        Log("FOLDER_CREATED", s.From, "");
+                        return;
+                    }
+                    if (s.IsCopy)
+                    {
+                        RemoveCopy(s.From, s.To);
+                        op.Steps.Add(new Step { From = s.To, To = s.To, IsCopy = true });
+                        return;
+                    }
+                    Directory.CreateDirectory(Path.GetDirectoryName(s.From));
+                    if (s.IsFolder) { MoveFolderStep(op, s.To, UniqueFolder(s.From)); return; }
+                    Move(op, s.To, Same(s.From, s.To) ? s.From : UniquePath(s.From));
+                });
+            }
+            RemoveCreatedFolder(source);
+            return op;
+        }
+
+        static readonly object LogLock = new object();
+
+        static void Log(string kind, string a, string b)
+        {
+            try
+            {
+                lock (LogLock)
+                {
+                    string dir = Path.Combine(Settings.DataFolder, "Logs");
+                    Directory.CreateDirectory(dir);
+                    File.AppendAllText(Path.Combine(dir, DateTime.Now.ToString("yyyy-MM") + ".log"),
+                        DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\t" + kind + "\t" + a + "\t" + b + Environment.NewLine, Encoding.UTF8);
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+}
