@@ -170,6 +170,15 @@ namespace PhotoSorter.Core
             set { dropTarget = value; Raise("IsDropTarget"); }
         }
 
+        /// <summary>This node and everything below that is not hidden in a closed folder, from top to bottom.</summary>
+        public IEnumerable<FolderNode> Visible()
+        {
+            yield return this;
+            if (!IsExpanded) yield break;
+            foreach (FolderNode c in Children.Where(c => c != null))
+                foreach (FolderNode n in c.Visible()) yield return n;
+        }
+
         /// <summary>This node and all nodes that were read so far.</summary>
         public IEnumerable<FolderNode> Loaded()
         {

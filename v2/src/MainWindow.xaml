@@ -112,23 +112,61 @@
 
         <!-- Folder tree -->
         <Grid x:Name="LeftPanel" SizeChanged="OnLeftSize" Grid.Row="1" Background="{StaticResource Panel}">
-            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition x:Name="FolderRow" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <Border Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition x:Name="FolderRow" /><RowDefinition Height="Auto" /><RowDefinition x:Name="RestRow" Height="0" /></Grid.RowDefinitions>
+            <Border x:Name="FunctionsBorder" Grid.Row="2" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
                 <!-- No scroll bar. In a low window the mouse wheel still reaches everything, see OnLeftSize. -->
                 <ScrollViewer x:Name="Functions" VerticalScrollBarVisibility="Hidden" Focusable="False">
                 <StackPanel>
                     <StackPanel.Resources><Style TargetType="Button" BasedOn="{StaticResource ButtonBase}"><Setter Property="Height" Value="28" /><Setter Property="Margin" Value="0,2" /><Setter Property="ToolTipService.ShowOnDisabled" Value="True" /><Setter Property="ToolTipService.ShowDuration" Value="20000" /></Style></StackPanel.Resources>
-                    <TextBlock x:Name="BaseHint" Text="Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="16,8,16,8" Visibility="Collapsed" />
                     <ToggleButton x:Name="MainHead" Style="{StaticResource SectionHead}" Content="Hauptordner-Funktionen" IsChecked="True" Click="OnSection">
                         <ToggleButton.ToolTip><c:Tip Title="Hauptordner-Funktionen" Text="Sortieren und räumen den Hauptordner auf.&#10;Sie werden erst aktiv, wenn ein Hauptordner bestimmt ist: Ordner anklicken und H drücken, oder per Rechtsklick.&#10;Ein Klick auf die Überschrift klappt den Bereich auf oder zu." /></ToggleButton.ToolTip>
                     </ToggleButton>
                     <StackPanel x:Name="MainSection" Margin="8,4,12,12" Visibility="{Binding IsChecked, ElementName=MainHead, Converter={StaticResource BoolToVis}}">
+                    <TextBlock x:Name="BaseHint" Text="Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="8,8,4,4" Visibility="Collapsed" />
                     <TextBlock Style="{StaticResource ClusterHead}" Text="Funktionsgruppen" />
                     <Button x:Name="Initializer" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnInitialize">
-                        <Button.ToolTip><c:Tip Title="Initialisierung" Text="Führt mehrere Funktionen nacheinander im Hauptordner aus. Du wählst vorher aus, welche.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <Button.ToolTip><c:Tip Title="Initialisierung" Text="Führt mehrere Funktionen nacheinander im Hauptordner aus. Du wählst vorher aus, welche.&#10;Taste: I. Strg+Z macht es rückgängig." /></Button.ToolTip>
                         <DockPanel>
+                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Content="I" Margin="8,0,2,0" />
                             <TextBlock Text="&#xE9D5;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="Initialisierung" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="Initialisierung" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="Finalizer" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnFinalize">
+                        <Button.ToolTip><c:Tip Title="Finalisierung" Text="Räumt am Ende auf, wenn alle Bilder sortiert sind. Du wählst vorher aus, welche Funktionen laufen.&#10;Aktiv, sobald es im Hauptordner „_RAW“ oder „__ToDelete“ gibt.&#10;Taste: F. Endgültig Gelöschtes holt Strg+Z nicht zurück." /></Button.ToolTip>
+                        <DockPanel>
+                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Content="F" Margin="8,0,2,0" />
+                            <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Finalisierung" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
+                    <TextBlock Style="{StaticResource ClusterHead}" Text="Cleanup" />
+                    <Button x:Name="FixVideos" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnFixVideos">
+                        <Button.ToolTip><c:Tip Title="JPG-Videos" Text="Sucht im gewählten Ordner Videos, die fälschlich eine Bild-Endung wie „.jpg“ haben, und gibt ihnen die passende, zum Beispiel „.mp4“. Der Inhalt bleibt unverändert.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xE8AC;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="JPG-Videos" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="CleanRaw" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnCleanRaw">
+                        <Button.ToolTip><c:Tip Title="RAW-Cleanup" Text="Verschiebt RAW-Dateien aus „_RAW“ nach „__ToDelete\RAW“, wenn es das zugehörige Bild im Hauptordner nicht mehr gibt. Bilder in „__ToDelete“ gelten als gelöscht.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xEA99;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="RAW-Cleanup" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="FindDuplicates" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnFindDuplicates">
+                        <Button.ToolTip><c:Tip Title="Doubletten-Cleanup" Text="Sucht im gewählten Ordner und in allen Unterordnern Dateien mit exakt gleichem Inhalt. Dateien mit einer Nummer am Ende wie „_2“ werden zuerst aussortiert, sonst bleibt die mit dem ältesten Erstelldatum. Die anderen kommen nach „__ToDelete\Doublets“.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Doubletten-Cleanup" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="SortUnedited" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnSortUnedited">
+                        <Button.ToolTip><c:Tip Title="iPhone-Original-Cleanup" Text="Verschiebt iPhone-Originale (IMG_1234) nach „__ToDelete\iPhone-Originale“, wenn die bearbeitete Version (IMG_E1234) im selben Ordner liegt.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xE70F;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="iPhone-Original-Cleanup" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
                     <TextBlock Style="{StaticResource ClusterHead}" Text="Sammlungen" />
@@ -148,28 +186,6 @@
                         <DockPanel>
                             <TextBlock Text="&#xE8A5;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBlock Text="Sonstige Dateien" TextTrimming="CharacterEllipsis" />
-                        </DockPanel>
-                    </Button>
-                    <TextBlock Style="{StaticResource ClusterHead}" Text="Cleanup" />
-                    <Button x:Name="CleanRaw" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnCleanRaw">
-                        <Button.ToolTip><c:Tip Title="RAW-Cleanup" Text="Verschiebt RAW-Dateien aus „_RAW“ nach „__ToDelete\RAW“, wenn es das zugehörige Bild im Hauptordner nicht mehr gibt. Bilder in „__ToDelete“ gelten als gelöscht.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
-                        <DockPanel>
-                            <TextBlock Text="&#xEA99;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="RAW-Cleanup" TextTrimming="CharacterEllipsis" />
-                        </DockPanel>
-                    </Button>
-                    <Button x:Name="FindDuplicates" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnFindDuplicates">
-                        <Button.ToolTip><c:Tip Title="Doubletten-Cleanup" Text="Sucht im gewählten Ordner und in allen Unterordnern Dateien mit exakt gleichem Inhalt. Die Datei mit dem ältesten Erstelldatum bleibt, die anderen kommen nach „__ToDelete\Doublets“.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
-                        <DockPanel>
-                            <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="Doubletten-Cleanup" TextTrimming="CharacterEllipsis" />
-                        </DockPanel>
-                    </Button>
-                    <Button x:Name="SortUnedited" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnSortUnedited">
-                        <Button.ToolTip><c:Tip Title="iPhone-Original-Cleanup" Text="Verschiebt iPhone-Originale (IMG_1234) nach „__ToDelete\iPhone-Originale“, wenn die bearbeitete Version (IMG_E1234) im selben Ordner liegt.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
-                        <DockPanel>
-                            <TextBlock Text="&#xE70F;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="iPhone-Original-Cleanup" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
                     <TextBlock Style="{StaticResource ClusterHead}" Text="Gruppierungen" />
@@ -215,22 +231,6 @@
             </ToggleButton>
             <!-- Closed by the height of its row: a collapsed tree would lose track of its selection. -->
             <DockPanel x:Name="FolderSection" Grid.Row="1" ClipToBounds="True">
-            <Button x:Name="DissolveButton" ToolTipService.ShowOnDisabled="True" ToolTipService.ShowDuration="20000" DockPanel.Dock="Bottom" Style="{StaticResource Filled}" HorizontalContentAlignment="Stretch" Margin="10,0,10,12" IsEnabled="False" Click="OnDissolve">
-                        <Button.ToolTip><c:Tip Title="Ordner auflösen" Text="Verschiebt alles aus dem gewählten Ordner in den Ordner darüber und löscht den leeren Ordner.&#10;Taste: X. Strg+Z macht es rückgängig." /></Button.ToolTip>
-                <DockPanel>
-                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Content="X" />
-                    <TextBlock Text="&#xE74A;" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <TextBlock Text="Ordner auflösen" VerticalAlignment="Center" />
-                </DockPanel>
-            </Button>
-            <Button x:Name="NewFolderButton" DockPanel.Dock="Bottom" Style="{StaticResource Filled}" HorizontalContentAlignment="Stretch" Margin="10,8,10,6" Click="OnNewFolder">
-                        <Button.ToolTip><c:Tip Title="Ordner hinzufügen" Text="Erstellt einen neuen Unterordner im gewählten Ordner. Mehrere ausgewählte Dateien kommen gleich hinein.&#10;Taste: N" /></Button.ToolTip>
-                <DockPanel>
-                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Content="N" />
-                    <TextBlock Text="&#xE710;" FontFamily="{StaticResource Icons}" FontSize="14" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <TextBlock Text="Ordner hinzufügen" VerticalAlignment="Center" />
-                </DockPanel>
-            </Button>
             <TreeView x:Name="Tree" Background="Transparent" BorderThickness="0" Padding="6,10" AllowDrop="True"
                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" ContextMenuOpening="OnTreeMenu"
                       SelectedItemChanged="OnTreeSelected" PreviewMouseLeftButtonDown="OnTreeMouseDown" PreviewMouseMove="OnTreeMouseMove" PreviewMouseLeftButtonUp="OnTreeMouseUp" DragOver="OnTreeDragOver" DragLeave="OnTreeDragLeave" Drop="OnTreeDrop">
@@ -273,9 +273,9 @@
             </Canvas>
 
             <Grid x:Name="SinglePane" Visibility="Collapsed">
-                <c:ZoomImage x:Name="Big" />
+                <c:ZoomImage x:Name="Big" PreviewMouseLeftButtonDown="OnVideoClick" />
                 <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True" Margin="0,0,0,60" Visibility="Collapsed"
-                              MediaOpened="OnMediaOpened" MediaEnded="OnMediaEnded" MediaFailed="OnMediaFailed" />
+                              PreviewMouseLeftButtonDown="OnVideoClick" MediaOpened="OnMediaOpened" MediaEnded="OnMediaEnded" MediaFailed="OnMediaFailed" />
                 <Border x:Name="PlayerBar" Visibility="Collapsed" VerticalAlignment="Bottom" Background="{StaticResource Panel}" CornerRadius="8" Margin="60,8" Padding="6,4" MaxWidth="640">
                     <DockPanel>
                         <Button x:Name="PlayButton" Style="{StaticResource Icon}" Content="&#xE769;" ToolTip="Wiedergabe / Pause" Click="OnPlayPause" />
@@ -335,7 +335,7 @@
                     </TextBlock>
                     <!-- Message with undo. One line, the tooltip shows all of it. -->
                     <DockPanel x:Name="Toast" Visibility="Collapsed" HorizontalAlignment="Center" Margin="16,0" Background="Transparent">
-                        <Button x:Name="ToastUndo" DockPanel.Dock="Right" Height="28" Foreground="{StaticResource Accent}" Content="Rückgängig" Click="OnUndo" Margin="4,0,0,0" />
+                        <Button x:Name="ToastUndo" DockPanel.Dock="Right" Style="{StaticResource Icon}" Width="28" Height="28" Foreground="{StaticResource Accent}" Content="&#xE7A7;" ToolTip="Rückgängig (Strg+Z)" Click="OnUndo" Margin="4,0,0,0" />
                         <TextBlock x:Name="ToastText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                     </DockPanel>
                 </DockPanel>

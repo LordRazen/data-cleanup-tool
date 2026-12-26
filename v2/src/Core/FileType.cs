@@ -31,6 +31,14 @@ namespace PhotoSorter.Core
             return found;
         }
 
+        /// <summary>The extension a video should have that is named like a picture (e.g. "IMG_1.jpg"). Null for all other files.</summary>
+        public static string VideoExtension(string path)
+        {
+            if (ImageTools.KindOf(path) != MediaKind.Photo) return null;
+            string better = BetterExtension(path);
+            return better != null && ImageTools.KindOf(better) == MediaKind.Video ? better : null;
+        }
+
         static string Detect(byte[] b, int n)
         {
             if (n < 16) return null;
@@ -62,7 +70,7 @@ namespace PhotoSorter.Core
                 case "M4V ": return ".m4v";
                 case "crx ": return ".cr3";
                 case "avif": case "avis": return ".avif";
-                case "heic": case "heix": case "heim": case "heis": case "hevc": case "hevx": case "mif1": case "msf1": return ".heic";
+                case "heic": case "heix": case "heim": case "heis": case "hevc": case "hevx": case "mif1": case "msf1": case "mif2": case "miaf": case "heif": case "avci": case "avcs": case "MiHB": return ".heic";
             }
             if (brand.StartsWith("3g2", StringComparison.Ordinal)) return ".3g2";
             if (brand.StartsWith("3g", StringComparison.Ordinal)) return ".3gp";

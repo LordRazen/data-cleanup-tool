@@ -8,7 +8,7 @@ Fotos und Videos schnell durchsehen, drehen, umbenennen und in Ordner einsortier
 
 1. Ordner öffnen oder ins Fenster ziehen.
 2. Bild ansehen, mit Leertaste groß.
-3. Links mit „Ordner hinzufügen“ eigene Unterordner erstellen. Per Rechtsklick auf einen Ordner, „Zifferntaste“, gibst du ihm eine Taste von 1 bis 9. Sie steht neben dem Namen und bleibt immer gleich, auch nach einem Neustart.
+3. Mit **N** oder per Rechtsklick auf einen Ordner („Neuer Unterordner“) eigene Unterordner erstellen. Per Rechtsklick auf einen Ordner, „Zifferntaste“, gibst du ihm eine Taste von 1 bis 9. Sie steht neben dem Namen und bleibt immer gleich, auch nach einem Neustart.
 4. Zifferntaste drücken oder Dateien auf den Ordner ziehen. Das nächste Bild erscheint.
 
 Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum Bild.
@@ -19,9 +19,10 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 - **Ziehen** verschiebt einen Ordner in einen anderen.
 - Die Zahl in Klammern ist die Anzahl der Dateien direkt im Ordner.
 - **Löschen:** Leere Ordner werden gelöscht, Ordner mit Dateien kommen nach `__ToDelete`. Klickst du links auf einen Ordner und drückst Entf, wird der **Ordner** gelöscht, auch wenn Bilder darin sind. Sobald du ein Bild anklickst oder mit den Tasten arbeitest, gilt Entf wieder für die Bilder. Unten in der Statuszeile steht „Entf löscht den Ordner“, solange der Ordner gemeint ist.
+- **`__ToDelete` leeren:** Ordner links anklicken und Entf drücken (oder Rechtsklick, „Ordner löschen“). Nach der Rückfrage mit „Ja“ ist er mit allem darin **endgültig** gelöscht, ohne Papierkorb und ohne Strg+Z.
 - **Hauptordner:** Rechtsklick auf einen Ordner, „Als Hauptordner markieren“. Seine Zeile ist grün hinterlegt und trägt das Zeichen „Haupt“. Alle Ordner darüber und daneben werden grau, die daneben klappen zu. Du kannst sie jederzeit wieder aufklappen. Die Zifferntasten gehören dann zu seinen Unterordnern, und `_BestOf`, `_Videos`, `_RAW` (im Baum blau) und `__ToDelete` (grau, mit allen Ordnern darin, auch `Doublets` und `Sonstiges`) entstehen in ihm, egal welchen Ordner du gerade ansiehst. Ohne Markierung ist der oberste geöffnete Ordner der Hauptordner.
-- **Ordner hinzufügen** legt den neuen Ordner immer im gerade gewählten Ordner an.
-- **Ordner auflösen** (X) verschiebt alles aus dem gewählten Ordner in den Ordner darüber und löscht den leeren Ordner. Unterordner ziehen als Ganzes mit um. Gleiche Namen bekommen eine Nummer. Der Ordner darüber bleibt nur dann erledigt, wenn beide Ordner erledigt waren. Strg+Z macht es rückgängig.
+- **Neuer Unterordner** (N oder Rechtsklick) legt den neuen Ordner immer im gerade gewählten Ordner an.
+- **Ordner auflösen** (X oder Rechtsklick) verschiebt alles aus dem gewählten Ordner in den Ordner darüber und löscht den leeren Ordner. Danach siehst du den Ordner darüber als Raster. Unterordner ziehen als Ganzes mit um. Gleiche Namen bekommen eine Nummer. Der Ordner darüber bleibt nur dann erledigt, wenn beide Ordner erledigt waren. Strg+Z macht es rückgängig.
 - **Tasten:** Ohne Hauptordner: Sie gelten für die Unterordner des gewählten Ordners. Haben diese keine Tasten, bleiben die Tasten der Ordner daneben aktiv.
 - **Rechtsklick:** neuer Unterordner, umbenennen, auflösen, löschen, Zifferntaste zuweisen oder entfernen.
 
@@ -32,18 +33,21 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | E | gewählten Ordner als erledigt markieren, nochmal E hebt es auf. Das Ordnersymbol bekommt einen kleinen grünen Haken. Kommen neue Dateien in den Ordner, verschwindet er von selbst |
 | N | neuen Ordner im gewählten Ordner erstellen. Sind mehrere Dateien markiert, werden sie gleich dorthin verschoben |
 | X | gewählten Ordner auflösen: Inhalt in den Ordner darüber verschieben, Ordner löschen |
+| I | Initialisierung starten (Auswahl der Funktionen öffnet sich) |
+| F | Finalisierung starten (Auswahl der Funktionen öffnet sich) |
 | S | ähnliche Bilder zum ausgewählten Bild suchen |
 | 1 bis 9 | in deine Ordner verschieben |
-| Entf | Bilder oder den angeklickten Ordner löschen: verschiebt nach `__ToDelete` |
+| Entf | Bilder oder den angeklickten Ordner löschen: verschiebt nach `__ToDelete`. Auf `__ToDelete` selbst: nach Rückfrage endgültig löschen |
 | B | Favorit: Kopie in `_BestOf`, wie der Stern auf dem Bild |
 | Strg+R / Strg+L | Bild in der Anzeige nach rechts / links drehen |
 | F2 | umbenennen: den Ordner, wenn du ihn gerade links angeklickt hast, sonst die ausgewählten Dateien (mehrere mit Muster) |
 | Strg+Z | rückgängig (bis zum Schließen des Programms) |
 | Leertaste, Eingabe | Einzelbild ein und aus. Bei Videos hält die Leertaste an und spielt weiter |
 | F11 | Vollbild ein und aus: das ganze Programm ohne Titelleiste und Taskleiste. Esc im Raster beendet es auch |
-| Esc | zurück zum Raster |
+| Esc | vom Einzelbild zurück zum Raster. Im Raster: von den Bildern zum geöffneten Ordner wechseln, danach gelten hoch / runter, Entf und F2 für Ordner |
 | Strg+Klick, Umschalt+Klick | mehrere auswählen, auch im Filmstreifen |
 | Rechteck mit der Maus | im Raster mehrere Dateien markieren. Neben einem Bild beginnen, mit Strg kommen sie zur Auswahl dazu, Esc bricht ab |
+| Pfeil hoch / runter nach einem Klick auf einen Ordner oder Esc im Raster | nächsten sichtbaren Ordner öffnen. Pfeil links / rechts oder ein Klick auf ein Bild wechselt zurück zu den Bildern |
 | Pfeile, mit Umschalt | bewegen, Bereich auswählen |
 | Strg+A, Strg+F, F5 | alles auswählen, suchen, neu einlesen |
 
@@ -53,7 +57,7 @@ Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bilde
 
 ## Videos
 
-Ein Klick auf den Abspielknopf rechts in der Vorschau oder ein Doppelklick auf die Kachel spielt das Video ab. Kennt Windows das Format nicht, öffnet ein Button es im Standardprogramm. Das betrifft vor allem iPhone-Videos in HEVC, dafür fehlt dann die „HEVC-Videoerweiterung“ aus dem Microsoft Store.
+Ein Klick auf den Abspielknopf rechts in der Vorschau oder ein Doppelklick auf die Kachel spielt das Video ab. Im Einzelbild hält ein Klick auf das Video es an, ein weiterer spielt es weiter. Kennt Windows das Format nicht, öffnet ein Button es im Standardprogramm. Das betrifft vor allem iPhone-Videos in HEVC, dafür fehlt dann die „HEVC-Videoerweiterung“ aus dem Microsoft Store.
 
 ## Nach Kamera filtern
 
@@ -83,7 +87,7 @@ Die Buttons „Videos“, „RAW“ und „Sonstige Dateien“ links unter „Sa
 
 ## Doubletten-Cleanup
 
-Der Button links unten sucht im gewählten Ordner und in allen seinen Unterordnern nach Dateien mit exakt gleichem Inhalt, egal wie sie heißen und in welchem dieser Ordner sie liegen. `_BestOf` und `__ToDelete` darunter bleiben außen vor. Die Datei mit dem ältesten Erstelldatum bleibt, alle anderen kommen nach `__ToDelete\Doublets`. Wählst du dort ein Bild aus, steht rechts der Pfad zum Original. Ein Klick darauf zeigt es an. Bilder, die nur ähnlich aussehen oder neu gespeichert wurden, zählen nicht. Abbrechen geht jederzeit, Strg+Z macht alles rückgängig.
+Der Button links unten sucht im gewählten Ordner und in allen seinen Unterordnern nach Dateien mit exakt gleichem Inhalt, egal wie sie heißen und in welchem dieser Ordner sie liegen. `_BestOf` und `__ToDelete` darunter bleiben außen vor. Endet ein Name mit einer Nummer wie `_2`, wird diese Datei bevorzugt aussortiert: Von `Strand.jpg` und `Strand_2.jpg` bleibt `Strand.jpg`, egal welche älter ist. Als solche Nummer zählt nur eine einzelne Ziffer von 1 bis 9, `Urlaub_12` oder `IMG_1234` also nicht. Sonst bleibt die Datei mit dem ältesten Erstelldatum. Alle anderen kommen nach `__ToDelete\Doublets`. Wählst du dort ein Bild aus, steht rechts der Pfad zum Original. Ein Klick darauf zeigt es an. Bilder, die nur ähnlich aussehen oder neu gespeichert wurden, zählen nicht. Abbrechen geht jederzeit, Strg+Z macht alles rückgängig.
 
 ## Doubletten im Referenzordner
 
@@ -91,9 +95,22 @@ Damit findest du Dateien, die du anderswo schon hast, zum Beispiel in deinem fer
 
 Der Referenzordner bleibt unverändert. `_BestOf` und `__ToDelete` im Hauptordner bleiben außen vor, und aussortierte Dateien in `__ToDelete` zählen auch im Referenzordner nicht. Der Hauptordner selbst oder ein Ordner, der ihn enthält, kann nicht Referenz sein. Wählst du ein verschobenes Bild aus, steht rechts der Pfad zur Datei im Referenzordner. Liegt sie außerhalb, öffnet ein Klick den Windows-Explorer. Abbrechen geht jederzeit, Strg+Z macht alles rückgängig.
 
+## JPG-Videos
+
+Manche Videos tragen fälschlich eine Bild-Endung wie `.jpg` und haben dann keine Vorschau. Der Button links unter „Cleanup“ sucht sie im gewählten Ordner und gibt ihnen die passende Endung, zum Beispiel `.mp4` oder `.mov`. Der Inhalt bleibt unverändert, echte Bilder bleiben, wie sie sind. Strg+Z macht es rückgängig.
+
 ## Initialisierung
 
-Der Button links unten führt mehrere Funktionen nacheinander aus, gedacht für den Start mit einem neuen Ordner. Im Fenster hakst du an, was passieren soll. Am Anfang ist alles angehakt: Alles in den Hauptordner, Videos, RAW, Sonstige Dateien, Doubletten-Cleanup, iPhone-Original-Cleanup. Alles läuft in dieser Reihenfolge und immer im Hauptordner, egal welchen Ordner du gerade ansiehst. Strg+Z macht alle Schritte zusammen rückgängig.
+Der Button links unten oder die Taste **I** führt mehrere Funktionen nacheinander aus, gedacht für den Start mit einem neuen Ordner. Im Fenster hakst du an, was passieren soll. Am Anfang ist alles angehakt: Alles in den Hauptordner, JPG-Videos, Doubletten-Cleanup, iPhone-Original-Cleanup, Videos, RAW, Sonstige Dateien. Alles läuft in dieser Reihenfolge und immer im Hauptordner, egal welchen Ordner du gerade ansiehst. Strg+Z macht alle Schritte zusammen rückgängig.
+
+## Finalisierung
+
+Gedacht für den Schluss, wenn alle Bilder sortiert sind. Funktioniert wie die Initialisierung: Der Button links unter „Funktionsgruppen“ oder die Taste **F** öffnet die Auswahl. Sie ist aktiv, sobald es im Hauptordner `_RAW` oder `__ToDelete` gibt.
+
+1. **RAW-Cleanup** (siehe unten)
+2. **`__ToDelete` endgültig löschen:** der ganze Ordner mit allem darin, auch mit den RAW-Dateien aus Schritt 1. Davor kommt eine Rückfrage mit Ja / Nein. Bei „Nein“ passiert gar nichts, auch kein RAW-Cleanup. Gelöschtes liegt nicht im Papierkorb, und Strg+Z holt es nicht zurück.
+
+Willst du die RAW-Dateien vorher noch ansehen, nimm beim zweiten Punkt den Haken weg.
 
 ## Alles in den Hauptordner
 
@@ -121,7 +138,7 @@ Der Button links unten verschiebt die Bilder des gewählten Ordners in Unterordn
 
 ## Gut zu wissen
 
-- Es wird nie etwas endgültig gelöscht oder überschrieben. Gelöschte Dateien und Ordner liegen in `__ToDelete` im Hauptordner, ohne Markierung im obersten geöffneten Ordner. Leeren musst du es selbst.
+- Es wird nie etwas überschrieben, und endgültig gelöscht wird nur `__ToDelete` selbst, nach einer Rückfrage. Gelöschte Dateien und Ordner liegen in `__ToDelete` im Hauptordner, ohne Markierung im obersten geöffneten Ordner.
 - Es läuft immer nur ein Fenster. Ein zweiter Start holt das offene nach vorn.
 - Gleiche Namen bekommen `_2`, `_3` und so weiter.
 - Hat ein Bild keine Vorschau und ist in Wirklichkeit ein Video, erscheint rechts ein Button, der die Endung korrigiert.

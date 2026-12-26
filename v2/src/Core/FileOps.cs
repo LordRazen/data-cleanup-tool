@@ -36,8 +36,8 @@ namespace PhotoSorter.Core
     }
 
     /// <summary>
-    /// All changes to user files go through this class. Nothing is ever deleted or
-    /// overwritten, every step is logged and can be undone. Only undoing a copy removes that copy.
+    /// All changes to user files go through this class. Nothing is ever overwritten,
+    /// every step is logged and can be undone. Files are only deleted by DeleteForever and by undoing a copy.
     /// </summary>
     public static class FileOps
     {
@@ -250,9 +250,72 @@ namespace PhotoSorter.Core
                 DirectoryInfo dir = new DirectoryInfo(path);
                 empty = (dir.Attributes & FileAttributes.ReparsePoint) == 0 && HasNoFiles(dir);
                 if (empty) RemoveEmpty(op, dir);
-                else if (IsInside(path, rejectFolder)) throw new IOException("Der Ordner enthält Dateien und liegt schon in „" + Path.GetFileName(rejectFolder) + "“. Endgültig löschen kannst du ihn nur im Windows-Explorer.");
+                else if (IsInside(path, rejectFolder)) throw new IOException("Der Ordner enthält Dateien und liegt schon in „" + Path.GetFileName(rejectFolder) + "“. Endgültig löschen kannst du hier nur „" + Path.GetFileName(rejectFolder) + "“ als Ganzes.");
             });
             return empty || op.Errors.Count > 0 ? op : MoveFolder(path, rejectFolder);
+        }
+
+        /// <summary>Deletes a folder with everything in it. This cannot be undone, so the result has no steps. The caller has to ask first.</summary>
+        public static Operation DeleteForever(string path)
+        {
+            Operation op = new Operation();
+            Try(op, path, delegate { DeleteTree(op, new DirectoryInfo(path)); });
+            op.Label = "Ordner „" + Path.GetFileName(path) + "“ endgültig gelöscht";
+            return op;
+        }
+
+        static void DeleteTree(Operation op, DirectoryInfo dir)
+        {
+            // Of a link only the link itself goes, never the files behind it.
+            if ((dir.Attributes & FileAttributes.ReparsePoint) == 0)
+            {
+                foreach (FileInfo f in dir.GetFiles())
+                {
+                    FileInfo file = f;
+                    Try(op, file.FullName, delegate
+                    {
+                        if (file.IsReadOnly) file.IsReadOnly = false;
+                        for (int attempt = 0; ; attempt++)
+                        {
+                            try { file.Delete(); break; }
+                            catch (IOException) { if (attempt >= 10) throw; Thread.Sleep(100); }
+                        }
+                        Log("DELETED_FOREVER", file.FullName, "");
+                    });
+                }
+                foreach (DirectoryInfo d in dir.GetDirectories())
+                {
+                    DirectoryInfo sub = d;
+                    Try(op, sub.FullName, delegate { DeleteTree(op, sub); });
+                }
+                // Something could not be deleted, the errors say what.
+                if (dir.EnumerateFileSystemInfos().Any()) return;
+            }
+            if ((dir.Attributes & FileAttributes.ReadOnly) != 0) dir.Attributes &= ~FileAttributes.ReadOnly;
+            dir.Delete(false);
+            Log("DELETED_FOREVER", dir.FullName, "");
+        }
+
+        /// <summary>
+        /// Drops the steps whose files were deleted with the folder. Otherwise undo could later take a new file of the same name.
+        /// Follows each file back in time, so the operations must come newest first.
+        /// </summary>
+        public static void Forget(IEnumerable<Operation> newestFirst, string folder)
+        {
+            // Where files were at that time: gone for good, or moved out of the folder later and still there.
+            List<string> gone = new List<string>(), alive = new List<string>();
+            foreach (Operation op in newestFirst)
+                for (int i = op.Steps.Count - 1; i >= 0; i--)
+                {
+                    Step s = op.Steps[i];
+                    bool lost = !alive.Any(p => IsInside(s.To, p)) && (IsInside(s.To, folder) || gone.Any(p => IsInside(s.To, p)));
+                    if (lost) op.Steps.RemoveAt(i);
+                    if (s.Turns != 0 || s.IsRemoved) continue;
+                    // Before this step nothing was at its destination.
+                    gone.RemoveAll(p => Same(p, s.To));
+                    alive.RemoveAll(p => Same(p, s.To));
+                    if (!s.IsCopy) (lost ? gone : alive).Add(s.From);
+                }
         }
 
         public static Operation RenameFolder(string path, string newName)

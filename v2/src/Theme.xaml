@@ -305,6 +305,9 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator"><Border Height="1" Background="#55555C" Margin="10,4" SnapsToDevicePixels="True" /></ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style TargetType="MenuItem">
         <Setter Property="Foreground" Value="{StaticResource Text}" />
         <Setter Property="Template">

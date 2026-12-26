@@ -739,6 +739,13 @@ namespace PhotoSorter
             VideoFailed.Visibility = Visibility.Visible;
         }
         void OnPlayPause(object sender, RoutedEventArgs e) { if (playing) Player.Pause(); else Player.Play(); SetPlaying(!playing); }
+        /// <summary>A click anywhere on the video works like the play button. On pictures the click belongs to the zoom.</summary>
+        void OnVideoClick(object sender, MouseButtonEventArgs e)
+        {
+            if (Player.Source == null) return;
+            OnPlayPause(null, null);
+            e.Handled = true;
+        }
         void OnMute(object sender, RoutedEventArgs e) { Player.IsMuted = !Player.IsMuted; MuteButton.Content = Player.IsMuted ? "\uE74F" : "\uE767"; }
         void OnSeek(object sender, RoutedPropertyChangedEventArgs<double> e) { if (!seeking) Player.Position = TimeSpan.FromSeconds(Seek.Value); }
 
@@ -787,6 +794,7 @@ namespace PhotoSorter
             Favorites.Refresh();
             foreach (PhotoItem p in all) p.FavoriteChanged();
             SyncTree();
+            UpdateSearchButtons();
             string text = op.Label;
             if (op.Errors.Count > 0)
                 text = (op.Steps.Count > 0 ? op.Label + "\n" : "") + "Nicht möglich:\n" + string.Join("\n", op.Errors.Take(3)) + (op.Errors.Count > 3 ? "\n… und " + (op.Errors.Count - 3) + " weitere" : "");
@@ -915,6 +923,7 @@ namespace PhotoSorter
             List<string> paths = all.Select(p => p.FilePath).ToList();
             UpdateSearchButtons();
             UpdateFlatten();
+            FixVideos.IsEnabled = BaseFolder != null && folder != null && paths.Any(p => ImageTools.KindOf(p) == MediaKind.Photo);
             SortUnedited.IsEnabled = BaseFolder != null && folder != null && !IsSortedOut(folder) && EditedPairs.In(paths).Count > 0;
             ShowTidy(TidyVideos, "_Videos", paths);
             ShowTidy(TidyRaw, "_RAW", paths);
@@ -956,11 +965,14 @@ namespace PhotoSorter
         {
             bool open = FolderHead.IsChecked == true;
             FolderRow.Height = open ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            // Something has to take the space left over: without it the rounding of WPF makes every row one pixel higher.
+            RestRow.Height = open ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            // Closed headings follow each other without a gap, like those of the functions.
+            FunctionsBorder.BorderThickness = new Thickness(0, open ? 1 : 0, 0, 0);
             // Nothing in the closed section may get the keyboard focus.
-            NewFolderButton.Visibility = DissolveButton.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             Tree.IsTabStop = open;
             KeyboardNavigation.SetTabNavigation(Tree, open ? KeyboardNavigationMode.Once : KeyboardNavigationMode.None);
-            Functions.MaxHeight = Math.Max(120, LeftPanel.ActualHeight - FolderHead.Height - (open ? 260 : 0));
+            Functions.MaxHeight = Math.Max(120, LeftPanel.ActualHeight - FolderHead.Height - (open ? 170 : 0));
         }
 
         void OnSection(object sender, RoutedEventArgs e)
@@ -984,6 +996,7 @@ namespace PhotoSorter
             string raw = root == null ? null : TidyFolder("_RAW");
             // With _RAW as the main folder no picture could be found.
             CleanRaw.IsEnabled = Initializer.IsEnabled && !FileOps.Same(raw, root) && Directory.Exists(raw);
+            Finalizer.IsEnabled = CleanRaw.IsEnabled || (Initializer.IsEnabled && Directory.Exists(RejectPath));
             FindDuplicates.IsEnabled = Initializer.IsEnabled && folder != null && (all.Count > 1 || FolderNode.SubFolders(folder).Any()) && !IsSortedOut(folder);
         }
 
@@ -1115,6 +1128,42 @@ namespace PhotoSorter
             return done;
         }
 
+        /// <summary>Videos that are named like pictures get their real extension.</summary>
+        async void OnFixVideos(object sender, RoutedEventArgs e)
+        {
+            PhotoGrid.Focus();
+            if (folder == null || BaseFolder == null) return;
+            string root = folder;
+            int version = scanVersion;
+            StopVideo();
+            Operation op = await Run(() => FixVideosIn(root, () => false));
+            Finish(op, true);
+            if (op.Steps.Count == 0 && op.Errors.Count == 0) ShowToast(op.Label, false);
+            AfterTidy(op, version);
+        }
+
+        static Operation FixVideosIn(string root, Func<bool> stop)
+        {
+            List<string> files = new List<string>(), names = new List<string>();
+            Operation failed = new Operation { Label = "JPG-Videos" };
+            try
+            {
+                foreach (string path in Scan(root).Select(p => p.FilePath))
+                {
+                    if (stop()) return failed;
+                    string ext = FileType.VideoExtension(path);
+                    if (ext == null) continue;
+                    files.Add(path);
+                    names.Add(Path.GetFileNameWithoutExtension(path) + ext);
+                }
+            }
+            catch (Exception ex) { failed.Errors.Add(ex.Message); return failed; }
+            Operation done = FileOps.Rename(files, names);
+            int n = done.Steps.Count;
+            done.Label = n == 0 ? "Keine Videos mit Bild-Endung gefunden." : n == 1 ? "1 Video hat jetzt die richtige Endung: " + Path.GetFileName(done.Steps[0].To) : n + " Videos haben jetzt die richtige Endung";
+            return done;
+        }
+
         /// <summary>Moves IMG_1234 away if the edited IMG_E1234 is in the same folder.</summary>
         async void OnSortUnedited(object sender, RoutedEventArgs e)
         {
@@ -1151,11 +1200,12 @@ namespace PhotoSorter
         async void OnCleanRaw(object sender, RoutedEventArgs e) { PhotoGrid.Focus(); await CleanUpRaw(); }
 
         /// <summary>Moves the RAW files in _RAW away whose picture is nowhere in the main folder any more, whatever folder is open.</summary>
-        public async Task CleanUpRaw()
+        /// <returns>False if it was cancelled or something went wrong.</returns>
+        public async Task<bool> CleanUpRaw()
         {
-            if (BaseFolder == null || searching != null || initializing != null) return;
+            if (BaseFolder == null || searching != null || initializing != null) return false;
             string raw = TidyFolder("_RAW"), top = BaseFolder, target = Path.Combine(RejectPath, OldRawName);
-            if (FileOps.Same(raw, top) || !Directory.Exists(raw)) return;
+            if (FileOps.Same(raw, top) || !Directory.Exists(raw)) return false;
             CancellationTokenSource cancel = searching = new CancellationTokenSource();
             Func<bool> stop = () => cancel.IsCancellationRequested;
             searchesMain = true;
@@ -1205,10 +1255,11 @@ namespace PhotoSorter
             if (op.Steps.Count == 0 && op.Errors.Count == 0)
             {
                 if (op.Label.Length > 0) ShowToast(op.Label, false);
-                return;
+                return !cancel.IsCancellationRequested;
             }
             Finish(op, true);
             AfterTidy(op, version);
+            return !cancel.IsCancellationRequested && op.Errors.Count == 0;
         }
 
         // ---------------------------------------------------------------- several functions in one go
@@ -1225,6 +1276,26 @@ namespace PhotoSorter
             bool ok = dlg.ShowDialog() == true;
             PhotoGrid.Focus();
             if (ok) await Initialize(dlg.Chosen);
+        }
+
+        /// <summary>Last step after sorting: RAW cleanup, then __ToDelete goes for good. Asks before anything runs.</summary>
+        async void OnFinalize(object sender, RoutedEventArgs e)
+        {
+            PhotoGrid.Focus();
+            string root = BaseFolder;
+            if (root == null || searching != null || initializing != null) return;
+            FinalizeDialog dlg = new FinalizeDialog(root, CleanRaw.IsEnabled) { Owner = this };
+            bool ok = dlg.ShowDialog() == true;
+            PhotoGrid.Focus();
+            if (!ok) return;
+            bool raw = dlg.CleansRaw, delete = dlg.Deletes;
+            string rejected = RejectPath;
+            if (delete && !ConfirmForever(rejected, raw ? "\n\nDas gilt auch für die RAW-Dateien, die der RAW-Cleanup gleich dorthin verschiebt." : "")) return;
+            // After a cancelled or failed cleanup nothing is deleted.
+            if (raw && !await CleanUpRaw()) return;
+            if (!delete) return;
+            if (Directory.Exists(rejected)) await DeleteForever(rejected);
+            else if (!raw) ShowToast("„" + RejectName + "“ gibt es nicht, nichts zu löschen.", false);
         }
 
         /// <summary>Runs the chosen functions on the main folder, whatever folder is open. One undo reverts all of them.</summary>
@@ -1270,9 +1341,8 @@ namespace PhotoSorter
                         if (done.Steps.Count > 0) lines.Add(done.Label);
                     };
                     step(InitSteps.Flatten, "Alles kommt in den Hauptordner", delegate { Operation done = FileOps.Flatten(root); done.Numbered = numbered; return done; });
-                    step(InitSteps.Videos, "Videos werden verschoben", () => TidyIn("_Videos", root, videos));
-                    step(InitSteps.Raw, "RAW-Dateien werden verschoben", () => TidyIn("_RAW", root, raw));
-                    step(InitSteps.Other, "Sonstiges wird verschoben", () => TidyIn(OtherName, root, other));
+                    // Cleanup before the collections: renamed videos are collected with the others.
+                    step(InitSteps.JpgVideos, "Videos mit Bild-Endung werden gesucht", () => FixVideosIn(root, stop));
                     step(InitSteps.Duplicates, "Doubletten werden gesucht", delegate
                     {
                         DuplicateSearch s = new DuplicateSearch(DuplicateSearch.FilesBelow(root, stop), stop);
@@ -1283,6 +1353,9 @@ namespace PhotoSorter
                         return stop() ? new Operation() : MoveDuplicates(s, doublets);
                     });
                     step(InitSteps.Unedited, "iPhone-Originale werden aussortiert", () => SortUneditedIn(root, unedited));
+                    step(InitSteps.Videos, "Videos werden verschoben", () => TidyIn("_Videos", root, videos));
+                    step(InitSteps.Raw, "RAW-Dateien werden verschoben", () => TidyIn("_RAW", root, raw));
+                    step(InitSteps.Other, "Sonstiges wird verschoben", () => TidyIn(OtherName, root, other));
                     if (total.Steps.Count == 0) lines.Insert(0, "Nichts zu tun, alles liegt schon richtig.");
                     if (stop()) { if (total.Steps.Count == 0) lines.Clear(); lines.Add("Abgebrochen." + (total.Steps.Count == 0 ? "" : " Was schon verschoben ist, macht Strg+Z rückgängig.")); }
                     total.Label = string.Join("\n", lines);
@@ -1517,8 +1590,6 @@ namespace PhotoSorter
                 t.Key = t.Number.ToString();
                 t.FullPath = Path.Combine(home, t.Name);
             }
-            NewFolderButton.IsEnabled = folder != null;
-            DissolveButton.IsEnabled = folder != null && !FileOps.Same(folder, mainFolder);
             ShowKeys();
         }
 
@@ -1692,7 +1763,6 @@ namespace PhotoSorter
         }
 
         /// <summary>Always inside the open folder, whatever the main folder is.</summary>
-        void OnNewFolder(object sender, RoutedEventArgs e) { if (folder != null) NewFolderIn(folder, true); }
 
         async void NewFolderIn(string parent, bool offerMove)
         {
@@ -1753,10 +1823,44 @@ namespace PhotoSorter
             return show;
         }
 
+        /// <summary>Only for __ToDelete itself: asks, then deletes it with everything in it. There is no undo.</summary>
+        async void AskAndDeleteForever(string path)
+        {
+            if (BaseFolder != null && FileOps.IsInside(BaseFolder, path)) { ShowToast("Darin liegt der Hauptordner. Hebe zuerst die Markierung auf (H).", false); return; }
+            if (ConfirmForever(path, "")) await DeleteForever(path);
+        }
+
+        bool ConfirmForever(string path, string more)
+        {
+            bool sure = new ConfirmDialog("Ordner endgültig löschen?", path,
+                "Soll „" + RejectName + "“ mit allen Dateien und Ordnern darin endgültig gelöscht werden?" + more + "\n\nDie Dateien kommen nicht in den Papierkorb, und Strg+Z holt sie nicht zurück.",
+                "Ja", "Nein") { Owner = this }.ShowDialog() == true;
+            PhotoGrid.Focus();
+            return sure;
+        }
+
+        async Task DeleteForever(string path)
+        {
+            if (FileOps.IsInside(folder, path)) OpenFolder(Path.GetDirectoryName(path));
+            StopVideo();
+            ThumbnailLoader.Clear();
+            Operation op = await Run(() => FileOps.DeleteForever(path));
+            List<Operation> newestFirst = history.ToList();
+            FileOps.Forget(newestFirst, path);
+            history.Clear();
+            foreach (Operation o in Enumerable.Reverse(newestFirst).Where(o => o.Steps.Count > 0)) history.Push(o);
+            Finish(op, false);
+            if (op.Errors.Count == 0) ShowToast(op.Label, false);
+            string show = folder;
+            OpenFolder(show);
+            LoadFolder(show);
+        }
+
         /// <summary>Empty folders are removed, others move to __ToDelete. The view goes to the parent folder.</summary>
         public void DeleteFolder(string path)
         {
             if (FileOps.Same(path, mainFolder)) return;
+            if (FileOps.Same(Path.GetFileName(path), RejectName)) { AskAndDeleteForever(path); return; }
             if (FileOps.IsInside(folder, path)) OpenFolder(Path.GetDirectoryName(path));
             // The marked folder and the folders around it cannot go into the __ToDelete inside them.
             string target = !FileOps.Same(path, RejectPath) && FileOps.IsInside(RejectPath, path) ? Below(mainFolder, RejectName) : RejectPath;
@@ -1769,12 +1873,6 @@ namespace PhotoSorter
             });
         }
 
-        void OnDissolve(object sender, RoutedEventArgs e)
-        {
-            PhotoGrid.Focus();
-            if (folder != null) DissolveFolder(folder);
-        }
-
         /// <summary>Moves everything in the folder one level up and removes the folder. The view goes to the parent folder.</summary>
         public void DissolveFolder(string path)
         {
@@ -1783,7 +1881,11 @@ namespace PhotoSorter
                 : IsReference(path) ? "Der Referenzordner lässt sich nicht auflösen. Hebe zuerst die Markierung auf (R)."
                 : IsSpecial(Path.GetFileName(path)) ? "Dieser Ordner gehört zu einer Funktion und lässt sich nicht auflösen." : null;
             if (problem != null) { ShowToast(problem, false); return; }
-            if (FileOps.IsInside(folder, path)) OpenFolder(Path.GetDirectoryName(path));
+            if (FileOps.IsInside(folder, path))
+            {
+                ViewGrid.IsChecked = true; // like a click on the parent folder
+                OpenFolder(Path.GetDirectoryName(path));
+            }
             List<KeyValuePair<string, int>> numbered = settings.NumberedInside(path);
             ChangeFolder(delegate
             {
@@ -1831,10 +1933,38 @@ namespace PhotoSorter
             FolderNode n = pressedNode;
             pressedNode = null;
             if (n == null) return;
-            ViewGrid.IsChecked = true; // a click on a folder always leads to the grid, also on the open one
-            OpenFolder(n.FullPath);
-            SetClickedFolder(n.FullPath);
+            ShowFolder(n.FullPath);
+        }
+
+        /// <summary>Opens the folder above or below in the visible tree, as if it was clicked. Stops at both ends.</summary>
+        void StepFolder(int step)
+        {
+            List<FolderNode> nodes = Tree.Items.Cast<FolderNode>().SelectMany(n => n.Visible()).ToList();
+            int i = nodes.FindIndex(n => FileOps.Same(n.FullPath, folder)) + step;
+            if (i < 0 || i >= nodes.Count) return;
+            ShowFolder(nodes[i].FullPath);
+            ScrollToFolder(nodes[i].FullPath);
+        }
+
+        void ShowFolder(string path)
+        {
+            ViewGrid.IsChecked = true; // a folder always opens in the grid, also the open one
+            OpenFolder(path);
+            SetClickedFolder(path);
             PhotoGrid.Focus();
+        }
+
+        void ScrollToFolder(string path)
+        {
+            ItemsControl parent = Tree;
+            while (parent != null)
+            {
+                FolderNode next = parent.Items.Cast<FolderNode>().FirstOrDefault(n => n != null && FileOps.IsInside(path, n.FullPath));
+                TreeViewItem item = next == null ? null : parent.ItemContainerGenerator.ContainerFromItem(next) as TreeViewItem;
+                // Only its own row: the item itself includes all folders below.
+                if (item != null && FileOps.Same(next.FullPath, path)) { item.BringIntoView(new Rect(0, 0, 1, 30)); return; }
+                parent = item;
+            }
         }
 
         static bool CanDropFolder(string path, FolderNode target)
@@ -1846,6 +1976,8 @@ namespace PhotoSorter
         {
             FolderNode n = NodeAt(e.OriginalSource);
             if (n == null) { e.Handled = true; return; }
+            // The keys in the menu are about this folder from now on, also the delete key.
+            if (FileOps.Same(n.FullPath, folder ?? "")) SetClickedFolder(n.FullPath);
             ContextMenu m = Tree.ContextMenu;
             m.Items.Clear();
             bool marked = BaseFolder != null && FileOps.Same(n.FullPath, BaseFolder);
@@ -1855,12 +1987,13 @@ namespace PhotoSorter
             if (reference || (CanBeReference(n.FullPath) && !marked))
                 AddMenu(m, reference ? "Referenzordner-Markierung entfernen" : "Als Referenzordner markieren", FileOps.Same(n.FullPath, folder ?? "") ? "R" : "", true, delegate { MarkReference(reference ? null : n.FullPath); });
             AddMenu(m, n.IsDone ? "Erledigt-Markierung entfernen" : "Als erledigt markieren", FileOps.Same(n.FullPath, folder ?? "") ? "E" : "", true, delegate { ToggleDone(n.FullPath); });
-            AddMenu(m, "Neuer Unterordner …", "", true, delegate { NewFolderIn(n.FullPath, false); });
+            m.Items.Add(new Separator());
+            AddMenu(m, "Neuer Unterordner …", FileOps.Same(n.FullPath, folder ?? "") ? "N" : "", true, delegate { NewFolderIn(n.FullPath, false); });
             if (!FileOps.Same(n.FullPath, mainFolder))
             {
                 AddMenu(m, "Umbenennen …", FileOps.Same(n.FullPath, folder ?? "") ? "F2" : "", true, delegate { RenameFolder(n.FullPath); });
                 AddMenu(m, "Ordner auflösen", FileOps.Same(n.FullPath, folder ?? "") ? "X" : "", true, delegate { DissolveFolder(n.FullPath); });
-                AddMenu(m, "Ordner löschen", "", true, delegate { DeleteFolder(n.FullPath); });
+                AddMenu(m, "Ordner löschen", FileOps.Same(n.FullPath, folder ?? "") ? "Entf" : "", true, delegate { DeleteFolder(n.FullPath); });
             }
             string parent = Path.GetDirectoryName(n.FullPath.TrimEnd('\\'));
             bool automatic = IsSpecial(n.Name);
@@ -1870,6 +2003,7 @@ namespace PhotoSorter
                 if (BaseFolder != null && !FileOps.Same(parent, BaseFolder.TrimEnd('\\'))) AddMenu(m, "Zifferntaste (nur für Unterordner des Hauptordners)", "", false, null);
                 else AddKeyMenu(m, n.FullPath);
             }
+            m.Items.Add(new Separator());
             AddMenu(m, "Im Windows-Explorer öffnen", "", true, delegate { Process.Start("explorer.exe", "\"" + n.FullPath + "\""); });
         }
 
@@ -2403,6 +2537,11 @@ namespace PhotoSorter
             // While the rectangle is drawn the selection is not final. Only Esc works, it cancels.
             if (banding) { if (key == Key.Escape) EndBand(false); return true; }
             bool shift = mod == ModifierKeys.Shift;
+            if (mod == ModifierKeys.None && (key == Key.Up || key == Key.Down) && folder != null && (Tree.IsKeyboardFocusWithin || FileOps.Same(folder, clickedFolder ?? "")))
+            {
+                StepFolder(key == Key.Down ? 1 : -1);
+                return true;
+            }
             // Any other key than these is about files, so the delete key is as well from then on.
             if (key != Key.Delete && key != Key.H && key != Key.E && key != Key.F2 && key != Key.R && key != Key.F5 && (key < Key.LeftShift || key > Key.RightAlt) && key != Key.System) SetClickedFolder(null);
             if (mod == ModifierKeys.Control)
@@ -2421,6 +2560,15 @@ namespace PhotoSorter
             if (key == Key.F5) { SyncTree(); if (folder != null) LoadFolder(folder); return true; }
             if (key == Key.F2) { RenameByKey(); return true; }
             if (key == Key.Escape && fullscreen && !IsSingle) { SetFullscreen(false); return true; }
+            if (key == Key.Escape && !IsSingle && folder != null)
+            {
+                // From the files to the open folder: up, down, delete and F2 are about folders now.
+                PhotoGrid.UnselectAll();
+                PhotoGrid.Focus();
+                SetClickedFolder(folder);
+                ScrollToFolder(folder);
+                return true;
+            }
             if (key == Key.Escape) { ViewGrid.IsChecked = true; return true; }
 
             // Tree, combo box and buttons keep their own arrow, space and enter keys.
@@ -2475,8 +2623,21 @@ namespace PhotoSorter
             if (key == Key.E && folder != null) { ToggleDone(folder); return true; }
             if (key == Key.B) { FavoriteSelected(); return true; }
             if (key == Key.S) { OnGroupSimilar(null, null); return true; }
-            if (key == Key.N) { OnNewFolder(null, null); return true; }
-            if (key == Key.X) { OnDissolve(null, null); return true; }
+            if (key == Key.N) { if (folder != null) NewFolderIn(folder, true); return true; }
+            if (key == Key.X) { if (folder != null) DissolveFolder(folder); return true; }
+            if (key == Key.I)
+            {
+                if (Initializer.IsEnabled) OnInitialize(null, null);
+                else if (BaseFolder == null) ShowToast("Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken.", false);
+                return true;
+            }
+            if (key == Key.F)
+            {
+                if (Finalizer.IsEnabled) OnFinalize(null, null);
+                else if (BaseFolder == null) ShowToast("Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken.", false);
+                else if (Initializer.IsEnabled) ShowToast("Nichts zu finalisieren: Im Hauptordner gibt es weder „_RAW“ noch „" + RejectName + "“.", false);
+                return true;
+            }
             if (key == Key.Delete) { DeleteSelection(); return true; }
             int number = key >= Key.D1 && key <= Key.D9 ? key - Key.D0 : key >= Key.NumPad1 && key <= Key.NumPad9 ? key - Key.NumPad0 : 0;
             Target numbered = number == 0 ? null : Targets.Find(t => t.Number == number);

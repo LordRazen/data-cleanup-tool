@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -133,7 +134,7 @@ namespace PhotoSorter.Core
         }
 
         /// <summary>
-        /// All files except the one with the oldest creation date of each group, each with the file that stays. Looks at the disk again:
+        /// All files except one of each group (see BestFirst), each with the file that stays. Looks at the disk again:
         /// files that were moved or changed since the search do not count, so one always remains.
         /// With a reference folder all files outside it are superfluous, as long as the file in the reference is still there.
         /// </summary>
@@ -143,7 +144,7 @@ namespace PhotoSorter.Core
             foreach (List<Entry> g in groups)
             {
                 List<Entry> still = g.Where(Unchanged).ToList();
-                still.Sort(OldestFirst);
+                still.Sort(BestFirst);
                 if (withReference)
                 {
                     List<Entry> kept = still.Where(e => e.IsReference).ToList();
@@ -166,6 +167,18 @@ namespace PhotoSorter.Core
         {
             Entry now = Look(e.Path);
             return now != null && now.Size == e.Size && now.Changed == e.Changed;
+        }
+
+        // Only one digit: "IMG_1234", "Urlaub_12" and "20240715_103000" are names, not copies.
+        static readonly Regex CopyNumber = new Regex("_[1-9]$");
+
+        static bool IsNumbered(string path) { return CopyNumber.IsMatch(System.IO.Path.GetFileNameWithoutExtension(path)); }
+
+        /// <summary>The first one stays: names without a copy number before numbered ones, whatever their age, then the oldest.</summary>
+        static int BestFirst(Entry a, Entry b)
+        {
+            int c = IsNumbered(a.Path).CompareTo(IsNumbered(b.Path));
+            return c != 0 ? c : OldestFirst(a, b);
         }
 
         /// <summary>Same creation date: older change, then the shorter name ("a.jpg" before "a - Kopie.jpg").</summary>
