@@ -6,7 +6,7 @@ using System.Text;
 namespace PhotoSorter.Core
 {
     /// <summary>
-    /// Minimal EXIF access for JPEG and TIFF. Only reads, files are never changed.
+    /// Minimal EXIF access for JPEG, TIFF and HEIC. Only reads, files are never changed.
     /// </summary>
     public static class ExifTools
     {
@@ -111,12 +111,30 @@ namespace PhotoSorter.Core
             return b.Length > 8 && ((b[0] == 'I' && b[1] == 'I' && b[2] == 42 && b[3] == 0) || (b[0] == 'M' && b[1] == 'M' && b[2] == 0 && b[3] == 42));
         }
 
+        static bool IsHeif(byte[] b) { return b.Length > 32 && b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p'; }
+
         static bool IsJpeg(byte[] b) { return b.Length > 4 && b[0] == 0xFF && b[1] == 0xD8; }
 
         static bool FindTiff(byte[] b, out int start, out int length)
         {
             start = 0; length = b.Length;
             if (IsTiff(b)) return true;
+            if (IsHeif(b))
+            {
+                // The block starts with "Exif\0\0", followed by TIFF data. Cameras store it before the picture.
+                for (int i = 12; i + 14 < b.Length; i++)
+                {
+                    if (b[i] != 'E' || b[i + 1] != 'x' || b[i + 2] != 'i' || b[i + 3] != 'f' || b[i + 4] != 0 || b[i + 5] != 0) continue;
+                    int at = i + 6;
+                    if ((b[at] == 'I' && b[at + 1] == 'I' && b[at + 2] == 42 && b[at + 3] == 0) || (b[at] == 'M' && b[at + 1] == 'M' && b[at + 2] == 0 && b[at + 3] == 42))
+                    {
+                        start = at;
+                        length = b.Length - at;
+                        return true;
+                    }
+                }
+                return false;
+            }
             if (!IsJpeg(b)) return false;
             int seg, segLen;
             if (!FindExifSegment(b, out seg, out segLen)) return false;

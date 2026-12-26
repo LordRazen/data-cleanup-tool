@@ -13,7 +13,7 @@ namespace PhotoSorter.Core
     public class Target
     {
         [DataMember(Order = 0)] public string Name { get; set; }
-        /// <summary>Given once in the order of creation, never changes. Only 1 to 9 have a key. -1: the user removed the key.</summary>
+        /// <summary>1 to 9, given by the user. Other values are left from earlier versions and mean no key.</summary>
         [DataMember(Order = 1)] public int Number { get; set; }
 
         public string Key { get; set; }
@@ -49,7 +49,7 @@ namespace PhotoSorter.Core
         [DataMember] public bool ShowStrip { get; set; }
         /// <summary>Sections of functions on the left that the user closed.</summary>
         [DataMember] public List<string> ClosedSections { get; set; }
-        /// <summary>Chosen last for "Doubletten im Referenzordner".</summary>
+        /// <summary>The folder the main folder is compared with, or null. One for all trees, it may be anywhere.</summary>
         [DataMember] public string ReferenceFolder { get; set; }
 
         static string FilePath { get { return Path.Combine(DataFolder, "settings.json"); } }
@@ -93,6 +93,7 @@ namespace PhotoSorter.Core
             }
             for (int i = 0; i < BaseFolders.Count; i++)
                 if (FileOps.IsInside(BaseFolders[i], from)) BaseFolders[i] = to + BaseFolders[i].Substring(from.Length);
+            if (FileOps.IsInside(ReferenceFolder, from)) ReferenceFolder = to + ReferenceFolder.Substring(from.Length);
             for (int i = 0; i < DoneFolders.Count; i++)
                 if (FileOps.IsInside(DoneFolders[i], from)) DoneFolders[i] = to + DoneFolders[i].Substring(from.Length);
             foreach (FolderTargets f in TargetsByFolder)
@@ -114,24 +115,10 @@ namespace PhotoSorter.Core
             Place(list, name, number);
         }
 
-        /// <summary>
-        /// Adds a folder to a list. It gets the wanted number if that is free, otherwise the one after the
-        /// highest. When 9 is used, gaps are filled. The numbers of the other folders never change.
-        /// </summary>
-        public const int NoKey = -1;
-
-        public static void Place(List<Target> list, string name, int wanted)
+        /// <summary>Gives a folder the key 1 to 9. A key that another folder has is not taken away, the folder then has none.</summary>
+        public static void Place(List<Target> list, string name, int number)
         {
-            if (list.Any(t => FileOps.Same(t.Name, name))) return;
-            int number = wanted > 0 ? wanted : 0;
-            if (wanted == NoKey) { list.Add(new Target { Name = name, Number = NoKey }); return; }
-            if (number == 0 || list.Any(t => t.Number == number))
-            {
-                number = list.Count == 0 ? 1 : Math.Max(0, list.Max(t => t.Number)) + 1;
-                if (number > 9)
-                    for (int i = 9; i >= 1; i--)
-                        if (!list.Any(t => t.Number == i)) number = i;
-            }
+            if (number < 1 || number > 9 || list.Any(t => t.Number == number || FileOps.Same(t.Name, name))) return;
             list.Add(new Target { Name = name, Number = number });
         }
 

@@ -180,6 +180,15 @@ namespace PhotoSorter.Core
                     d.Height = swap ? f.PixelWidth : f.PixelHeight;
                     BitmapMetadata m = f.Metadata as BitmapMetadata;
                     if (m != null) d.Camera = m.CameraModel ?? d.Camera;
+                    if (m != null && d.Taken == null)
+                    {
+                        object t = m.GetQuery("System.Photo.DateTaken");
+                        if (t is System.Runtime.InteropServices.ComTypes.FILETIME)
+                        {
+                            System.Runtime.InteropServices.ComTypes.FILETIME f2 = (System.Runtime.InteropServices.ComTypes.FILETIME)t;
+                            d.Taken = DateTime.FromFileTime(((long)f2.dwHighDateTime << 32) | (uint)f2.dwLowDateTime);
+                        }
+                    }
                 }
             }
             catch (Exception) { } // metadata is optional, damaged files still have to be sortable

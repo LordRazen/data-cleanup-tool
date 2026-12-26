@@ -11,6 +11,12 @@
     <SolidColorBrush x:Key="Accent" Color="#F2A65A" />
     <SolidColorBrush x:Key="System" Color="#6CB2F5" />
     <SolidColorBrush x:Key="Base" Color="#6FCF8A" />
+    <SolidColorBrush x:Key="Reference" Color="#B9A0F7" />
+    <!-- Behind the whole row of the two marked folders, stronger when the folder is open. -->
+    <SolidColorBrush x:Key="BaseSoft" Color="#386FCF8A" />
+    <SolidColorBrush x:Key="BaseStrong" Color="#606FCF8A" />
+    <SolidColorBrush x:Key="ReferenceSoft" Color="#38B9A0F7" />
+    <SolidColorBrush x:Key="ReferenceStrong" Color="#60B9A0F7" />
     <SolidColorBrush x:Key="Outside" Color="#85858E" />
     <SolidColorBrush x:Key="AccentSoft" Color="#33F2A65A" />
     <SolidColorBrush x:Key="OnAccent" Color="#1C1206" />
@@ -24,6 +30,10 @@
         <Setter Property="BorderBrush" Value="{StaticResource Line}" />
         <Setter Property="Padding" Value="8,5" />
     </Style>
+
+    <!-- Longer tooltip: heading and wrapped text. -->
+    <Style x:Key="TipTitle" TargetType="TextBlock"><Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style x:Key="TipText" TargetType="TextBlock"><Setter Property="FontSize" Value="12.5" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="Margin" Value="0,6,0,0" /></Style>
 
     <Style x:Key="Focus">
         <Setter Property="Control.Template">
@@ -86,7 +96,7 @@
         <Setter Property="VerticalAlignment" Value="Top" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="Content" Value="&#xE734;" />
-        <Setter Property="ToolTip" Value="Favorit: Kopie in _BestOf ablegen (+)" />
+        <Setter Property="ToolTip" Value="Favorit: Kopie in _BestOf ablegen (B)" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -106,7 +116,7 @@
             <DataTrigger Binding="{Binding IsFavorite}" Value="True">
                 <Setter Property="Content" Value="&#xE735;" />
                 <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                <Setter Property="ToolTip" Value="Kein Favorit mehr: Kopie aus _BestOf nach __ToDelete verschieben (+)" />
+                <Setter Property="ToolTip" Value="Kein Favorit mehr: Kopie aus _BestOf nach __ToDelete verschieben (B)" />
             </DataTrigger>
         </Style.Triggers>
     </Style>
@@ -137,12 +147,31 @@
     </Style>
     <!-- Heading that opens and closes the section below it. -->
     <Style x:Key="SectionHead" TargetType="ToggleButton" BasedOn="{StaticResource ButtonBase}">
-        <Setter Property="Height" Value="30" />
-        <Setter Property="Padding" Value="8,0" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Background">
+            <Setter.Value><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Offset="0" Color="#46464C" /><GradientStop Offset="1" Color="#29292C" /></LinearGradientBrush></Setter.Value>
+        </Setter>
+        <Setter Property="Height" Value="40" />
+        <Setter Property="Padding" Value="16,0,18,0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <!-- A plain bar over the whole width, unlike the rounded buttons below it. -->
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{StaticResource Bg}" BorderThickness="0,0,0,1" SnapsToDevicePixels="True">
+                        <Grid>
+                            <Border x:Name="Over" Background="White" Opacity="0" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Over" Property="Opacity" Value="0.08" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="FontSize" Value="15" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-        <Setter Property="ToolTip" Value="Auf- oder zuklappen" />
+        <Setter Property="ToolTipService.ShowDuration" Value="20000" />
         <Setter Property="ContentTemplate">
             <Setter.Value>
                 <DataTemplate>
@@ -156,6 +185,12 @@
                 </DataTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <!-- Small heading inside a section, only for the eye. -->
+    <Style x:Key="ClusterHead" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{StaticResource Muted}" />
+        <Setter Property="Margin" Value="8,11,0,4" />
     </Style>
     <Style x:Key="SegmentHost" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource Bg}" />
@@ -275,14 +310,21 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
+                    <Grid>
                     <Border x:Name="B" Background="Transparent" CornerRadius="4" Padding="10,6">
                         <DockPanel>
+                            <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="{StaticResource Icons}" FontSize="9" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="Collapsed" />
                             <TextBlock DockPanel.Dock="Right" Text="{TemplateBinding InputGestureText}" Foreground="{StaticResource Muted}" Margin="28,0,0,0" />
                             <ContentPresenter ContentSource="Header" RecognizesAccessKey="False" />
                         </DockPanel>
                     </Border>
+                    <Popup x:Name="PART_Popup" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}" Placement="Right" HorizontalOffset="2" VerticalOffset="-5" AllowsTransparency="True" Focusable="False">
+                        <Border Background="{StaticResource Raised}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="7" Padding="4" MinWidth="150"><ItemsPresenter /></Border>
+                    </Popup>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Hover}" /></Trigger>
+                        <Trigger Property="HasItems" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible" /></Trigger>
                         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -434,6 +476,16 @@
                         <Trigger Property="IsExpanded" Value="True"><Setter TargetName="Kids" Property="Visibility" Value="Visible" /></Trigger>
                         <Trigger SourceName="B" Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Raised}" /></Trigger>
                         <Trigger Property="IsSelected" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource Hover}" /></Trigger>
+                        <DataTrigger Binding="{Binding IsReference}" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource ReferenceSoft}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding IsBase}" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource BaseSoft}" /></DataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions><Condition Binding="{Binding IsReference}" Value="True" /><Condition Binding="{Binding IsSelected}" Value="True" /></MultiDataTrigger.Conditions>
+                            <Setter TargetName="B" Property="Background" Value="{StaticResource ReferenceStrong}" />
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions><Condition Binding="{Binding IsBase}" Value="True" /><Condition Binding="{Binding IsSelected}" Value="True" /></MultiDataTrigger.Conditions>
+                            <Setter TargetName="B" Property="Background" Value="{StaticResource BaseStrong}" />
+                        </MultiDataTrigger>
                         <DataTrigger Binding="{Binding IsDropTarget}" Value="True"><Setter TargetName="B" Property="Background" Value="{StaticResource AccentSoft}" /></DataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -29,6 +29,8 @@ namespace PhotoSorter.Core
         public List<KeyValuePair<string, int>> Numbered = new List<KeyValuePair<string, int>>();
         /// <summary>Folders that lost their "finished" mark because files came in. Undo gives it back.</summary>
         public List<string> Reopened = new List<string>();
+        /// <summary>The folder whose content went one level up.</summary>
+        public string Dissolved;
         public List<Step> Steps = new List<Step>();
         public List<string> Errors = new List<string>();
     }
@@ -207,6 +209,34 @@ namespace PhotoSorter.Core
                 if (dir.EnumerateFileSystemInfos().Any()) left.Add(dir.Name);
                 else RemoveOne(op, dir);
             });
+        }
+
+        /// <summary>Moves the content of a folder one level up and removes the folder. Subfolders stay whole.</summary>
+        public static Operation DissolveFolder(string path)
+        {
+            string parent = Path.GetDirectoryName(path), name = Path.GetFileName(path);
+            Operation op = new Operation { Dissolved = path };
+            Try(op, path, delegate
+            {
+                DirectoryInfo dir = new DirectoryInfo(path);
+                if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Das ist nur eine Verknüpfung zu einem anderen Ordner.");
+                foreach (FileInfo f in dir.GetFiles())
+                {
+                    string file = f.FullName;
+                    Try(op, file, delegate { Move(op, file, UniquePath(Path.Combine(parent, Path.GetFileName(file)))); });
+                }
+                foreach (DirectoryInfo d in dir.GetDirectories())
+                {
+                    string sub = d.FullName;
+                    Try(op, sub, delegate { MoveFolderStep(op, sub, UniqueFolder(Path.Combine(parent, Path.GetFileName(sub)))); });
+                }
+                // Something that could not be moved keeps the folder, the errors say what it was.
+                if (!dir.EnumerateFileSystemInfos().Any()) RemoveOne(op, dir);
+            });
+            int files = op.Steps.Count(s => !s.IsFolder), folders = op.Steps.Count(s => s.IsFolder && !s.IsRemoved);
+            op.Label = "Ordner „" + name + "“ " + (op.Steps.Any(s => s.IsRemoved) ? "aufgelöst" : "nicht ganz aufgelöst") + ": " + (files == 1 ? "1 Datei" : files + " Dateien")
+                + (folders == 0 ? "" : folders == 1 ? " und 1 Unterordner" : " und " + folders + " Unterordner") + " nach „" + new DirectoryInfo(parent).Name + "“ verschoben";
+            return op;
         }
 
         /// <summary>Empty folders are removed, everything else moves to the reject folder.</summary>

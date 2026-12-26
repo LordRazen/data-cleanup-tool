@@ -70,7 +70,9 @@ namespace PhotoSorter.Core
 
         /// <summary>Folders the program creates for its functions. They get no number key and are blue in the tree, unless they are grey.</summary>
         public static bool IsSystemName(string name) { return SystemNames.Contains(name) || IsSortedOutName(name); }
-        public bool IsSystem { get { return IsSystemName(Name); } }
+        public bool IsSystem { get { return insideSystem || IsSystemName(Name); } }
+        /// <summary>Folders the user makes inside such a folder have its colour.</summary>
+        bool insideSystem;
 
         bool isBase;
         /// <summary>Marked by the user as the folder all functions work with.</summary>
@@ -86,6 +88,14 @@ namespace PhotoSorter.Core
         {
             get { return isDone; }
             set { if (isDone == value) return; isDone = value; Raise("IsDone"); }
+        }
+
+        bool isReference;
+        /// <summary>Marked by the user as the folder the marked one is compared with.</summary>
+        public bool IsReference
+        {
+            get { return isReference; }
+            set { if (isReference == value) return; isReference = value; Raise("IsReference"); }
         }
 
         bool isOutside;
@@ -184,7 +194,7 @@ namespace PhotoSorter.Core
             for (int i = 0; i < now.Count; i++)
             {
                 if (i < Children.Count && Children[i].FullPath == now[i]) Children[i].Sync();
-                else Children.Insert(i, new FolderNode(now[i]) { IsOutside = isOutside, insideSortedOut = IsSortedOut });
+                else Children.Insert(i, new FolderNode(now[i]) { IsOutside = isOutside, insideSortedOut = IsSortedOut, insideSystem = IsSystem });
             }
         }
 

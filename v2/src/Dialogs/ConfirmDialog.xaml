@@ -1,0 +1,18 @@
+<Window x:Class="PhotoSorter.Dialogs.ConfirmDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="540" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource Panel}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <StackPanel Margin="22,18,22,20">
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource Icons}" FontSize="19" Foreground="{StaticResource Danger}" VerticalAlignment="Center" Margin="0,0,10,0" />
+            <TextBlock x:Name="Heading" FontSize="17" FontWeight="SemiBold" />
+        </StackPanel>
+        <TextBlock x:Name="Place" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,6,0,12" />
+        <TextBlock x:Name="Explanation" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,18" />
+        <!-- Enter cancels: only a deliberate click goes on. -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="No" Style="{StaticResource Filled}" Content="Abbrechen" IsCancel="True" IsDefault="True" Margin="0,0,8,0" />
+            <Button x:Name="Yes" Style="{StaticResource Primary}" Background="{StaticResource Danger}" Click="OnYes" />
+        </StackPanel>
+    </StackPanel>
+</Window>

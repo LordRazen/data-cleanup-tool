@@ -15,43 +15,46 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 
 ### 2.1 Aufteilung
 
-- **Links:** Ordnerbaum, „Ordner hinzufügen“, dann drei Bereiche, die sich über ihre Überschrift auf- und zuklappen lassen (anfangs offen, gespeichert in `Settings.ClosedSections`): „Hauptordner-Funktionsgruppen“ (Initialisieren), „Hauptordner-Funktionen“ (Video-Sammlung, RAW-Sammlung, Sonstige Dateien sammeln, Ähnliche Bilder, Doubletten im selben Ordner, iPhone-Originale, RAW-Cleanup, Alles in den Hauptordner mit rotem Symbol, weil es alles zurücksetzt), „Referenz-Ordner-Funktionen“ (Doubletten im Referenzordner). Es gibt nur diese eine Ordnerliste. Der Baum ist von Anfang an ganz aufgeklappt (höchstens 500 Ordner, `OpenTree`). Was der Nutzer zuklappt, bleibt zu.
+- **Links:** drei Bereiche: „Ordner“ (Baum, „Ordner hinzufügen“, „Ordner auflösen“; nur der Baum scrollt, nie die Überschrift) und zwei Bereiche mit Funktionen, die sich alle über ihre Überschrift (rechteckiger Balken mit Verlauf über die ganze Breite) auf- und zuklappen lassen (anfangs offen, gespeichert in `Settings.ClosedSections`; die Funktionen haben **keinen Scrollbalken**; nur wenn das Fenster zu niedrig ist, sind sie per Mausrad verschiebbar, damit der Baum sichtbar bleibt: `ArrangeSections`): „Hauptordner-Funktionen“ und „Referenz-Ordner-Funktionen“ (Doubletten im Referenzordner). Im ersten gliedern kleine graue Zwischentitel ohne Klappfunktion (`ClusterHead`): Funktionsgruppen (Initialisierung), Sammlungen (Videos, RAW, Sonstige Dateien), Cleanup (RAW-Cleanup, Doubletten-Cleanup, iPhone-Original-Cleanup), Gruppierungen (Ähnliche Bilder gruppieren, Nach Datum gruppieren), Reset (Alles in den Hauptordner, rotes Symbol). Es gibt nur diese eine Ordnerliste. Der Baum ist von Anfang an ganz aufgeklappt (höchstens 500 Ordner, `OpenTree`). Was der Nutzer zuklappt, bleibt zu.
+- **Tooltips** aller Funktionen und Bereiche links sind gleich aufgebaut: Titel und Absätze, höchstens 320 breit (`Controls/Tip.cs`), auch bei ausgegrauten Buttons.
 - **Mitte:** Raster oder Einzelbild.
 - **Rechts:** nur Bildinformationen: Vorschau, Drehen, Umbenennen, Öffnen, Details.
 - **Obere Leiste**, unterteilt wie der Bereich darunter:
   - links: Ordner öffnen, Verlauf, Rückgängig
   - Mitte: Suchfeld linksbündig. Filter, Kamera, Sortierung, Ansicht, Vorschauleiste und Vollbild rechtsbündig
   - rechts: leer
-- Schöne, dunkle, neutral graue Oberfläche, eine Akzentfarbe, keine unterschiedlichen Ordnerfarben, mit drei Ausnahmen im Baum: die Ordner aus 2.5 sind blau (`FolderNode.IsSystem`), davon `__ToDelete` samt allen Ordnern darin grau (`IsSortedOut`), der Hauptordner samt Schild „Haupt“ ist grün (`IsBase`), alles außerhalb des Hauptordners ist grau (`IsOutside`).
+- Schöne, dunkle, neutral graue Oberfläche, eine Akzentfarbe, keine unterschiedlichen Ordnerfarben, mit drei Ausnahmen im Baum: die Ordner aus 2.5 samt allen Ordnern darin sind blau (`FolderNode.IsSystem`), davon `__ToDelete` samt allen Ordnern darin grau (`IsSortedOut`), Hauptordner und Referenzordner haben normale Schrift, aber eine farbig hinterlegte Zeile und ein Schild („Haupt“ grün, `IsBase`; „Referenz“ violett, `IsReference`), alles außerhalb des Hauptordners ist grau (`IsOutside`).
 - **Meldungen** (auch „Rückgängig“) stehen einzeilig in der Statusleiste unten, zwischen Dateianzahl und Zoom, nie über den Bildern (`ShowToast`). Was nicht hineinpasst, zeigt der Tooltip.
 - Tastenkürzel links sehen aus wie echte Tasten: abgerundetes Quadrat mit Schattenkante unten (`KeyCap`).
 
 ### 2.2 Ordner
 
-- Das Programm arbeitet nur mit den Dateien direkt im gewählten Ordner, nie mit Unterordnern. Ausnahmen: beide Doubletten-Funktionen, „RAW-Cleanup“, „Alles in den Hauptordner“ und „Initialisieren“.
+- Das Programm arbeitet nur mit den Dateien direkt im gewählten Ordner, nie mit Unterordnern. Ausnahmen: beide Doubletten-Funktionen, „RAW-Cleanup“, „Alles in den Hauptordner“ und „Initialisierung“.
 - Ein Klick auf einen Ordner führt immer in die Rasteransicht, auch beim schon geöffneten.
 - **E** markiert den angezeigten Ordner als erledigt, nochmal E hebt es auf (auch im Kontextmenü). Das Ordnersymbol bekommt einen kleinen grünen Kreis mit Haken (`FolderNode.IsDone`), sonst ändert sich nichts. Bleibt gespeichert (`Settings.DoneFolders`), auch beim Verschieben und Umbenennen. Kommen neue Dateien direkt in den Ordner, verliert er die Markierung von selbst (`ReopenFolders`), Rückgängig stellt sie wieder her.
 - Hinter jedem Ordnernamen steht die Anzahl der Dateien in Klammern.
 - Standardmäßig wird kein Ordner angelegt. Eigene Ordner erstellt der Nutzer per Button (N).
-- Ordner per Drag and Drop verschieben. Kontextmenü auf der ganzen Zeile: neuer Unterordner, umbenennen, löschen, Zifferntaste, im Explorer öffnen.
+- Ordner per Drag and Drop verschieben. Kontextmenü auf der ganzen Zeile: neuer Unterordner, umbenennen, auflösen, löschen, Zifferntaste, im Explorer öffnen.
 
 ### 2.3 Hauptordner
 
 - Jeder Ordner lässt sich per Rechtsklick als „Hauptordner“ markieren, höchstens einer je geöffnetem Baum. Er ist im Baum gekennzeichnet, die Markierung bleibt gespeichert.
 - Ist einer markiert, gelten Zifferntasten für **seine** Unterordner, und alle Ordner mit Funktion (auch `__ToDelete`) entstehen **in ihm**, egal welcher Ordner angezeigt wird.
 - Ordner neben dem Hauptordner klappen beim Markieren und beim Öffnen des Baums automatisch zu. Ordner darüber bleiben offen, sonst wäre er nicht zu sehen. Was der Nutzer danach aufklappt, bleibt offen. Ohne Markierung klappen sie wieder auf.
+- **Referenzordner:** **R** oder Rechtsklick markiert ihn, nochmal R hebt es auf. Es gibt nur einen für alle Bäume (`Settings.ReferenceFolder`). Er darf auch außerhalb liegen: dort öffnen und R drücken. Im Bereich links steht bewusst keine Auswahl und keine Anzeige, nur der Tooltip des Buttons nennt den Pfad. Er darf nicht der Hauptordner sein oder ihn enthalten; wird er zum Hauptordner, verliert er die Markierung. Die Referenz-Ordner-Funktionen sind nur aktiv, wenn Hauptordner **und** Referenzordner bestimmt sind. Die Tooltips der Überschriften erklären das.
 - **Ohne markierten Hauptordner sind alle Funktionen links deaktiviert**, auch S. Ein Hinweis erklärt es (`BaseHint`). Der Ersatz `FunctionRoot` gilt dann nur noch für Entf und Favoriten.
-- Die Funktionen nehmen weiterhin die Dateien des angezeigten Ordners. Ausnahmen: „Alles in den Hauptordner“, „Initialisieren“, „Doubletten im Referenzordner“ und „RAW-Cleanup“.
+- Die Funktionen nehmen weiterhin die Dateien des angezeigten Ordners. Ausnahmen: „Alles in den Hauptordner“, „Initialisierung“, „Doubletten im Referenzordner“ und „RAW-Cleanup“.
+- **X** und „Ordner auflösen“ (`FileOps.DissolveFolder`): alle Dateien des gewählten Ordners kommen in den übergeordneten, Unterordner ziehen ungeöffnet mit, der leere Ordner wird entfernt. Der übergeordnete Ordner bleibt nur erledigt, wenn vorher **beide** erledigt waren, sonst verliert er die Markierung (auch bei leerem Ordner). Ohne Rückfrage, ein Rückgängig stellt alles her. Nicht für den obersten Ordner, Haupt- und Referenzordner und Ordner mit Funktion.
 - **N** und „Ordner hinzufügen“ erstellen immer **im gewählten Ordner**, unabhängig vom Hauptordner. Sind mehrere Dateien markiert, verschiebt Enter sie gleich hinein („Nur erstellen“ bleibt als zweiter Button). Bei einer Datei wird nur auf Wunsch verschoben, weil fast immer eine markiert ist.
 - **H** legt den angezeigten Ordner als neuen Hauptordner fest, auf dem Hauptordner selbst hebt H die Markierung auf. Umschalt+H öffnet den Hauptordner (Raster).
 - Ohne Markierung ist der oberste geöffnete Ordner der Hauptordner für alle Ordner mit Funktion (`FunctionRoot`). Zifferntasten: siehe 2.4.
 
 ### 2.4 Zifferntasten 1 bis 9
 
-- Alle Unterordner des gewählten Ordners bekommen automatisch eine Taste, sie steht im Baum. Ausgenommen sind die Ordner aus 2.5.
-- Vergabe in der Reihenfolge des Erstellens. Eine Nummer ändert sich nie, auch nicht nach Neustart, Löschen oder Rückgängig.
-- Lücken werden erst nach der 9 gefüllt. Weitere Ordner haben keine Taste.
-- Hat der gewählte Ordner keine Unterordner, gelten die Tasten des übergeordneten Ordners weiter.
+- **Kein Ordner bekommt automatisch eine Taste.** Der Nutzer vergibt sie per Rechtsklick (Untermenü „Zifferntaste“, 1 bis 9, `AssignKey`). Eine belegte Taste wechselt zum neuen Ordner. Ausgenommen sind die Ordner aus 2.5. Die Taste steht im Baum.
+- Eine Nummer ändert sich nie von selbst, auch nicht nach Neustart, Löschen oder Rückgängig. Zieht ein Ordner um und ist seine Nummer dort belegt, verliert er sie.
+- Mit Hauptordner lassen sich nur dessen direkte Unterordner belegen.
+- Haben die Unterordner des gewählten Ordners keine Tasten, gelten die des übergeordneten Ordners weiter.
 
 ### 2.5 Ordner mit Funktion
 
@@ -60,29 +63,31 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | Ordner | Auslöser |
 |---|---|
 | `_Videos`, `_RAW`, `__ToDelete\Sonstiges` | nur Button links, ohne Anzahl und ohne Taste |
-| `_BestOf` | Stern oder + |
+| `_BestOf` | Stern oder B |
 | `__ToDelete` | Entf, Rechtsklick oder Ziehen. Links gibt es dafür bewusst **keinen** Button |
-| `__ToDelete\Doublets` | „Doubletten im selben Ordner“, „Doubletten im Referenzordner“ |
-| `__ToDelete\iPhone-Originale` | „iPhone-Originale aussortieren“ |
+| `__ToDelete\Doublets` | „Doubletten-Cleanup“, „Doubletten im Referenzordner“ |
+| `__ToDelete\iPhone-Originale` | „iPhone-Original-Cleanup“ |
 | `__ToDelete\RAW` | „RAW-Cleanup“ |
 
 - Sie entstehen erst, wenn etwas hinein verschoben wird.
 - Alte Namen: `_ToDelete`, `_Doublets`, `__Doublets`, `_Sonstiges`. Vorhandene Ordner werden nicht umbenannt oder verschoben. Die ersten drei sind grau, ohne Taste und ohne Doublettensuche, `_Sonstiges` bleibt blau und ohne Taste.
-- „Video-Sammlung“, „RAW-Sammlung“ und „Sonstige Dateien sammeln“ verschieben alle passenden Dateien des gewählten Ordners. „Sonstige“ ist alles außer Foto, RAW und Video. Suche und Filter wirken dabei nicht.
+- Die Buttons unter „Sammlungen“ verschieben alle passenden Dateien des gewählten Ordners. „Sonstige“ ist alles außer Foto, RAW und Video. Suche und Filter wirken dabei nicht.
 
-**Doubletten im selben Ordner:** nur absolut eindeutige, also Byte für Byte gleiche Dateien (keine Ähnlichkeit) im angezeigten Ordner **und allen Unterordnern**, auch ordnerübergreifend, alle Dateitypen. Ausgenommen sind `_BestOf` (gewollte Kopien) und `__ToDelete` (darf nie als Original gelten) sowie Verknüpfungen auf Ordner. Die Datei mit dem ältesten Erstelldatum bleibt, die anderen kommen nach `__ToDelete\Doublets`. Für ein Bild dort steht rechts der anklickbare Pfad zum Original (`Originals`, Liste `data/doublets.txt`, ersatzweise Suche nach gleichem Inhalt). Fortschrittsbalken mit Abbrechen. Technik: `DuplicateSearch`, erst Größe, dann SHA-256 der ganzen Datei, vor dem Verschieben erneuter Blick auf die Platte.
+**Doubletten-Cleanup:** nur absolut eindeutige, also Byte für Byte gleiche Dateien (keine Ähnlichkeit) im angezeigten Ordner **und allen Unterordnern**, auch ordnerübergreifend, alle Dateitypen. Ausgenommen sind `_BestOf` (gewollte Kopien) und `__ToDelete` (darf nie als Original gelten) sowie Verknüpfungen auf Ordner. Die Datei mit dem ältesten Erstelldatum bleibt, die anderen kommen nach `__ToDelete\Doublets`. Für ein Bild dort steht rechts der anklickbare Pfad zum Original (`Originals`, Liste `data/doublets.txt`, ersatzweise Suche nach gleichem Inhalt). Fortschrittsbalken mit Abbrechen. Technik: `DuplicateSearch`, erst Größe, dann SHA-256 der ganzen Datei, vor dem Verschieben erneuter Blick auf die Platte.
 
-**Doubletten im Referenzordner:** Dialog (`ReferenceDialog`) mit zwei Möglichkeiten: ein Ordner aus dem geöffneten Baum oder einer außerhalb. Der zuletzt gewählte ist vorgeschlagen (`Settings.ReferenceFolder`). Verschoben werden Dateien aus dem Hauptordner (mit Unterordnern), die Byte für Byte gleich im Referenzordner (mit Unterordnern) liegen, egal welche älter ist. **Der Referenzordner wird nur gelesen.** Doubletten nur innerhalb des Hauptordners oder nur innerhalb der Referenz bleiben. `_BestOf` und `__ToDelete` im Hauptordner bleiben außen vor, `__ToDelete` zählt auch in der Referenz nicht. Liegt die Referenz im Hauptordner, wird sie dort ausgelassen. Verboten: der Hauptordner selbst, ein Ordner darum, aussortierte Ordner (`ReferenceProblem`). Führt ein zweiter Pfad (Verknüpfung, Netzwerk) zur selben Datei, bleibt sie (`ShellInterop.FileIdentity`). Ein Ordnerwechsel bricht diese Suche nicht ab. Der Pfad zum Original öffnet außerhalb des Baums den Explorer. Nicht Teil von „Initialisieren“.
+**Doubletten im Referenzordner:** vergleicht mit dem markierten Referenzordner (siehe 2.3). Verschoben werden Dateien aus dem Hauptordner (mit Unterordnern), die Byte für Byte gleich im Referenzordner (mit Unterordnern) liegen, egal welche älter ist. **Der Referenzordner wird nur gelesen.** Doubletten nur innerhalb des Hauptordners oder nur innerhalb der Referenz bleiben. `_BestOf` und `__ToDelete` im Hauptordner bleiben außen vor, `__ToDelete` zählt auch in der Referenz nicht. Liegt die Referenz im Hauptordner, wird sie dort ausgelassen. Verboten: der Hauptordner selbst, ein Ordner darum, aussortierte Ordner (`ReferenceProblem`). Führt ein zweiter Pfad (Verknüpfung, Netzwerk) zur selben Datei, bleibt sie (`ShellInterop.FileIdentity`). Ein Ordnerwechsel bricht diese Suche nicht ab. Der Pfad zum Original öffnet außerhalb des Baums den Explorer. Nicht Teil von „Initialisierung“.
 
-**iPhone-Originale aussortieren:** `IMG_1234` wird verschoben, wenn die bearbeitete Version `IMG_E1234` im selben (angezeigten) Ordner liegt. Nur Bilder, Endung egal. Bei verschiedener Aufnahmezeit (EXIF, über 1 min) oder leerer E-Datei bleibt das Original, weil sich die Nummern wiederholen. Rechts steht der anklickbare Pfad zur E-Version (Liste `data/doublets.txt`, ersatzweise Suche nach dem Namen). Technik: `EditedPairs`.
+**iPhone-Original-Cleanup:** `IMG_1234` wird verschoben, wenn die bearbeitete Version `IMG_E1234` im selben (angezeigten) Ordner liegt. Nur Bilder, Endung egal. Bei verschiedener Aufnahmezeit (EXIF, über 1 min) oder leerer E-Datei bleibt das Original, weil sich die Nummern wiederholen. Rechts steht der anklickbare Pfad zur E-Version (Liste `data/doublets.txt`, ersatzweise Suche nach dem Namen). Technik: `EditedPairs`.
 
-**RAW-Cleanup:** verschiebt RAW-Dateien aus `_RAW` (mit Unterordnern) nach `__ToDelete\RAW`, wenn das zugehörige Bild nirgends mehr im Hauptordner (mit Unterordnern) liegt. Bilder neben dem Hauptordner zählen nicht. Egal welcher Ordner angezeigt wird. Bilder in `__ToDelete` gelten als gelöscht, Kopien in `_BestOf` als vorhanden, Videos und andere RAW-Dateien zählen nicht. Zuordnung über den Namen ohne Endung und ohne `_2`, `IMG_E1234` hält auch `IMG_1234`. Umbenannte Bilder werden an Aufnahmezeit und Kamera erkannt. Im Zweifel bleibt die RAW-Datei. Ist ein Ordner nicht lesbar, wird nichts verschoben. Nicht Teil von „Initialisieren“. Technik: `RawCleanup`.
+**RAW-Cleanup:** verschiebt RAW-Dateien aus `_RAW` (mit Unterordnern) nach `__ToDelete\RAW`, wenn das zugehörige Bild nirgends mehr im Hauptordner (mit Unterordnern) liegt. Bilder neben dem Hauptordner zählen nicht. Egal welcher Ordner angezeigt wird. Bilder in `__ToDelete` gelten als gelöscht, Kopien in `_BestOf` als vorhanden, Videos und andere RAW-Dateien zählen nicht. Zuordnung über den Namen ohne Endung und ohne `_2`, `IMG_E1234` hält auch `IMG_1234`. Umbenannte Bilder werden an Aufnahmezeit und Kamera erkannt. Im Zweifel bleibt die RAW-Datei. Ist ein Ordner nicht lesbar, wird nichts verschoben. Nicht Teil von „Initialisierung“. Technik: `RawCleanup`.
 
-**Initialisieren:** Dialog (`InitializeDialog`) mit Haken für „Alle Bilder in den Hauptordner“, „Video-Sammlung“, „RAW-Sammlung“, „Sonstige Dateien sammeln“, „Doubletten im selben Ordner“ und „iPhone-Originale aussortieren“, alle standardmäßig an. Die gewählten Funktionen laufen in dieser Reihenfolge, immer im Hauptordner. Ein einziges Rückgängig für alles (`FileOps.Append`), Fortschritt mit Abbrechen.
+**Initialisierung:** Dialog (`InitializeDialog`) mit Haken für „Alles in den Hauptordner“, „Videos“, „RAW“, „Sonstige Dateien“, „Doubletten-Cleanup“ und „iPhone-Original-Cleanup“, alle standardmäßig an. Namen und Symbole genau wie in der Funktionsübersicht links, ohne Beschreibungen, mit denselben Gruppennamen darüber (Reset, Sammlungen, Cleanup). Die gewählten Funktionen laufen in dieser Reihenfolge, immer im Hauptordner. Ein einziges Rückgängig für alles (`FileOps.Append`), Fortschritt mit Abbrechen.
 
-**Alles in den Hauptordner:** verschiebt alle Dateien aus allen Unterordnern (jede Tiefe) direkt in den Hauptordner und löst die leeren Ordner auf, egal welcher Ordner angezeigt wird. Gilt für **alle** Ordner, auch `__ToDelete` und `_BestOf`. Versteckte Dateien ziehen mit um. Versteckte Ordner und Verknüpfungen bleiben, ebenso die Ordner darum. Gesperrt für das Windows-Laufwerk. Rückgängig stellt Ordner und Zifferntasten wieder her. Technik: `FileOps.Flatten`.
+**Alles in den Hauptordner:** fragt vorher nach (`ConfirmDialog`, Enter bricht ab), als einzige Funktion, weil sie die ganze Sortierung zurücksetzt. Sie verschiebt alle Dateien aus allen Unterordnern (jede Tiefe) direkt in den Hauptordner und löst die leeren Ordner auf, egal welcher Ordner angezeigt wird. Gilt für **alle** Ordner, auch `__ToDelete` und `_BestOf`. Versteckte Dateien ziehen mit um. Versteckte Ordner und Verknüpfungen bleiben, ebenso die Ordner darum. Gesperrt für das Windows-Laufwerk. Rückgängig stellt Ordner und Zifferntasten wieder her. Technik: `FileOps.Flatten`.
 
-**Ähnliche Bilder gruppieren:** ein Bild auswählen, dann S oder Button. Dialog (`SimilarDialog`): oben die ähnlichen Bilder aus dem angezeigten Ordner, darunter ein Regler für das Maß an Ähnlichkeit, der die Bilder live ändert (kurz nacheinander aufgenommene Bilder gelten als ähnlicher, zeitlich weit entfernte als unähnlicher), unten dieselben Möglichkeiten wie bei N mit mehreren Bildern (Name, Abbrechen, Nur erstellen, Erstellen und verschieben). Als Name ist `Gruppe-01` vorgeschlagen (nächste freie Nummer), markiert zum Überschreiben. Klick nimmt ein Bild aus. Es gibt keine automatische Gruppierung mehr.
+**Ähnliche Bilder gruppieren:** ein Bild auswählen, dann S oder Button. Dialog (`SimilarDialog`): oben die ähnlichen Bilder aus dem angezeigten Ordner, darunter ein Regler für das Maß an Ähnlichkeit, der die Bilder live ändert (kurz nacheinander aufgenommene Bilder gelten als ähnlicher, zeitlich weit entfernte als unähnlicher), unten dieselben Möglichkeiten wie bei N mit mehreren Bildern (Name, Abbrechen, Nur erstellen, Erstellen und verschieben). Als Name ist `Gruppe-01` vorgeschlagen (nächste freie Nummer), markiert zum Überschreiben. Klick nimmt ein Bild aus. Es gibt keine automatische Gruppierung nach Ähnlichkeit mehr.
+
+**Nach Datum gruppieren:** Bilder des angezeigten Ordners (ohne Unterordner) kommen in Unterordner nach dem EXIF-Aufnahmedatum. Dialog (`GroupDateDialog`): Tag (Standard, `2024-07-15`), Monat oder Jahr, mit Vorschau der Ordner. **Nur EXIF**, nie das Dateidatum: Dateien ohne Aufnahmedatum und Videos bleiben. Vorhandene Ordner gleichen Namens werden mitbenutzt. Nicht in `_BestOf` und `__ToDelete`. Ein Rückgängig für alles.
 
 ### 2.6 Löschen
 
@@ -101,7 +106,8 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 - **Filter:** Alle, Fotos, Videos, Sonstige. Dazu Kamera als Dropdown mit den vorhandenen Kameras, gilt bis zum Ordnerwechsel.
 - **Suche** nach Dateinamen: Das Raster zeigt Treffer im gewählten Ordner. Gleichzeitig zeigen die Zahlen in Klammern im Baum die Treffer je Ordner, orange hervorgehoben. Zugeklappte Ordner nennen auch die Treffer darunter. Der Typfilter gilt mit.
 - **Rechteck aufziehen:** Im Raster markiert ein mit der Maus gezogenes Rechteck alle berührten Dateien. Es beginnt neben den Bildern (leere Fläche oder Rand einer nicht markierten Kachel, `StartsBand`). Auf einem Bild, einem Namen oder einer markierten Kachel wird stattdessen verschoben. Strg oder Umschalt ergänzt die Auswahl, Esc bricht ab, am Rand scrollt es weiter.
-- **Einzelbild:** Bild immer so groß wie möglich, auch kleine werden vergrößert. Beim Öffnen steht sofort das Vorschaubild da, nie das zuletzt gezeigte Bild (`OnView`). Mehrere Dateien in der Vorschauleiste markieren und zusammen ziehen. Die Leiste ist standardmäßig aus, der Nutzer blendet sie ein (gespeichert als `ShowStrip`).
+- **Zoom im Raster:** Strg+Mausrad ändert die Größe der Vorschaubilder wie der Regler unten (`ZoomGrid`), das Mausrad allein scrollt.
+- **Einzelbild:** Bild immer so groß wie möglich, auch kleine werden vergrößert. Beim Öffnen steht sofort das Vorschaubild da, nie das zuletzt gezeigte Bild (`OnView`). Beim ersten Bild ist der Pfeil nach links ausgegraut, beim letzten der nach rechts. Mehrere Dateien in der Vorschauleiste markieren und zusammen ziehen. Die Leiste ist standardmäßig aus, der Nutzer blendet sie ein (gespeichert als `ShowStrip`). Zoom mit dem Mausrad (ohne Strg) oder Doppelklick.
 - **Vollbild:** F11. Zeigt das ganze Programm mit allen Funktionen, nur Titelleiste und Taskleiste verschwinden.
 
 ### 2.9 Bearbeiten
@@ -110,7 +116,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 - **Anzeige richtig herum:** Bilder (auch RAW) und Videos werden von selbst so gezeigt, wie es die Drehangabe der Kamera sagt.
 - **Drehen** (Buttons rechts, Strg+L, Strg+R, Kontextmenü) dreht nur die Anzeige von Bildern und bleibt gespeichert. Bei Videos und sonstigen Dateien sind die Buttons deaktiviert. Bei gemischter Auswahl drehen sich nur die Bilder.
 - **Umbenennen** (F2), bei mehreren Dateien mit Muster. Direkt nach einem Klick auf einen Ordner oder ohne ausgewählte Datei gilt F2 für den Ordner (`RenameByKey`, wie Entf über `clickedFolder`), nie für den obersten.
-- **Rückgängig** statt Bestätigungsdialogen, für die laufende Sitzung.
+- **Rückgängig** statt Bestätigungsdialogen (Ausnahme: „Alles in den Hauptordner“), für die laufende Sitzung.
 - **Falsche Endung:** Hat ein Foto keine Vorschau, am Inhalt das echte Format erkennen und rechts einen Button zum Ändern der Endung anbieten. Nichts wird umgewandelt.
 
 ### 2.10 Videos
@@ -143,7 +149,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 ### 3.3 Ordner im Code
 
 - `mainFolder`: oberster Ordner im Baum. `BaseFolder`: vom Nutzer markierter Hauptordner oder `null`. `folder`: angezeigter Ordner. `home`: Besitzer der Zifferntasten (`HomeOf`).
-- Nummern stehen in `Target.Number` und werden in `Settings.Place` vergeben. `-1` heißt: Taste vom Nutzer entfernt.
+- Nummern stehen in `Target.Number` und werden in `Settings.Place` vergeben.
 - `OriginalSource` von Mausereignissen kann ein `Run` sein. Immer `NodeAt()` benutzen.
 
 ### 3.4 Videos
@@ -198,7 +204,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | `src/Core/PhotoItem.cs`, `FolderNode.cs` | Listeneintrag mit Thumbnail-Lader, Ordnerbaum |
 | `src/Core/Settings.cs` | Einstellungen, Zifferntasten |
 | `src/Core/ShellInterop.cs` | Windows-Shell und Fenster |
-| `src/Controls/`, `src/Dialogs/` | Raster, Zoom-Bild, Dialoge |
+| `src/Controls/`, `src/Dialogs/` | Raster, Zoom-Bild, Tooltip, Dialoge |
 | `data/` | `settings.json`, `views.txt`, `doublets.txt`, `Logs/` (nicht in Git) |
 
 ## 4. Bauen und testen
