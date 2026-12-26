@@ -30,7 +30,7 @@ namespace PhotoSorter.Core
                 foreach (string line in File.ReadAllLines(ListPath))
                 {
                     int at = line.LastIndexOf('|'), n;
-                    if (at > 0 && int.TryParse(line.Substring(at + 1), out n) && n >= 1 && n <= 3) read[line.Substring(0, at)] = n;
+                    if (at > 0 && int.TryParse(line.Substring(at + 1).Split(';')[0], out n) && n >= 1 && n <= 3) read[line.Substring(0, at)] = n;
                 }
             turns = read;
         }

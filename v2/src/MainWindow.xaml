@@ -188,6 +188,13 @@
                             <TextBlock Text="Sonstige Dateien" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
+                    <Button x:Name="SplitForeign" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnSplitForeign">
+                        <Button.ToolTip><c:Tip Title="Internetbilder trennen (experimentell)" Text="Trennt deine Fotos von Bildern aus dem Internet, erkannt am Aufnahmegerät. Du hakst an, welche Geräte dir gehören. Alle anderen Bilder des gewählten Ordners kommen nach „_Internet“ im Hauptordner.&#10;Videos und Unterordner bleiben, wie sie sind.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xE774;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Internetbilder trennen" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
                     <TextBlock Style="{StaticResource ClusterHead}" Text="Gruppierungen" />
                     <Button x:Name="GroupSimilar" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnGroupSimilar">
                         <Button.ToolTip><c:Tip Title="Ähnliche Bilder gruppieren" Text="Zeigt Bilder, die dem ausgewählten ähnlich sind, und verschiebt sie in einen neuen Ordner. Wähle dafür zuerst ein Bild aus.&#10;Taste: S. Strg+Z macht es rückgängig." /></Button.ToolTip>
@@ -370,6 +377,13 @@
                         <TextBlock Text="&#xE7AD;" RenderTransformOrigin="0.5,0.5"><TextBlock.RenderTransform><ScaleTransform ScaleX="-1" /></TextBlock.RenderTransform></TextBlock>
                     </Button>
                     <Button x:Name="RotateRight" Style="{StaticResource FilledIcon}" Content="&#xE7AD;" ToolTip="Nach rechts drehen (Strg+R). Dreht nur die Anzeige von Bildern, die Datei bleibt unverändert." Click="OnRotateRight" Margin="3,0" />
+                    <Button x:Name="StraightenButton" Style="{StaticResource FilledIcon}" ToolTip="Gerade ausrichten (Strg+G). Erstellt daneben eine Kopie „Titel (rotated)“: gerade gedreht, leere Ränder abgeschnitten. Das Original bleibt unverändert." Click="OnStraighten" Margin="3,0">
+                        <!-- A tilted picture with a level horizon -->
+                        <Canvas Width="16" Height="16">
+                            <Rectangle Canvas.Left="1.5" Canvas.Top="3" Width="13" Height="10" Stroke="{Binding Foreground, ElementName=StraightenButton}" StrokeThickness="1.1" RenderTransformOrigin="0.5,0.5"><Rectangle.RenderTransform><RotateTransform Angle="-14" /></Rectangle.RenderTransform></Rectangle>
+                            <Line X1="-1" X2="17" Y1="8.5" Y2="8.5" Stroke="{Binding Foreground, ElementName=StraightenButton}" StrokeThickness="1.1" />
+                        </Canvas>
+                    </Button>
                     <Button x:Name="RenameButton" Style="{StaticResource FilledIcon}" Content="&#xE8AC;" ToolTip="Umbenennen (F2)" Click="OnRename" Margin="3,0" />
                     <Button x:Name="ExternalButton" Style="{StaticResource FilledIcon}" Content="&#xE8A7;" ToolTip="Mit Standardprogramm öffnen" Click="OnOpenExternal" Margin="3,0" />
                 </UniformGrid>

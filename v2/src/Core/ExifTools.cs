@@ -14,7 +14,14 @@ namespace PhotoSorter.Core
         const int TagModel = 0x0110;
         const int TagOrientation = 0x0112;
         const int TagExifIfd = 0x8769;
+        const int TagGpsIfd = 0x8825;
+        const int TagInterop = 0xA005;
+        const int TagWidth = 0xA002;
+        const int TagHeight = 0xA003;
         const int TagDateTimeOriginal = 0x9003;
+        const int TagMakerNote = 0x927C;
+        const int TagLensModel = 0xA434;
+        const int TagAppleGravity = 8;
 
         static readonly int[] ClockwiseMap = { 0, 6, 7, 8, 5, 2, 3, 4, 1 };
 
@@ -43,6 +50,50 @@ namespace PhotoSorter.Core
             catch (IOException) { return; }
             catch (UnauthorizedAccessException) { return; }
             Read(head, out orientation, out taken, out camera);
+        }
+
+        /// <summary>
+        /// Direction of gravity an iPhone notes in its own part of the EXIF data: x to the right, y up, z towards the user, as seen
+        /// on the screen, in units of g. A fourth value of 1 means the front camera, which looks the other way. Null for other cameras.
+        /// </summary>
+        public static double[] Gravity(string path)
+        {
+            try
+            {
+                byte[] head = ReadHead(path);
+                int start, length;
+                if (!FindTiff(head, out start, out length)) return null;
+                Tiff t = new Tiff(head, start, Math.Min(head.Length, start + length));
+                if (!t.Valid) return null;
+                int sub = t.FindEntry(t.FirstIfd, TagExifIfd);
+                if (sub < 0) return null;
+                int exif = t.I32(sub + 8), note = t.FindEntry(exif, TagMakerNote);
+                if (note < 0) return null;
+                int at = start + t.I32(note + 8), size = t.I32(note + 4);
+                if (at < 0 || size < 20 || at + size > head.Length || Encoding.ASCII.GetString(head, at, 9) != "Apple iOS") return null;
+                // A small TIFF of its own without header: byte order at 12, first folder at 14, all positions count from its start.
+                Tiff apple = new Tiff(head, at, at + size, head[at + 12] == 'M');
+                int e = apple.FindEntry(14, TagAppleGravity);
+                if (e < 0 || apple.I32(e + 4) != 3) return null;
+                double[] g = new double[4];
+                for (int i = 0; i < 3; i++)
+                {
+                    int p = apple.I32(e + 8) + i * 8, below = apple.I32(p + 4);
+                    if (below == 0) return null;
+                    g[i] = apple.I32(p) / (double)below;
+                }
+                int lens = t.FindEntry(exif, TagLensModel);
+                if (lens >= 0)
+                {
+                    int n = t.I32(lens + 4), l = start + t.I32(lens + 8);
+                    if (n > 4 && n < 200 && l >= 0 && l + n <= head.Length && Encoding.ASCII.GetString(head, l, n).IndexOf("front", StringComparison.OrdinalIgnoreCase) >= 0) g[3] = 1;
+                }
+                return g;
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (ArgumentException) { return null; }
+            catch (IndexOutOfRangeException) { return null; }
         }
 
         public static int OrientationOf(byte[] jpeg)
@@ -93,6 +144,66 @@ namespace PhotoSorter.Core
             catch (IOException) { }
             catch (ArgumentException) { }
             catch (IndexOutOfRangeException) { }
+        }
+
+        /// <summary>
+        /// The EXIF block of a JPEG or HEIC for a new picture made from it with the given size: upright, without the small preview and
+        /// without the direction of gravity, both would be wrong. Null if there is none or if it is damaged.
+        /// </summary>
+        public static byte[] BlockFor(byte[] head, int width, int height)
+        {
+            try
+            {
+                int start, length;
+                if (IsTiff(head) || !FindTiff(head, out start, out length)) return null;
+                byte[] b = new byte[Math.Min(head.Length - start, length)];
+                Array.Copy(head, start, b, 0, b.Length);
+                Tiff t = new Tiff(b, 0, b.Length);
+                if (!t.Valid) return null;
+                int ifd = t.FirstIfd, end = t.EndOf(ifd), e = t.FindEntry(ifd, TagOrientation);
+                if (e >= 0) t.Write(e + 8, 1, 2);
+                // The next folder holds the small preview.
+                t.Write(ifd + 2 + t.U16(ifd) * 12, 0, 4);
+                int gps = t.FindEntry(ifd, TagGpsIfd), sub = t.FindEntry(ifd, TagExifIfd);
+                if (gps >= 0) end = Math.Max(end, t.EndOf(t.I32(gps + 8)));
+                if (sub >= 0)
+                {
+                    int exif = t.I32(sub + 8);
+                    end = Math.Max(end, t.EndOf(exif));
+                    e = t.FindEntry(exif, TagInterop);
+                    if (e >= 0) end = Math.Max(end, t.EndOf(t.I32(e + 8)));
+                    e = t.FindEntry(exif, TagWidth);
+                    if (e >= 0) t.Write(e + 8, width, t.U16(e + 2) == 3 ? 2 : 4);
+                    e = t.FindEntry(exif, TagHeight);
+                    if (e >= 0) t.Write(e + 8, height, t.U16(e + 2) == 3 ? 2 : 4);
+                    e = t.FindEntry(exif, TagMakerNote);
+                    int at = e < 0 ? 0 : t.I32(e + 8), size = e < 0 ? 0 : t.I32(e + 4);
+                    if (size > 20 && at > 0 && at + size <= b.Length && Encoding.ASCII.GetString(b, at, 9) == "Apple iOS")
+                    {
+                        Tiff apple = new Tiff(b, at, at + size, b[at + 12] == 'M');
+                        int g = apple.FindEntry(14, TagAppleGravity);
+                        if (g >= 0) apple.Write(g + 4, 0, 4);
+                    }
+                }
+                // A segment of a JPEG cannot be longer.
+                if (end > b.Length || end > 65500) return null;
+                Array.Resize(ref b, end);
+                return b;
+            }
+            catch (IOException) { return null; }
+            catch (ArgumentException) { return null; }
+            catch (IndexOutOfRangeException) { return null; }
+        }
+
+        /// <summary>The JPEG with this EXIF block as its first segment.</summary>
+        public static byte[] WithBlock(byte[] jpeg, byte[] block)
+        {
+            byte[] r = new byte[jpeg.Length + block.Length + 10];
+            int n = block.Length + 8;
+            new byte[] { 0xFF, 0xD8, 0xFF, 0xE1, (byte)(n >> 8), (byte)n, (byte)'E', (byte)'x', (byte)'i', (byte)'f', 0, 0 }.CopyTo(r, 0);
+            block.CopyTo(r, 12);
+            Array.Copy(jpeg, 2, r, 12 + block.Length, jpeg.Length - 2);
+            return r;
         }
 
         static byte[] ReadHead(string path)
@@ -179,6 +290,13 @@ namespace PhotoSorter.Core
                 Valid = (b[start] == 'M' || b[start] == 'I') && U16(2) == 42;
             }
 
+            /// <summary>Part without the usual header.</summary>
+            public Tiff(byte[] data, int start, int end, bool big)
+            {
+                b = data; this.start = start; this.end = end; this.big = big;
+                Valid = true;
+            }
+
             public int FirstIfd { get { return I32(4); } }
 
             void Check(int p, int n)
@@ -196,6 +314,27 @@ namespace PhotoSorter.Core
             public int I32(int p)
             {
                 return big ? (U16(p) << 16) | U16(p + 2) : (U16(p + 2) << 16) | U16(p);
+            }
+
+            public void Write(int p, int value, int bytes)
+            {
+                Check(p, bytes);
+                for (int i = 0; i < bytes; i++) b[start + p + i] = (byte)(value >> 8 * (big ? bytes - 1 - i : i));
+            }
+
+            static readonly int[] SizeOfType = { 0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4 };
+
+            /// <summary>Where the folder and all its values end.</summary>
+            public int EndOf(int ifd)
+            {
+                int n = U16(ifd), last = ifd + 2 + n * 12 + 4;
+                for (int i = 0; i < n; i++)
+                {
+                    int p = ifd + 2 + i * 12, type = U16(p + 2);
+                    long size = type >= SizeOfType.Length ? 0 : (long)SizeOfType[type] * I32(p + 4);
+                    if (size > 4) last = (int)Math.Max(last, Math.Min(int.MaxValue, I32(p + 8) + size));
+                }
+                return last;
             }
 
             /// <summary>Position of the 12 byte entry relative to the TIFF start, or -1.</summary>

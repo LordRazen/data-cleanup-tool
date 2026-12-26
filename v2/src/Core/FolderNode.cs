@@ -58,7 +58,7 @@ namespace PhotoSorter.Core
         }
 
         // _Sonstiges: only from earlier versions, now it is below __ToDelete.
-        static readonly HashSet<string> SystemNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "_Videos", "_RAW", "_Sonstiges", "_BestOf" };
+        static readonly HashSet<string> SystemNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "_Videos", "_RAW", "_Internet", "_Sonstiges", "_BestOf" };
 
         // All but __ToDelete are names of earlier versions, such folders may still exist.
         static readonly HashSet<string> SortedOutNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "__ToDelete", "_ToDelete", "__Doublets", "_Doublets" };

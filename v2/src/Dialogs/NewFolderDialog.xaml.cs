@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using PhotoSorter.Core;
 
 namespace PhotoSorter.Dialogs
@@ -12,6 +13,8 @@ namespace PhotoSorter.Dialogs
         readonly List<string> taken;
         /// <summary>With several selected files, Enter also moves them. One file is always selected, so it only moves on request.</summary>
         readonly bool moveByDefault;
+        /// <summary>Null when renaming.</summary>
+        string suggested;
         public string FolderName { get { return Input.Text.Trim(); } }
         public bool MoveSelection { get; private set; }
 
@@ -25,8 +28,9 @@ namespace PhotoSorter.Dialogs
             MoveButton.Content = moveByDefault ? "Nur erstellen" : MoveText(1);
             MoveButton.Visibility = selected > 0 ? Visibility.Visible : Visibility.Collapsed;
             Ok.IsEnabled = MoveButton.IsEnabled = false;
-            // Several files are a group: Enter is enough, typing replaces the name.
-            if (moveByDefault) Input.Text = Suggestion(this.taken);
+            // Enter or a second N is enough, typing replaces the name.
+            Input.Text = suggested = Suggestion(this.taken);
+            Ok.ToolTip = "Enter, oder nochmal N";
             Loaded += delegate { Input.Focus(); Input.SelectAll(); };
         }
 
@@ -56,8 +60,19 @@ namespace PhotoSorter.Dialogs
             NewFolderDialog d = new NewFolderDialog(others, 0);
             d.Title = d.Heading.Text = "Ordner umbenennen";
             d.Ok.Content = "Umbenennen";
+            d.suggested = null;
+            d.Ok.ToolTip = null;
             d.Input.Text = name;
             return d;
+        }
+
+        /// <summary>N opens the dialog and confirms it as long as the suggested name is untouched. A capital N starts a name.</summary>
+        void OnInputKey(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.N || Keyboard.Modifiers != ModifierKeys.None || suggested == null || Input.Text != suggested || Input.SelectedText != suggested) return;
+            e.Handled = true;
+            // The key that opened the dialog may still be held down.
+            if (!e.IsRepeat) OnOk(null, null);
         }
 
         void OnTextChanged(object sender, TextChangedEventArgs e)

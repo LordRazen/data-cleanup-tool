@@ -23,7 +23,7 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 
 ### 2.1 Aufteilung
 
-- **Links:** drei Bereiche: „Ordner“ (nur der Baum, bewusst ohne Buttons: neuer Unterordner und Auflösen gehen über N, X und Kontextmenü; nur der Baum scrollt, nie die Überschrift) und zwei Bereiche mit Funktionen, die sich alle über ihre Überschrift (rechteckiger Balken mit Verlauf über die ganze Breite) auf- und zuklappen lassen (anfangs offen, gespeichert in `Settings.ClosedSections`; die Funktionen haben **keinen Scrollbalken**; nur wenn das Fenster zu niedrig ist, sind sie per Mausrad verschiebbar, damit der Baum sichtbar bleibt: `ArrangeSections`; das Auf- und Zuklappen ist animiert, 200 ms: `Fold`, `FoldTree`; zugeklappte Überschriften folgen alle im gleichen Abstand aufeinander): „Hauptordner-Funktionen“ und „Referenz-Ordner-Funktionen“ (Doubletten im Referenzordner). Im ersten gliedern kleine graue Zwischentitel ohne Klappfunktion (`ClusterHead`): Funktionsgruppen (Initialisierung mit Taste I, Finalisierung mit Taste F), Cleanup (JPG-Videos, RAW-Cleanup, Doubletten-Cleanup, iPhone-Original-Cleanup), Sammlungen (Videos, RAW, Sonstige Dateien), Gruppierungen (Ähnliche Bilder gruppieren, Nach Datum gruppieren), Reset (Alles in den Hauptordner, rotes Symbol). Es gibt nur diese eine Ordnerliste. Der Baum ist von Anfang an ganz aufgeklappt (höchstens 500 Ordner, `OpenTree`). Was der Nutzer zuklappt, bleibt zu.
+- **Links:** drei Bereiche: „Ordner“ (nur der Baum, bewusst ohne Buttons: neuer Unterordner und Auflösen gehen über N, X und Kontextmenü; nur der Baum scrollt, nie die Überschrift) und zwei Bereiche mit Funktionen, die sich alle über ihre Überschrift (rechteckiger Balken mit Verlauf über die ganze Breite) auf- und zuklappen lassen (anfangs offen, gespeichert in `Settings.ClosedSections`; die Funktionen haben **keinen Scrollbalken**; nur wenn das Fenster zu niedrig ist, sind sie per Mausrad verschiebbar, damit der Baum sichtbar bleibt: `ArrangeSections`; das Auf- und Zuklappen ist animiert, 200 ms: `Fold`, `FoldTree`; zugeklappte Überschriften folgen alle im gleichen Abstand aufeinander): „Hauptordner-Funktionen“ und „Referenz-Ordner-Funktionen“ (Doubletten im Referenzordner). Im ersten gliedern kleine graue Zwischentitel ohne Klappfunktion (`ClusterHead`): Funktionsgruppen (Initialisierung mit Taste I, Finalisierung mit Taste F), Cleanup (JPG-Videos, RAW-Cleanup, Doubletten-Cleanup, iPhone-Original-Cleanup), Sammlungen (Videos, RAW, Sonstige Dateien, Internetbilder trennen), Gruppierungen (Ähnliche Bilder gruppieren, Nach Datum gruppieren), Reset (Alles in den Hauptordner, rotes Symbol). Es gibt nur diese eine Ordnerliste. Der Baum ist von Anfang an ganz aufgeklappt (höchstens 500 Ordner, `OpenTree`). Was der Nutzer zuklappt, bleibt zu.
 - **Tooltips** aller Funktionen und Bereiche links sind gleich aufgebaut: Titel und Absätze, höchstens 320 breit (`Controls/Tip.cs`), auch bei ausgegrauten Buttons.
 - **Mitte:** Raster oder Einzelbild.
 - **Dialoge** zeigen keinen Ordnerpfad an.
@@ -57,7 +57,7 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 - **Ohne markierten Hauptordner sind alle Funktionen links deaktiviert**, auch S. Ein Hinweis im Bereich „Hauptordner-Funktionen“ erklärt es (`BaseHint`). Der Ersatz `FunctionRoot` gilt dann nur noch für Entf und Favoriten.
 - Die Funktionen nehmen weiterhin die Dateien des angezeigten Ordners. Ausnahmen: „Alles in den Hauptordner“, „Initialisierung“, „Doubletten im Referenzordner“ und „RAW-Cleanup“.
 - **X** und „Ordner auflösen“ (`FileOps.DissolveFolder`): alle Dateien des gewählten Ordners kommen in den übergeordneten, Unterordner ziehen ungeöffnet mit, der leere Ordner wird entfernt. Der übergeordnete Ordner öffnet sich immer im Raster, nie im Einzelbild, und ist danach wie angeklickt (`clickedFolder`): Pfeile, Entf und Zahlen gelten für Ordner. Der übergeordnete Ordner bleibt nur erledigt, wenn vorher **beide** erledigt waren, sonst verliert er die Markierung (auch bei leerem Ordner). Ohne Rückfrage, ein Rückgängig stellt alles her. Nicht für den obersten Ordner, Haupt- und Referenzordner und Ordner mit Funktion.
-- **N** und „Neuer Unterordner“ im Kontextmenü erstellen immer **im gewählten Ordner**, unabhängig vom Hauptordner. Sind mehrere Dateien markiert, verschiebt Enter sie gleich hinein („Nur erstellen“ bleibt als zweiter Button), und als Name ist wie bei S die nächste freie `Gruppe-01` markiert vorgeschlagen (`NewFolderDialog.Suggestion`). Bei einer Datei wird nur auf Wunsch verschoben, weil fast immer eine markiert ist.
+- **N** und „Neuer Unterordner“ im Kontextmenü erstellen immer **im gewählten Ordner**, unabhängig vom Hauptordner. Sind mehrere Dateien markiert, verschiebt Enter sie gleich hinein („Nur erstellen“ bleibt als zweiter Button). Als Name ist wie bei S die nächste freie `Gruppe-01` markiert vorgeschlagen (`NewFolderDialog.Suggestion`), auch ohne markierte Dateien. Ein zweites N bestätigt wie Enter, solange der Vorschlag unberührt ist (`OnInputKey`), ein großes N beginnt einen Namen. Bei einer Datei wird nur auf Wunsch verschoben, weil fast immer eine markiert ist.
 - **H** legt den angezeigten Ordner als neuen Hauptordner fest, auf dem Hauptordner selbst hebt H die Markierung auf. Umschalt+H öffnet den Hauptordner (Raster).
 - Ohne Markierung ist der oberste geöffnete Ordner der Hauptordner für alle Ordner mit Funktion (`FunctionRoot`). Zifferntasten: siehe 2.4.
 
@@ -75,6 +75,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | Ordner | Auslöser |
 |---|---|
 | `_Videos`, `_RAW`, `__ToDelete\Sonstiges` | nur Button links, ohne Anzahl und ohne Taste |
+| `_Internet` | „Internetbilder trennen“ |
 | `_BestOf` | Stern oder B |
 | `__ToDelete` | Entf, Rechtsklick oder Ziehen. Links gibt es dafür bewusst **keinen** Button |
 | `__ToDelete\Doublets` | „Doubletten-Cleanup“, „Doubletten im Referenzordner“ |
@@ -84,6 +85,8 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 - Sie entstehen erst, wenn etwas hinein verschoben wird.
 - Alte Namen: `_ToDelete`, `_Doublets`, `__Doublets`, `_Sonstiges`. Vorhandene Ordner werden nicht umbenannt oder verschoben. Die ersten drei sind grau, ohne Taste und ohne Doublettensuche, `_Sonstiges` bleibt blau und ohne Taste.
 - Die Buttons unter „Sammlungen“ verschieben alle passenden Dateien des gewählten Ordners. „Sonstige“ ist alles außer Foto, RAW und Video. Suche und Filter wirken dabei nicht.
+
+**Internetbilder trennen** (experimentell): Dialog (`OwnPhotosDialog`) mit allen Aufnahmegeräten (EXIF-Modell) der Bilder im angezeigten Ordner. Angehakte gehören dem Nutzer und bleiben, der Rest kommt nach `_Internet`. Zwei weitere Zeilen: ohne Gerät mit Aufnahmedatum (Standard: bleibt), ohne Angaben (Standard: weg). Neue Geräte sind angehakt. Die Wahl wird für alle Ordner gemerkt (`Settings.OwnCameras`, `OtherCameras`). Videos bleiben. Kein Raten am Dateinamen: Gespeicherte Internetbilder heißen auf dem iPhone auch `IMG_1234`. Nicht Teil von „Initialisierung“.
 
 **Doubletten-Cleanup:** nur absolut eindeutige, also Byte für Byte gleiche Dateien (keine Ähnlichkeit) im angezeigten Ordner **und allen Unterordnern**, auch ordnerübergreifend, alle Dateitypen. Ausgenommen sind `_BestOf` (gewollte Kopien) und `__ToDelete` (darf nie als Original gelten) sowie Verknüpfungen auf Ordner. Dateien mit Kopienummer am Namensende (`_2`: genau eine Ziffer von 1 bis 9, also nicht `Urlaub_12` oder `IMG_1234`) werden bevorzugt aussortiert, egal wie alt (`BestFirst`), sonst bleibt die mit dem ältesten Erstelldatum. Die anderen kommen nach `__ToDelete\Doublets`. Für ein Bild dort steht rechts der anklickbare Pfad zum Original (`Originals`, Liste `data/doublets.txt`, ersatzweise Suche nach gleichem Inhalt). Fortschrittsbalken mit Abbrechen. Technik: `DuplicateSearch`, erst Größe, dann SHA-256 der ganzen Datei, vor dem Verschieben erneuter Blick auf die Platte.
 
@@ -118,6 +121,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 
 - Stern oben rechts auf jedem Bild, im Raster und im Einzelbild. Er **kopiert** nach `_BestOf`.
 - Gefüllt, solange die Kopie im zuständigen `_BestOf` liegt. Erneuter Klick verschiebt die Kopie nach `__ToDelete`.
+- **Favorit löschen** (Datei oder ganzer Ordner, jeder Weg nach `__ToDelete`): Das Original kommt nach `__ToDelete`, die Kopie in `_BestOf` wird gelöscht (`FileOps.RemoveFavorites`), aber nur, wenn sie Byte für Byte gleich ist. Eine bearbeitete Kopie kommt auch nach `__ToDelete`. Liegt dasselbe Bild noch einmal im angezeigten Ordner, bleibt die Kopie. Ein Rückgängig stellt alles her. Löschen der Kopie in `_BestOf` selbst lässt das Original, wo es ist.
 
 ### 2.8 Ansicht
 
@@ -130,9 +134,10 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 
 ### 2.9 Bearbeiten
 
-- **Originaldateien nie drehen.** Es gibt kein „passend drehen“ und keine Funktion, die gedrehte Dateien schreibt.
+- **Originaldateien nie drehen oder verändern.** Es gibt kein „passend drehen“. Einzige Funktion, die gedrehte Bilder schreibt, ist „Gerade ausrichten“, und sie legt immer eine neue Datei an.
 - **Anzeige richtig herum:** Bilder (auch RAW) und Videos werden von selbst so gezeigt, wie es die Drehangabe der Kamera sagt.
 - **Drehen** (Buttons rechts, Strg+L, Strg+R, Kontextmenü) dreht nur die Anzeige von Bildern und bleibt gespeichert. Bei Videos und sonstigen Dateien sind die Buttons deaktiviert. Bei gemischter Auswahl drehen sich nur die Bilder.
+- **Gerade ausrichten** (Button rechts neben den Drehknöpfen, Strg+G, Kontextmenü): erstellt neben einem schiefen Bild die Kopie „Titel (rotated)“, um bis zu 12 Grad gedreht und im selben Seitenverhältnis so beschnitten, dass keine leeren Ecken bleiben. Danach ist die Kopie ausgewählt, auch im Einzelbild. Im Zweifel entsteht keine, mit Hinweis. Rückgängig löscht die Kopie (nur wenn sie unverändert ist) und wählt wieder das Original.
 - **Umbenennen** (F2), bei mehreren Dateien mit Muster. Direkt nach einem Klick auf einen Ordner oder ohne ausgewählte Datei gilt F2 für den Ordner (`RenameByKey`, wie Entf über `clickedFolder`), nie für den obersten.
 - **Rückgängig** statt Bestätigungsdialogen (Ausnahmen: „Alles in den Hauptordner“ und `__ToDelete` löschen), für die laufende Sitzung.
 - **Falsche Endung:** Hat ein Foto keine Vorschau, am Inhalt das echte Format erkennen und rechts einen Button zum Ändern der Endung anbieten. Nichts wird umgewandelt.
@@ -142,7 +147,12 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 - Starten von selbst (Autoplay): im Einzelbild mit Ton, im Raster einmal in der Vorschau rechts ohne Ton (`StartPreviewVideo`), danach stehen dort Standbild und Abspielknopf. Vor jeder Dateiänderung hält `StopVideo` beide an. Im Einzelbild startet und pausiert ein Klick irgendwo auf das Video (`OnVideoClick`). Alle Videos haben ein Vorschaubild.
 - Kann Windows ein Format nicht abspielen, übernimmt ein installiertes VLC, auch für Vorschaubilder. Sonst Button zum Standardprogramm anbieten. Bei HEVC (`VideoFile.IsHevc`) den Grund nennen und die Erweiterung im Store zeigen.
 
-### 2.11 Start
+### 2.11 Hilfe
+
+- F1 öffnet die Hilfe (`HelpDialog`, nicht modal, neben dem Programm benutzbar): links Kapitel zum Anklicken, nach Aufgaben gruppiert (Erste Schritte, Ansehen und finden, Ordner, Bilder sortieren, Bilder bearbeiten, Aufräumen, Probleme lösen), ohne Scrollen sichtbar, rechts der ganze Text. F1 und Esc schließen sie.
+- Der Text steht in `src/Help.txt`. Bei jeder Änderung mitpflegen und **kompakt** halten, Einzelheiten gehören in `README.md`.
+
+### 2.12 Start
 
 - Das Fenster muss beim ersten Start sichtbar vorn liegen.
 - Es läuft nur ein Fenster. Ein zweiter Start holt das offene nach vorn.
@@ -158,7 +168,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 
 ### 3.2 Dateien und Threads
 
-- Nie überschreiben. Endgültig löschen nur `__ToDelete` nach Rückfrage. Gleiche Namen werden zu `Name_2.jpg`. Dateidaten bleiben erhalten.
+- Nie überschreiben. Endgültig löschen nur `__ToDelete` nach Rückfrage und Kopien, deren gleiches Original noch da ist. Gleiche Namen werden zu `Name_2.jpg`. Dateidaten bleiben erhalten.
 - Jede Änderung läuft über `FileOps` (Log, Rückgängig) und in `MainWindow` über `Run()` (nacheinander, im Hintergrund).
 - Werte aus Dialogen und Steuerelementen **vor** `Run()` lesen, der Code darin läuft in einem anderen Thread.
 - Bilder mit `FileShare.Delete` öffnen und sofort schließen. Die Videowiedergabe sperrt Dateien: vorher `StopVideo()`, `VideoFrames.Without` macht das in `Run()` für Vorschaubilder.
@@ -183,6 +193,8 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 - `StoredOrientation`: Drehangabe in der Datei (EXIF, RAW, Video). `ShownOrientation`: dazu die Drehung des Nutzers. Alle Anzeigen und die Abmessungen richten sich danach.
 - `ViewTurns`: Drehungen des Nutzers in `data/views.txt`, Schlüssel Größe und Änderungsdatum. So bleiben sie nach Verschieben, Umbenennen und Kopieren gültig.
 - HEIC dreht der Decoder von Windows selbst.
+
+- **Ausrichten** (`Horizon`): sucht gerade Kanten, die fast waagerecht oder senkrecht sind, und bewertet jeden Winkel. Zuerst zählen nur die Linien. Sind sie nicht eindeutig, entscheidet die Linienrichtung nahe am Neigungssensor des iPhones (MakerNote, `ExifTools.Gravity`), ganz ohne Linien der Sensor allein bis 3 Grad. Der Sensor steht bewusst an zweiter Stelle: In Bewegung (Boot, Mitziehen) lag er bei echten Fotos um bis zu 8 Grad daneben. `ImageTools.SaveStraightened` schreibt in voller Größe (JPG Qualität 95) mit Farbprofil, Dateidaten und EXIF-Block des Originals (`ExifTools.BlockFor`: Drehangabe 1, ohne kleine Vorschau und ohne Sensorwert, sonst würde die Kopie nochmal gedreht).
 
 ### 3.6 Ähnlichkeits-Hash
 
@@ -219,6 +231,8 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | `src/Core/EditedPairs.cs` | iPhone-Originale mit bearbeiteter Version finden |
 | `src/Core/RawCleanup.cs` | RAW-Dateien ohne Bild finden |
 | `src/Core/ViewTurns.cs` | Drehungen des Nutzers, nur für die Anzeige |
+| `src/Core/Horizon.cs` | Neigung eines Bilds finden, gerade ausrichten |
+| `src/Help.txt` | Text der Hilfe |
 | `src/Core/FileType.cs` | echtes Format am Inhalt erkennen |
 | `src/Core/Favorites.cs` | Kopien in `_BestOf` erkennen (Datum plus Größe oder Name) |
 | `src/Core/PhotoItem.cs`, `FolderNode.cs` | Listeneintrag mit Thumbnail-Lader, Ordnerbaum |
@@ -238,13 +252,14 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | Markierungen | `MarkBase`, `MarkReference`, `ToggleDone`, `ReopenFolders` |
 | Ordner ändern | `AddTarget`, `NewFolderIn`, `RenameFolder`, `DissolveFolder`, `DeleteFolder`, `DeleteForever` |
 | Dateien ändern | `Run`, `Finish`, `MoveItems`, `DeleteSelection`, `UndoLast`, `ToggleFavorite` |
-| Funktionen links | `UpdateTidy`, `UpdateSearchButtons` (an/aus), `TidyIn`, `FixVideosIn`, `SortUneditedIn`, `CleanUpRaw`, `SearchDuplicates`, `SearchReference`, `Initialize`, `OnFinalize`, `OnGroupSimilar`, `OnGroupDate` |
+| Funktionen links | `UpdateTidy`, `UpdateSearchButtons` (an/aus), `TidyIn`, `FixVideosIn`, `SortUneditedIn`, `CleanUpRaw`, `SearchDuplicates`, `SearchReference`, `Initialize`, `OnFinalize`, `OnGroupSimilar`, `OnGroupDate`, `OnSplitForeign` |
 | Bereiche links auf/zu | `OnSection`, `Fold`, `FoldTree`, `ArrangeSections` |
 | Raster, Filter, Auswahl | `ApplyView`, `AfterSelection`, `SelectIndex`, `StartBand`, `ZoomGrid` |
 | Vorschau, Einzelbild, Video | `UpdatePreview`, `OnView`, `StartVideo`, `OnVideoClick`, `SetFullscreen` |
+| Drehen, Ausrichten, Hilfe | `RotateSelected`, `StraightenSelected`, `ShowHelp` |
 | Meldungen | `ShowToast` |
 
-Eine neue Funktion links braucht: Button in `MainWindow.xaml` mit `Tip`, an/aus in `UpdateSearchButtons` oder `UpdateTidy`, Ablauf über `Run()`, Logik in `src/Core`, Namen in den Listen `$tips` und `$offAll` im Test, bei Bedarf Haken in `InitializeDialog`.
+Eine neue Funktion links braucht: Button in `MainWindow.xaml` mit `Tip`, an/aus in `UpdateSearchButtons` oder `UpdateTidy`, Ablauf über `Run()`, Logik in `src/Core`, Namen in den Listen `$tips` und `$offAll` im Test, bei Bedarf Haken in `InitializeDialog`, Absatz in `Help.txt`.
 
 ## 4. Bauen und testen
 
@@ -258,10 +273,10 @@ Eine neue Funktion links braucht: Button in `MainWindow.xaml` mit `Tip`, an/aus 
 | `Folders` | Ordner-Dialoge, F2, N, Pfeile, Esc, Entf, Ordner mit Funktion |
 | `Keys` | Zifferntasten, Hauptordner, H, Suche |
 | `Similar` | Farben im Baum, Zoom, Bereiche links, Tooltips, Rechteck, Ähnliche Bilder |
-| `Dissolve` | RAW-Vorschau, Erledigt bei neuen Dateien, X, Nach Datum gruppieren |
+| `Dissolve` | RAW-Vorschau, Erledigt bei neuen Dateien, X, Nach Datum gruppieren, Internetbilder |
 | `Cleanup` | RAW-Cleanup, Dialoge I und F, Doubletten, endgültig löschen, JPG-Videos |
 | `Reference` | Referenzordner |
-| `View` | Drehangabe, iPhone, Kamera, Einzelbild, Vollbild, Video |
+| `View` | Drehangabe, iPhone, Kamera, Einzelbild, Vollbild, Video, Ausrichten, Hilfe |
 | `Tidy` | Kontextmenü, Sammlungen, Alles in den Hauptordner, Initialisierung, Neustart |
 
 - **Neuer Test:** in den passenden Teil. Jeder Teil beginnt mit demselben Stand (40 Bilder, sechs Ordner mit Tasten) und darf keinen anderen voraussetzen. Gemeinsame Hilfen stehen unter `shared by all sections`. Auf Ergebnisse mit `Wait-For` warten, nicht mit fester Zeit. Dateien, die gerade verschoben werden, mit `Read-Shared` lesen.

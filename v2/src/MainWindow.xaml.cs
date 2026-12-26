@@ -704,7 +704,7 @@ namespace PhotoSorter
         {
             List<PhotoItem> s = Selected();
             bool any = s.Count > 0;
-            RotateLeft.IsEnabled = RotateRight.IsEnabled = s.Any(p => ImageTools.CanRotate(p.FilePath));
+            RotateLeft.IsEnabled = RotateRight.IsEnabled = StraightenButton.IsEnabled = s.Any(p => ImageTools.CanRotate(p.FilePath));
             RenameButton.IsEnabled = ExternalButton.IsEnabled = any;
             GroupSimilar.IsEnabled = BaseFolder != null && current != null && current.Kind == MediaKind.Photo;
             GroupDate.IsEnabled = CanGroupByDate && all.Any(p => p.Kind == MediaKind.Photo);
@@ -849,7 +849,7 @@ namespace PhotoSorter
             // A dissolved folder: the one above stays finished only if both were, whatever was inside.
             string above = op.Dissolved == null ? null : Path.GetDirectoryName(op.Dissolved);
             if (above != null && !done.Contains(op.Dissolved) && done.Remove(above)) op.Reopened.Add(above);
-            foreach (Step s in op.Steps.Where(s => !s.IsFolder && s.Turns == 0))
+            foreach (Step s in op.Steps.Where(s => !s.IsFolder && !s.IsView))
             {
                 string to = Path.GetDirectoryName(s.To);
                 if (above != null && FileOps.Same(to, above)) continue;
@@ -941,7 +941,15 @@ namespace PhotoSorter
 
             string label = (items.Count == 1 ? "„" + items[0].Name + "“" : items.Count + " Dateien") + " nach „" + targetName + "“ verschoben";
             List<string> paths = items.Select(p => p.FilePath).ToList();
-            Operation op = await Run(() => FileOps.MoveTo(paths, targetFolder, label));
+            // A deleted favourite is none any more. If the same picture is here twice, the other one keeps the star.
+            bool deleted = FileOps.Same(targetFolder, RejectPath) && !FileOps.Same(started, Favorites.Folder);
+            HashSet<string> keep = new HashSet<string>(deleted ? all.SelectMany(p => Favorites.CopiesOf(p)) : new string[0], StringComparer.OrdinalIgnoreCase);
+            Operation op = await Run(delegate
+            {
+                Operation done = FileOps.MoveTo(paths, targetFolder, label);
+                if (deleted) { Favorites.Refresh(); FileOps.RemoveFavorites(done, targetFolder, keep); }
+                return done;
+            });
             Finish(op, true);
             if (FileOps.Same(started, folder))
             {
@@ -1000,6 +1008,7 @@ namespace PhotoSorter
             UpdateFlatten();
             FixVideos.IsEnabled = BaseFolder != null && folder != null && paths.Any(p => ImageTools.KindOf(p) == MediaKind.Photo);
             SortUnedited.IsEnabled = BaseFolder != null && folder != null && !IsSortedOut(folder) && EditedPairs.In(paths).Count > 0;
+            SplitForeign.IsEnabled = CanSplitForeign && paths.Any(p => ImageTools.KindOf(p) == MediaKind.Photo);
             ShowTidy(TidyVideos, "_Videos", paths);
             ShowTidy(TidyRaw, "_RAW", paths);
             ShowTidy(TidyOther, OtherName, paths);
@@ -1609,6 +1618,40 @@ namespace PhotoSorter
             AfterTidy(op, version);
         }
 
+        const string ForeignName = "_Internet";
+        bool CanSplitForeign { get { return CanGroupByDate && !FileOps.IsInside(folder, TidyFolder(ForeignName)); } }
+
+        /// <summary>Moves the pictures of the open folder that were not taken with a device of the user to _Internet.</summary>
+        async void OnSplitForeign(object sender, RoutedEventArgs e)
+        {
+            PhotoGrid.Focus();
+            if (!CanSplitForeign) return;
+            string root = folder, target = TidyFolder(ForeignName);
+            StopVideo();
+            await ReadTakenDates();
+            UpdateInfo();
+            if (!FileOps.Same(folder, root)) return;
+            List<PhotoItem> photos = all.Where(p => p.Kind == MediaKind.Photo).ToList();
+            if (photos.Count == 0) return;
+            OwnPhotosDialog dlg = new OwnPhotosDialog(photos, settings) { Owner = this };
+            bool ok = dlg.ShowDialog() == true;
+            PhotoGrid.Focus();
+            if (!ok) return;
+            dlg.Remember(settings);
+            settings.Save();
+            List<string> files = dlg.Foreign;
+            if (files.Count == 0) { ShowToast("Deine Geräte sind gemerkt. Alle Bilder bleiben.", false); return; }
+            int version = scanVersion;
+            Operation op = await Run(delegate
+            {
+                Operation done = FileOps.MoveTo(files, target, "");
+                done.Label = (done.Steps.Count == 1 ? "1 Bild" : done.Steps.Count + " Bilder") + " nach „" + ForeignName + "“ verschoben";
+                return done;
+            });
+            Finish(op, true);
+            AfterTidy(op, version);
+        }
+
         List<string> NamesIn(string parent) { return FolderNode.SubFolders(parent).Select(p => Path.GetFileName(p)).Where(n => !IsSpecial(n)).ToList(); }
 
         async void OnTidy(object sender, RoutedEventArgs e)
@@ -1662,9 +1705,26 @@ namespace PhotoSorter
             ReloadPictures(op);
         }
 
+        async Task StraightenSelected()
+        {
+            List<string> files = Selected().Where(p => ImageTools.CanRotate(p.FilePath)).Select(p => p.FilePath).ToList();
+            if (files.Count == 0) { ShowToast("Nur Bilder lassen sich ausrichten.", false); return; }
+            PhotoGrid.Focus();
+            string from = folder;
+            ShowToast(files.Count == 1 ? "Bild wird ausgerichtet …" : files.Count + " Bilder werden ausgerichtet …", false);
+            Operation op = await Run(() => FileOps.Straighten(files));
+            Finish(op, true);
+            if (op.Steps.Count == 0 && op.Errors.Count == 0) ShowToast(op.Label, false);
+            if (op.Steps.Count == 0 || !FileOps.Same(folder, from)) return;
+            // The new pictures are chosen, so the result is on the screen.
+            List<string> made = op.Steps.Select(s => s.To).ToList();
+            AddFiles(made);
+            ApplyView(made, current == null ? 0 : Math.Max(0, view.IndexOf(current)));
+        }
+
         void ReloadPictures(Operation op)
         {
-            HashSet<string> set = new HashSet<string>(op.Steps.Where(s => s.Turns != 0).Select(s => s.From), StringComparer.OrdinalIgnoreCase);
+            HashSet<string> set = new HashSet<string>(op.Steps.Where(s => s.IsView).Select(s => s.From), StringComparer.OrdinalIgnoreCase);
             foreach (PhotoItem p in all.Where(p => set.Contains(p.FilePath))) p.ReloadThumb();
             if (current != null && set.Contains(current.FilePath)) UpdatePreview();
         }
@@ -1686,7 +1746,7 @@ namespace PhotoSorter
         /// <summary>Updates the list after files got new paths and selects them.</summary>
         void ApplySteps(Operation op)
         {
-            List<Step> moves = op.Steps.Where(s => s.Turns == 0 && !s.IsCopy).ToList();
+            List<Step> moves = op.Steps.Where(s => !s.IsView && !s.IsCopy).ToList();
             // An undone copy disappears from the list if _BestOf is open.
             if (op.Steps.Any(s => s.IsCopy) && all.RemoveAll(p => op.Steps.Any(s => s.IsCopy && FileOps.Same(s.To, p.FilePath))) > 0)
                 ApplyView(null, current == null ? 0 : Math.Max(0, view.IndexOf(current)));
@@ -1720,6 +1780,9 @@ namespace PhotoSorter
             if (op.Steps.Any(s => s.IsFolder)) { OpenFolder(show); LoadFolder(show); return; }
             if (folder != null && !Directory.Exists(folder)) { OpenFolder(home); return; }
             ApplySteps(op);
+            // Back to the pictures the removed ones were made from.
+            List<string> sources = last.Steps.Where(s => s.Made != null).Select(s => s.From).ToList();
+            if (all.Any(p => sources.Any(f => FileOps.Same(f, p.FilePath)))) ApplyView(sources, 0);
             ReloadPictures(op);
         }
 
@@ -1791,7 +1854,7 @@ namespace PhotoSorter
         void FoldersChanged()
         {
             // Own changes and open dialogs first. The timer goes on and asks again.
-            if (running > 0 || banding || OwnedWindows.Count > 0) return;
+            if (running > 0 || banding || System.Windows.Interop.ComponentDispatcher.IsThreadModal) return;
             watchTimer.Stop();
             watch.Again();
             if (!Directory.Exists(mainFolder)) { ShowToast("Diesen Ordner gibt es nicht mehr: " + mainFolder, false); return; }
@@ -2051,6 +2114,7 @@ namespace PhotoSorter
             ChangeFolder(delegate
             {
                 Operation op = FileOps.DeleteFolder(path, target);
+                FileOps.RemoveFavorites(op, target, new string[0]);
                 op.Numbered = numbered;
                 return op;
             });
@@ -2572,6 +2636,7 @@ namespace PhotoSorter
             AddMenu(m, s.All(p => p.IsFavorite) ? "Kein Favorit mehr" : "Favorit (Kopie in _BestOf)", "B", true, delegate { FavoriteSelected(); });
             AddMenu(m, "Nach links drehen", "Strg+L", rotate, OnRotateLeft);
             AddMenu(m, "Nach rechts drehen", "Strg+R", rotate, OnRotateRight);
+            AddMenu(m, "Gerade ausrichten", "Strg+G", rotate, OnStraighten);
             AddMenu(m, "Umbenennen …", "F2", true, OnRename);
             AddMenu(m, "Ähnliche Bilder …", "S", BaseFolder != null && current != null && current.Kind == MediaKind.Photo, OnGroupSimilar);
             AddMenu(m, "Mit Standardprogramm öffnen", "", true, OnOpenExternal);
@@ -2581,6 +2646,7 @@ namespace PhotoSorter
 
         async void FavoriteSelected() { await ToggleFavorite(Selected()); }
         async void OnRotateLeft(object sender, RoutedEventArgs e) { await RotateSelected(3); }
+        async void OnStraighten(object sender, RoutedEventArgs e) { await StraightenSelected(); }
         async void OnRotateRight(object sender, RoutedEventArgs e) { await RotateSelected(1); }
         async void OnRename(object sender, RoutedEventArgs e) { await RenameSelected(); }
         async void OnUndo(object sender, RoutedEventArgs e) { await UndoLast(); }
@@ -2716,8 +2782,20 @@ namespace PhotoSorter
             PhotoGrid.Focus();
         }
 
+        HelpDialog help;
+
+        /// <summary>Beside the main window, so that both can be used at the same time.</summary>
+        public void ShowHelp()
+        {
+            if (help != null) { help.Activate(); return; }
+            help = new HelpDialog { Owner = this };
+            help.Closed += delegate { help = null; Activate(); };
+            help.Show();
+        }
+
         void OnKey(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.F1) { if (!e.IsRepeat) ShowHelp(); e.Handled = true; return; }
             if (e.Key == Key.F11) { if (!e.IsRepeat) SetFullscreen(!fullscreen); e.Handled = true; return; }
             ModifierKeys mod = Keyboard.Modifiers;
             if (Keyboard.FocusedElement is TextBox)
@@ -2771,6 +2849,7 @@ namespace PhotoSorter
                 {
                     case Key.R: OnRotateRight(null, null); return true;
                     case Key.L: OnRotateLeft(null, null); return true;
+                    case Key.G: OnStraighten(null, null); return true;
                     case Key.Z: OnUndo(null, null); return true;
                     case Key.O: OnOpenFolder(null, null); return true;
                     case Key.F: Search.Focus(); Search.SelectAll(); return true;

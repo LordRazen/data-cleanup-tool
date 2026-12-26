@@ -4,6 +4,8 @@ Fotos und Videos schnell durchsehen, drehen, umbenennen und in Ordner einsortier
 
 **Starten:** Doppelklick auf die Verknüpfung `Foto-Sortierer`. Du kannst sie auf den Desktop kopieren. Fehlt sie noch oder hast du den Programmordner verschoben, einmal `build.cmd` starten. Beim ersten Mal wird das Programm gebaut, das dauert einige Sekunden.
 
+**F1** öffnet im Programm eine kompakte Hilfe. Links stehen alle Kapitel zum Anklicken. Du kannst sie neben dem Programm offen lassen, F1 oder Esc schließt sie.
+
 ## So sortierst du
 
 1. Ordner öffnen oder ins Fenster ziehen.
@@ -20,7 +22,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 - Die Zahl in Klammern ist die Anzahl der Dateien direkt im Ordner.
 - **Löschen:** Leere Ordner werden gelöscht, Ordner mit Dateien kommen nach `__ToDelete`. Klickst du links auf einen Ordner und drückst Entf, wird der **Ordner** gelöscht, auch wenn Bilder darin sind. Sobald du ein Bild anklickst oder mit den Tasten arbeitest, gilt Entf wieder für die Bilder.
 - **`__ToDelete` leeren:** Ordner links anklicken und Entf drücken (oder Rechtsklick, „Ordner löschen“). Nach der Rückfrage mit „Ja“ ist er mit allem darin **endgültig** gelöscht, ohne Papierkorb und ohne Strg+Z.
-- **Hauptordner:** Rechtsklick auf einen Ordner, „Als Hauptordner markieren“. Seine Zeile ist grün hinterlegt und trägt das Zeichen „Haupt“. Alle Ordner darüber und daneben werden grau, die daneben klappen zu. Du kannst sie jederzeit wieder aufklappen. Die Zifferntasten 1 bis 9 kannst du dann allen Ordnern darin geben, auch tiefer liegenden (nicht den blauen und grauen), und sie gelten überall, und `_BestOf`, `_Videos`, `_RAW` (im Baum blau) und `__ToDelete` (grau, mit allen Ordnern darin, auch `Doublets` und `Sonstiges`) entstehen in ihm, egal welchen Ordner du gerade ansiehst. Ohne Markierung ist der oberste geöffnete Ordner der Hauptordner.
+- **Hauptordner:** Rechtsklick auf einen Ordner, „Als Hauptordner markieren“. Seine Zeile ist grün hinterlegt und trägt das Zeichen „Haupt“. Alle Ordner darüber und daneben werden grau, die daneben klappen zu. Du kannst sie jederzeit wieder aufklappen. Die Zifferntasten 1 bis 9 kannst du dann allen Ordnern darin geben, auch tiefer liegenden (nicht den blauen und grauen), und sie gelten überall, und `_BestOf`, `_Videos`, `_RAW`, `_Internet` (im Baum blau) und `__ToDelete` (grau, mit allen Ordnern darin, auch `Doublets` und `Sonstiges`) entstehen in ihm, egal welchen Ordner du gerade ansiehst. Ohne Markierung ist der oberste geöffnete Ordner der Hauptordner.
 - **Neuer Unterordner** (N oder Rechtsklick) legt den neuen Ordner immer im gerade gewählten Ordner an.
 - **Ordner auflösen** (X oder Rechtsklick) verschiebt alles aus dem gewählten Ordner in den Ordner darüber und löscht den leeren Ordner. Danach siehst du den Ordner darüber als Raster und bist in der Ordnerauswahl, als hättest du ihn angeklickt. Unterordner ziehen als Ganzes mit um. Gleiche Namen bekommen eine Nummer. Der Ordner darüber bleibt nur dann erledigt, wenn beide Ordner erledigt waren. Strg+Z macht es rückgängig.
 - **Tasten:** Ohne Hauptordner: Sie gelten für die Unterordner des gewählten Ordners. Haben diese keine Tasten, bleiben die Tasten der Ordner daneben aktiv.
@@ -31,7 +33,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | H | gewählten Ordner als Hauptordner festlegen, nochmal H hebt es auf. Umschalt+H öffnet den Hauptordner |
 | R | gewählten Ordner als Referenzordner festlegen, nochmal R hebt es auf |
 | E | gewählten Ordner als erledigt markieren, nochmal E hebt es auf. Beim Markieren öffnet sich das Raster, und du bist bei den Ordnern: Pfeil runter öffnet gleich den nächsten. Das Ordnersymbol bekommt einen kleinen grünen Haken. Kommen neue Dateien in den Ordner, verschwindet er von selbst |
-| N | neuen Ordner im gewählten Ordner erstellen. Sind mehrere Dateien markiert, werden sie gleich dorthin verschoben. Als Name ist dann `Gruppe-01`, `Gruppe-02` usw. eingetragen: Enter übernimmt ihn, Tippen ersetzt ihn |
+| N | neuen Ordner im gewählten Ordner erstellen. Sind mehrere Dateien markiert, werden sie gleich dorthin verschoben. Als Name ist `Gruppe-01`, `Gruppe-02` usw. eingetragen: Nochmal N oder Enter übernimmt ihn, Tippen ersetzt ihn. Beginnt dein Name mit N, tippe ein großes N |
 | X | gewählten Ordner auflösen: Inhalt in den Ordner darüber verschieben, Ordner löschen |
 | I | Initialisierung starten (Auswahl der Funktionen öffnet sich) |
 | F | Finalisierung starten (Auswahl der Funktionen öffnet sich) |
@@ -40,6 +42,8 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | Entf | Bilder oder den angeklickten Ordner löschen: verschiebt nach `__ToDelete`. Auf `__ToDelete` selbst: nach Rückfrage endgültig löschen |
 | B | Favorit: Kopie in `_BestOf`, wie der Stern auf dem Bild |
 | Strg+R / Strg+L | Bild in der Anzeige nach rechts / links drehen |
+| Strg+G | gerade Kopie eines schiefen Bilds erstellen |
+| F1 | Hilfe |
 | F2 | umbenennen: den Ordner, wenn du ihn gerade links angeklickt hast, sonst die ausgewählten Dateien (mehrere mit Muster) |
 | Strg+Z | rückgängig (bis zum Schließen des Programms) |
 | Leertaste, Eingabe | Einzelbild ein und aus. Bei Videos hält die Leertaste an und spielt weiter |
@@ -71,9 +75,17 @@ Das Suchfeld (Strg+F) filtert die Bilder im gewählten Ordner nach dem Dateiname
 
 Bilder und Videos erscheinen von selbst richtig herum, wenn die Kamera die Drehung vermerkt hat. Liegt ein Bild trotzdem falsch, drehst du es mit den Knöpfen rechts oder mit Strg+R und Strg+L. Das ändert nur die Anzeige in diesem Programm, die Originaldatei bleibt unberührt. Andere Programme zeigen das Bild also wie bisher. Deine Drehung bleibt gespeichert, auch wenn du das Bild hier verschiebst oder umbenennst. Videos lassen sich nicht von Hand drehen.
 
+## Gerade ausrichten
+
+Der Knopf rechts neben den Drehknöpfen (Strg+G) erstellt von einem leicht schiefen Bild eine gerade Kopie. Das Bild wird wirklich gedreht, und die dabei entstehenden leeren Ränder werden abgeschnitten. Die Kopie liegt im selben Ordner, heißt „Titel (rotated)“ und ist danach ausgewählt. Aufnahmedatum, Kamera und Ort bleiben bei JPG und HEIC erhalten. Das geht auch mit mehreren ausgewählten Bildern. Den Winkel findet das Programm an Linien im Bild, zum Beispiel Horizont oder Hauswänden. Bei iPhone-Fotos hilft zusätzlich der Neigungssensor, dessen Werte im Bild stehen. Ist nichts eindeutig, entsteht keine Kopie, und unten steht ein Hinweis. Mehr als 12 Grad gelten als Absicht.
+
+**Das Original bleibt immer unverändert.** Gefällt dir das Ergebnis nicht, entfernt Strg+Z die Kopie wieder. Aus HEIC- und RAW-Bildern wird eine JPG-Kopie, aus PNG, BMP, GIF und TIFF eine PNG-Kopie.
+
 ## Favoriten
 
 Der Stern oben rechts auf jedem Bild legt eine Kopie in den Unterordner `_BestOf` des Hauptordners. Das Original bleibt, wo es ist, und sein Stern ist gefüllt. Ein zweiter Klick verschiebt die Kopie nach `__ToDelete`.
+
+Löschst du einen Favoriten oder einen Ordner mit Favoriten, kommt das Original nach `__ToDelete`, und die Kopie in `_BestOf` wird entfernt. Hast du die Kopie bearbeitet, kommt sie auch nach `__ToDelete`. Strg+Z holt beides zurück. Löschst du dagegen nur die Kopie in `_BestOf`, bleibt das Original, wo es ist.
 
 ## Funktionen
 
@@ -84,6 +96,14 @@ Alle Funktionen links unten brauchen einen Hauptordner. Solange keiner markiert 
 ## Sammlungen
 
 Die Buttons „Videos“, „RAW“ und „Sonstige Dateien“ links unter „Sammlungen“ verschieben alle passenden Dateien des links gewählten Ordners auf einmal in einen Unterordner des Hauptordners: Videos nach `_Videos`, RAW-Dateien nach `_RAW`, alles andere außer Fotos nach `__ToDelete\Sonstiges`. Dateien in Unterordnern bleiben, wo sie sind. Strg+Z macht es rückgängig.
+
+## Internetbilder trennen (experimentell)
+
+Trennt deine eigenen Fotos von Bildern aus dem Internet. Der Button links unter „Sammlungen“ zeigt alle Aufnahmegeräte, die in den Bildern des gewählten Ordners stehen. Hake an, welche dir gehören. Alle anderen Bilder kommen nach `_Internet` im Hauptordner. Deine Auswahl bleibt gespeichert, neue Geräte sind mit „neu“ gekennzeichnet und zuerst angehakt.
+
+Bilder ohne Gerät haben zwei eigene Zeilen: Die mit Aufnahmedatum bleiben zuerst, die ganz ohne Angaben kommen nach `_Internet`. Beides kannst du ändern.
+
+**Achtung:** Messenger wie WhatsApp entfernen die Angaben, auch bei deinen eigenen Fotos. Umgekehrt enthalten manche Bilder aus dem Internet noch die Kamera des Fotografen, sie erkennst du am fremden Gerät. Sieh `_Internet` also kurz durch. Videos und Unterordner bleiben, wie sie sind. Strg+Z macht es rückgängig.
 
 ## Doubletten-Cleanup
 

@@ -1,0 +1,103 @@
+# Erste Schritte
+## Schnellstart
+1. **Ordner öffnen** oben links, oder einen Ordner ins Fenster ziehen.
+2. Links den Ordner mit deinen Bildern anklicken und |H| drücken. Er ist jetzt der **Hauptordner**.
+3. |I| startet die **Initialisierung**. Sie räumt auf, bevor du sortierst.
+4. Bilder ansehen und mit |1| bis |9| in Ordner verschieben. Zum Schluss |F| für die **Finalisierung**.
+Fast alles lässt sich mit |Strg+Z| rückgängig machen, bis du das Programm schließt. Überschrieben wird nie etwas.
+## Das Fenster
+- **Links:** Ordner und Funktionen. Ein Klick auf eine Überschrift klappt den Bereich auf oder zu.
+- **Mitte:** deine Dateien als Raster oder als Einzelbild.
+- **Rechts:** Vorschau, Bild drehen und ausrichten, Informationen.
+- **Unten:** Meldungen und die Größe der Vorschaubilder.
+# Ansehen und finden
+## Raster und Einzelbild
+|Leertaste| Einzelbild ein und aus
+|Pfeile| zum nächsten Bild
+|Esc| zurück zum Raster, im Raster weiter zu den Ordnern
+|F11| Vollbild
+|Strg+Mausrad| Größe der Vorschaubilder im Raster
+|Mausrad| im Einzelbild zoomen, Ziehen verschiebt den Ausschnitt
+Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bildern ein.
+## Auswählen
+|Strg+Klick| einzelne dazunehmen
+|Umschalt+Klick| Bereich auswählen, auch mit Umschalt und Pfeilen
+|Strg+A| alles auswählen
+Im Raster kannst du auch ein Rechteck aufziehen. Beginne auf der freien Fläche neben einem Bild.
+## Suchen und filtern
+|Strg+F| nach Dateinamen suchen
+Die Zahlen im Ordnerbaum zeigen dann die Treffer je Ordner. Oben filterst du nach Fotos, Videos, Sonstigen und nach Kamera.
+## Videos
+Videos starten von selbst: im Raster rechts in der Vorschau ohne Ton, im Einzelbild mit Ton. Ein Klick auf das Video oder die |Leertaste| hält es an.
+Kennt Windows das Format nicht (HEVC vom iPhone), hilft ein installiertes VLC automatisch aus.
+# Ordner
+## Hauptordner
+|H| markieren, nochmal hebt es auf
+|Umschalt+H| Hauptordner öffnen
+In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RAW`, `_Internet` und `__ToDelete`. Ohne Hauptordner sind die Funktionen links ausgegraut.
+## Ordner verwalten
+|N| neuer Unterordner. Sind mehrere Dateien markiert, kommen sie gleich hinein. Nochmal |N| oder Enter übernimmt den vorgeschlagenen Namen
+|F2| umbenennen
+|X| auflösen: Inhalt kommt in den Ordner darüber
+|Entf| löschen
+|E| als erledigt markieren (grüner Haken)
+|Pfeil hoch / runter| nächster Ordner
+F2, Entf und die Pfeile gelten für den Ordner, wenn du ihn gerade angeklickt hast, und sonst für die Dateien. Alles steht auch im Rechtsklick-Menü. Ordner ziehst du mit der Maus in andere. Änderungen im Explorer erscheinen von selbst.
+## Farben im Ordnerbaum
+- **Grün:** Hauptordner. **Violett:** Referenzordner.
+- **Blau:** Ordner der Funktionen, zum Beispiel `_Videos`.
+- **Grau:** aussortiert oder außerhalb des Hauptordners.
+- **Orange Zahl:** Treffer der Suche.
+# Bilder sortieren
+## Zifferntasten
+|1| bis |9| verschieben die ausgewählten Dateien in den Ordner mit dieser Taste.
+**Taste vergeben:** Ordner links anklicken und die Zahl drücken. Dieselbe Zahl nochmal nimmt sie weg. Dateien lassen sich auch auf einen Ordner ziehen.
+## Favoriten
+|B| oder der Stern auf dem Bild
+Legt eine Kopie in `_BestOf`. Das Original bleibt, wo es ist. Nochmal nimmt die Kopie wieder weg. Löschst du das Original, verschwindet auch die Kopie.
+## Ähnliche Bilder
+|S| zeigt Bilder, die dem ausgewählten ähneln, und verschiebt sie in einen neuen Ordner. Der Regler bestimmt, wie ähnlich. Ein Klick nimmt ein Bild aus.
+## Nach Datum
+**Nach Datum gruppieren** links verschiebt die Bilder in einen Ordner pro Tag, Monat oder Jahr der Aufnahme.
+## Löschen
+|Entf| verschiebt nach `__ToDelete`. Dort ist noch nichts verloren.
+**Endgültig** gelöscht wird nur `__ToDelete` selbst: Ordner anklicken und |Entf|, oder mit der Finalisierung. Das geht nicht rückgängig.
+# Bilder bearbeiten
+## Drehen
+|Strg+L| nach links
+|Strg+R| nach rechts
+Gedreht wird nur die Anzeige in diesem Programm. Deine Datei bleibt unverändert.
+## Gerade ausrichten
+|Strg+G| oder der Knopf rechts neben den Drehknöpfen
+Erstellt von einem schiefen Bild eine gerade Kopie mit dem Namen „Titel (rotated)“ im selben Ordner und wählt sie aus. Die leeren Ränder sind abgeschnitten. Das Original bleibt unverändert.
+Der Winkel kommt aus Linien im Bild (Horizont, Wände) und beim iPhone zusätzlich vom Neigungssensor. Ist er nicht eindeutig, entsteht keine Kopie.
+## Umbenennen
+|F2| umbenennen, mehrere Dateien auf einmal mit Muster
+Ist ein „Bild“ in Wahrheit ein Video oder ein anderes Format, bietet das Programm rechts die richtige Endung an.
+# Aufräumen
+## Initialisierung
+|I| zu Beginn: führt die angehakten Funktionen nacheinander im Hauptordner aus. |Strg+Z| macht alles auf einmal rückgängig.
+## Cleanup
+- **JPG-Videos:** gibt Videos mit Bild-Endung die richtige Endung.
+- **RAW-Cleanup:** sortiert RAW-Dateien aus, zu denen es kein Bild mehr gibt.
+- **Doubletten-Cleanup:** sortiert exakt gleiche Dateien aus, auch in Unterordnern. Nummerierte Kopien wie `Bild_2` zuerst, sonst bleibt die älteste.
+- **iPhone-Original-Cleanup:** sortiert `IMG_1234` aus, wenn die bearbeitete Version `IMG_E1234` daneben liegt. Auch bei Videos.
+Alles Aussortierte liegt in `__ToDelete`.
+## Referenzordner
+|R| markiert einen Ordner als Vergleich, zum Beispiel dein fertiges Archiv. Er darf auch auf einem anderen Laufwerk liegen.
+**Doubletten im Referenzordner** sortiert dann aus dem Hauptordner aus, was es dort schon gibt. Die Referenz bleibt unverändert.
+## Sammlungen
+Verschieben alle Videos, RAW- oder sonstigen Dateien des gewählten Ordners in einen eigenen Ordner.
+## Internetbilder trennen
+Erkennt deine Fotos am Aufnahmegerät (experimentell). Du hakst an, welche Geräte dir gehören, das Programm merkt es sich. Alle anderen Bilder kommen nach `_Internet`.
+Messenger wie WhatsApp entfernen die Geräteangabe, auch bei eigenen Fotos: Sieh den Ordner kurz durch.
+## Alles zurücksetzen
+**Alles in den Hauptordner** holt sämtliche Dateien aus allen Unterordnern zurück, auch aus `__ToDelete`, und löst die Ordner auf.
+## Finalisierung
+|F| zum Schluss: RAW-Cleanup und `__ToDelete` endgültig löschen.
+# Probleme lösen
+## Wenn etwas nicht klappt
+- **Funktion ausgegraut:** Hauptordner mit |H| markieren.
+- **Neue Dateien fehlen:** |F5| liest den Ordner neu ein.
+- **HEIC ohne Bild:** „HEIF-Bilderweiterungen“ aus dem Microsoft Store installieren.
+- **Was wurde geändert?** Alles steht in `data\Logs`.

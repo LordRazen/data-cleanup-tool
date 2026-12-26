@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -53,7 +54,7 @@ namespace PhotoSorter.Core
             return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         }
 
-        /// <summary>Loads an upright, frozen bitmap whose longer edge is at most maxEdge.</summary>
+        /// <summary>Loads the picture as it is displayed: upright, frozen. The longer edge is at most maxEdge.</summary>
         public static BitmapSource Load(string path, int maxEdge)
         {
             if (KindOf(path) == MediaKind.Other) return ShellInterop.GetThumbnailOrIcon(path, Math.Min(maxEdge, 1024));
@@ -126,6 +127,66 @@ namespace PhotoSorter.Core
                 img.Freeze();
                 return img;
             }
+        }
+
+        /// <summary>
+        /// Writes a new file with the picture straightened: turned as it is displayed, levelled by the angle, corners cut off.
+        /// Full size, EXIF data, colour profile and dates are kept. The source is only read, an existing target is an error.
+        /// </summary>
+        public static void SaveStraightened(string path, string target, double angle)
+        {
+            byte[] head;
+            IList<ColorContext> colors = null;
+            BitmapSource full;
+            using (Stream fs = OpenPicture(path))
+            {
+                head = new byte[(int)Math.Min(256 * 1024, fs.Length)];
+                int n = 0, r;
+                while (n < head.Length && (r = fs.Read(head, n, head.Length - n)) > 0) n += r;
+                fs.Position = 0;
+                BitmapFrame frame = BitmapDecoder.Create(fs, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad).Frames[0];
+                PixelFormat f = frame.Format;
+                if (f == PixelFormats.Bgr24 || f == PixelFormats.Bgr32 || f == PixelFormats.Bgra32 || f == PixelFormats.Rgb24)
+                {
+                    // The colours stay as they are in the file, together with their profile.
+                    full = frame;
+                    // The first profile is the one in the file. A second one only repeats the EXIF entry, which is often wrong.
+                    try { if (frame.ColorContexts != null) colors = frame.ColorContexts.Take(1).ToList(); } catch (Exception) { }
+                }
+                else { fs.Position = 0; full = Decode(fs, int.MaxValue, BitmapCreateOptions.None); }
+            }
+            BitmapSource level = Horizon.Straighten(Orient(full, ShownOrientation(path)), angle);
+            bool jpeg = !FileOps.Same(Path.GetExtension(target), ".png");
+            BitmapEncoder encoder = jpeg ? (BitmapEncoder)new JpegBitmapEncoder { QualityLevel = 95 } : new PngBitmapEncoder();
+            byte[] block = jpeg ? ExifTools.BlockFor(head, level.PixelWidth, level.PixelHeight) : null;
+            BitmapMetadata note = null;
+            if (jpeg && block == null)
+            {
+                ImageDetails d = ReadDetails(path);
+                note = new BitmapMetadata("jpg");
+                if (!string.IsNullOrWhiteSpace(d.Camera)) note.CameraModel = d.Camera;
+                if (d.Taken != null) note.SetQuery("/app1/ifd/exif/{ushort=36867}", d.Taken.Value.ToString("yyyy:MM:dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+            }
+            encoder.Frames.Add(BitmapFrame.Create(level, null, note, colors == null ? null : new System.Collections.ObjectModel.ReadOnlyCollection<ColorContext>(colors)));
+            MemoryStream made = new MemoryStream();
+            encoder.Save(made);
+            byte[] bytes = made.ToArray();
+            if (block != null) bytes = ExifTools.WithBlock(bytes, block);
+            using (FileStream to = new FileStream(target, FileMode.CreateNew, FileAccess.Write))
+            {
+                try { to.Write(bytes, 0, bytes.Length); }
+                catch (IOException) { to.Close(); File.Delete(target); throw; }
+            }
+            // It belongs beside the original, also when sorted by date.
+            File.SetCreationTimeUtc(target, File.GetCreationTimeUtc(path));
+            File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(path));
+        }
+
+        /// <summary>The file itself, or the picture the camera put into a RAW file.</summary>
+        static Stream OpenPicture(string path)
+        {
+            byte[] inside = IsRaw(path) ? RawPreview.Read(path, int.MaxValue) : null;
+            return inside != null ? (Stream)new MemoryStream(inside) : OpenShared(path);
         }
 
         static BitmapSource Orient(BitmapSource src, int orientation)

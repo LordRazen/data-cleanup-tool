@@ -52,6 +52,10 @@ namespace PhotoSorter.Core
         /// <summary>The folder the main folder is compared with, or null. One for all trees, it may be anywhere.</summary>
         [DataMember] public string ReferenceFolder { get; set; }
 
+        /// <summary>Devices whose pictures the user took, and those of others. See CameraChoice.Key.</summary>
+        [DataMember] public List<string> OwnCameras { get; set; }
+        [DataMember] public List<string> OtherCameras { get; set; }
+
         static string FilePath { get { return Path.Combine(DataFolder, "settings.json"); } }
 
         void FillDefaults()
@@ -60,6 +64,8 @@ namespace PhotoSorter.Core
             if (TargetsByFolder == null) TargetsByFolder = new List<FolderTargets>();
             if (BaseFolders == null) BaseFolders = new List<string>();
             if (DoneFolders == null) DoneFolders = new List<string>();
+            if (OwnCameras == null) OwnCameras = new List<string>();
+            if (OtherCameras == null) OtherCameras = new List<string>();
             if (ClosedSections == null) ClosedSections = new List<string>();
             if (ThumbSize < 100 || ThumbSize > 260) ThumbSize = 160;
             if (WindowWidth < 900) WindowWidth = 1400;

@@ -35,6 +35,14 @@ function New-Picture($Path, $W, $H, $Seed) {
     $g.Dispose(); $fmt = 'Jpeg'; if ($Path -like '*.png') { $fmt = 'Png' }
     $b.Save($Path, [Drawing.Imaging.ImageFormat]::$fmt); $b.Dispose()
 }
+# A house and a level horizon, photographed so that the picture has to be turned clockwise by $Deg
+function New-Tilted($Path, $Deg) {
+    $b = New-Object Drawing.Bitmap 1000, 700; $g = [Drawing.Graphics]::FromImage($b); $g.SmoothingMode = 'AntiAlias'; $g.Clear([Drawing.Color]::SkyBlue)
+    $g.TranslateTransform(500, 350); $g.RotateTransform(-$Deg)
+    $g.FillRectangle([Drawing.Brushes]::SeaGreen, -900, 60, 1800, 900); $g.FillRectangle([Drawing.Brushes]::Beige, -200, -180, 330, 300)
+    foreach ($x in -160, -50, 60) { $g.FillRectangle([Drawing.Brushes]::DarkSlateGray, $x, -120, 40, 70) }
+    $g.Dispose(); $b.Save($Path, [Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose()
+}
 function Get-RedCorner($Path) {
     $b = [PhotoSorter.Core.ImageTools]::Load($Path, 4000)
     $f = New-Object Windows.Media.Imaging.FormatConvertedBitmap $b, ([Windows.Media.PixelFormats]::Bgra32), $null, 0
@@ -75,6 +83,35 @@ try {
     Assert-That 'Turned view is saved' (@(Get-Content (Join-Path $root 'data\views.txt')).Count -eq 1)
     [void]$ops::Undo($op); Assert-That 'Undo turns the view back' ((Get-RedCorner $a) -eq 'TL' -and $views::Get($a) -eq 0)
     $op = $ops::Rotate((List $a), 3); Assert-That 'Shown counterclockwise -> BL' ((Get-RedCorner $a) -eq 'BL'); [void]$ops::Undo($op)
+
+    # --- straightening: found from lines or the sensor of an iPhone, as a copy
+    $hz = [PhotoSorter.Core.Horizon]; $t = Join-Path $root 't.jpg'; $off = @()
+    foreach ($deg in -6, -2.5, 0, 1.3, 4) { New-Tilted $t $deg; $r = $hz::Find($t); $off += if ($null -eq $r.Angle) { 'none' } else { [Math]::Round([Math]::Abs($r.Angle - $deg), 2) } }
+    Assert-That "Tilt is found to 0.3 degrees: $off" (-not ($off | Where-Object { $_ -is [string] -or $_ -gt 0.3 }))
+    New-Tilted "$root\t0.jpg" 4; Save-Oriented "$root\t0.jpg" $t 6; (Get-Item $t).LastWriteTime = $old; $was = Get-Bytes $t; $wide = $tools::Load($t, 2000); $r0 = $hz::Find($t).Angle; $op = $ops::Straighten((List $t)); $made = "$root\t (rotated).jpg"
+    $now = $tools::Load($made, 2000); $again = $hz::Find($made).Angle; $md = $tools::ReadDetails($made)
+    Assert-That "Straightened copy is level, smaller and of the same shape: $r0 $again $($op.Errors)" ([Math]::Abs($again) -lt 0.3 -and $now.PixelWidth -lt $wide.PixelWidth -and $now.PixelHeight -gt $now.PixelWidth -and [Math]::Abs($now.PixelWidth / $now.PixelHeight - $wide.PixelWidth / $wide.PixelHeight) -lt 0.02)
+    Assert-That 'Original untouched, copy keeps camera and dates and is stored upright' ((Get-Bytes $t) -eq $was -and $md.Camera -eq 'TestCam' -and $md.Taken -eq [DateTime]'2023-07-08 09:10:11' -and (Get-Item $made).LastWriteTime -eq $old -and $tools::StoredOrientation($made) -eq 1 -and $op.Label -like 'Kopie*t (rotated).jpg*nach *')
+    # a colour profile of its own, although EXIF says sRGB
+    $ps = (New-Object Windows.Media.ColorContext ([Windows.Media.PixelFormats]::Bgr24)).OpenProfileStream(); $pm = New-Object IO.MemoryStream; $ps.CopyTo($pm); $ps.Close(); $l1 = [Text.Encoding]::GetEncoding(28591); [IO.File]::WriteAllBytes("$root\x.icc", $l1.GetBytes($l1.GetString($pm.ToArray()).Replace('sRGB', 'xRGB')))
+    $cs = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]::new("$root\t0.jpg"), 'None', 'OnLoad'); $cm = New-Object Windows.Media.Imaging.BitmapMetadata 'jpg'; $cm.SetQuery('/app1/ifd/exif/{ushort=40961}', [uint16]1)
+    $cl = New-Object 'Collections.Generic.List[Windows.Media.ColorContext]'; $cl.Add((New-Object Windows.Media.ColorContext ([Uri]::new("$root\x.icc")))); $ce = New-Object Windows.Media.Imaging.JpegBitmapEncoder; $ce.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($cs, $null, $cm, (New-Object 'Collections.ObjectModel.ReadOnlyCollection[Windows.Media.ColorContext]' (, $cl))))
+    $cf = [IO.File]::Create("$root\icc.jpg"); $ce.Save($cf); $cf.Close(); [void]$ops::Straighten((List "$root\icc.jpg")); Assert-That 'The colour profile is kept' ($l1.GetString([IO.File]::ReadAllBytes("$root\icc.jpg")).Contains('xRGB') -and $l1.GetString([IO.File]::ReadAllBytes("$root\icc (rotated).jpg")).Contains('xRGB'))
+    $two = $ops::Straighten((List $t)); Assert-That 'A second copy gets a number' ((Test-Path "$root\t (rotated)_2.jpg") -and (Test-Path $made)); [void]$ops::Undo($two)
+    [IO.File]::AppendAllText($made, 'x'); $kept = $ops::Undo($op); Assert-That 'Undo keeps a copy that was changed' ((Test-Path $made) -and $kept.Errors.Count -eq 1); Remove-Item -LiteralPath $made
+    $op = $ops::Straighten((List $t)); [void]$ops::Undo($op); Assert-That 'Undo removes the copy only' (-not (Test-Path $made) -and -not (Test-Path "$root\t (rotated)_2.jpg") -and (Get-Bytes $t) -eq $was)
+    $pn = Join-Path $root 'p.png'; $bm = [Drawing.Image]::FromFile("$root\t0.jpg"); $bm.Save($pn, [Drawing.Imaging.ImageFormat]::Png); $bm.Dispose(); [void]$ops::Straighten((List $pn)); Assert-That 'PNG stays PNG' ([IO.File]::ReadAllBytes("$root\p (rotated).png")[1] -eq 80); New-Tilted $t 4
+    $white = New-Object byte[] 120000; for ($i = 0; $i -lt 120000; $i++) { $white[$i] = 255 }; $flatPic = [Windows.Media.Imaging.BitmapSource]::Create(400, 300, 96, 96, [Windows.Media.PixelFormats]::Gray8, $null, $white, 400)
+    $cut = New-Object Windows.Media.Imaging.FormatConvertedBitmap ($hz::Straighten($flatPic, 7)), ([Windows.Media.PixelFormats]::Gray8), $null, 0; $px = New-Object byte[] ($cut.PixelWidth * $cut.PixelHeight); $cut.CopyPixels($px, $cut.PixelWidth, 0)
+    Assert-That 'No empty corners' (($px | Measure-Object -Minimum).Minimum -ge 250)
+    Assert-That 'Without lines and sensor nothing is guessed' ($null -eq $hz::Find($flatPic, $null).Angle -and $hz::Find($flatPic, 2).Angle -eq 2 -and $null -eq $hz::Find($flatPic, 9).Angle)
+    # the note of an iPhone with the direction of gravity: 0.05, -1, 0.02
+    $be = { param([int64]$v, $n) for ($i = $n - 1; $i -ge 0; $i--) { [byte](($v -shr (8 * $i)) -band 255) } }; $asc = { param($s) [Text.Encoding]::ASCII.GetBytes($s) }
+    $note = [byte[]]((& $asc "Apple iOS`0") + 0, 1 + (& $asc 'MM') + (& $be 1 2) + (& $be 8 2) + (& $be 10 2) + (& $be 3 4) + (& $be 32 4) + (& $be 0 4)) + [byte[]]((& $be 5 4) + (& $be 100 4) + (& $be -1 4) + (& $be 1 4) + (& $be 2 4) + (& $be 100 4))
+    $tiff = [byte[]]((& $asc 'MM') + (& $be 42 2) + (& $be 8 4) + (& $be 1 2) + (& $be 0x8769 2) + (& $be 4 2) + (& $be 1 4) + (& $be 26 4) + (& $be 0 4) + (& $be 1 2) + (& $be 0x927C 2) + (& $be 7 2) + (& $be $note.Length 4) + (& $be 44 4) + (& $be 0 4)) + $note
+    $jpg = [IO.File]::ReadAllBytes($t); [IO.File]::WriteAllBytes("$root\note.jpg", [byte[]]($jpg[0..1] + 0xFF, 0xE1 + (& $be ($tiff.Length + 8) 2) + (& $asc "Exif`0`0") + $tiff + $jpg[2..($jpg.Length - 1)]))
+    $gv = [PhotoSorter.Core.ExifTools]::Gravity("$root\note.jpg"); Assert-That "Sensor of an iPhone: $gv" ($gv -and [Math]::Abs($gv[0] - 0.05) -lt 0.001 -and $gv[1] -eq -1 -and [Math]::Abs($hz::Find("$root\note.jpg").Sensor - 2.86) -lt 0.02 -and $null -eq [PhotoSorter.Core.ExifTools]::Gravity($t))
+    $op = $ops::Straighten((List "$root\note.jpg")); Assert-That 'The copy does not carry the old sensor value' ($op.Steps.Count -eq 1 -and $null -eq [PhotoSorter.Core.ExifTools]::Gravity("$root\note (rotated).jpg") -and [Math]::Abs($hz::Find("$root\note (rotated).jpg").Angle) -lt 0.3)
 
     $e = Join-Path $root 'e.jpg'; $seen = @(); $good = $true
     foreach ($o in 1..8) {
@@ -308,6 +345,24 @@ try {
     Push-Star $w.FindName('BigStar'); Wait-For { (Get-Count $best) -eq 1 }; Wait-Ui 100
     Assert-That 'Second click: copy to __ToDelete, original stays' ((Test-Path (Join-Path $del 'IMG_0001.jpg')) -and (Test-Path (Join-Path $photos 'IMG_0001.jpg')) -and -not $grid.SelectedItem.IsFavorite)
     $w.FindName('ViewGrid').IsChecked = $true
+    # deleting a favourite removes its copy, one undo brings both back
+    $fv = Join-Path $root 'favdel'; New-Item -ItemType Directory "$fv\Sub" | Out-Null; 1..3 | ForEach-Object { New-Picture "$fv\f$_.jpg" 300 200 $_; (Get-Item "$fv\f$_.jpg").LastWriteTime = [DateTime]"2021-01-0$_" }; New-Picture "$fv\Sub\s.jpg" 300 200 9; (Get-Item "$fv\Sub\s.jpg").LastWriteTime = [DateTime]'2021-02-01'; Copy-Item "$fv\f3.jpg" "$fv\f3b.jpg"
+    function Get-Fv { (Get-ChildItem $fv -Recurse -File | ForEach-Object { $_.FullName.Substring($fv.Length + 1) } | Sort-Object) -join ',' }
+    $w.OpenRoot($fv); Wait-For { $grid.Items.Count -eq 4 }; $grid.SelectAll(); [void]$grid.SelectedItems.Remove($grid.Items[3]); [void]$w.HandleKey('B', $none); Wait-For { @($grid.Items | Where-Object IsFavorite).Count -eq 4 }; $fvAll = Get-Fv; $copyHash = (Get-FileHash "$fv\_BestOf\f1.jpg").Hash
+    $w.SelectIndex(0); [void]$w.HandleKey('Delete', $none); Wait-For { (Test-Path "$fv\__ToDelete\f1.jpg") -and -not (Test-Path "$fv\_BestOf\f1.jpg") }; Wait-Ui 200
+    Assert-That "Deleting a favourite: original to __ToDelete, copy is gone: $(Get-Fv)" ((Get-Fv) -eq '__ToDelete\f1.jpg,_BestOf\f2.jpg,_BestOf\f3.jpg,f2.jpg,f3.jpg,f3b.jpg,Sub\s.jpg' -and $w.FindName('ToastText').Text -like '*Favorit entfernt')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Fv) -eq $fvAll }; Wait-Ui 200; Assert-That 'One undo brings original, copy and star back' ((Get-Fv) -eq $fvAll -and (Get-FileHash "$fv\_BestOf\f1.jpg").Hash -eq $copyHash -and $grid.Items[0].IsFavorite)
+    $w.SelectIndex(3); [void]$w.HandleKey('Delete', $none); Wait-For { Test-Path "$fv\__ToDelete\f3b.jpg" }; Wait-Ui 200; Assert-That 'The same picture beside it keeps its star' ((Test-Path "$fv\_BestOf\f3.jpg") -and $grid.Items[2].IsFavorite); [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 4 }
+    $fb = [IO.File]::ReadAllBytes("$fv\_BestOf\f2.jpg"); $fb[$fb.Length - 3] = $fb[$fb.Length - 3] -bxor 1; [IO.File]::WriteAllBytes("$fv\_BestOf\f2.jpg", $fb); (Get-Item "$fv\_BestOf\f2.jpg").LastWriteTime = [DateTime]'2021-01-02'
+    $w.SelectIndex(1); [void]$w.HandleKey('Delete', $none); Wait-For { Test-Path "$fv\__ToDelete\f2_2.jpg" }; Wait-Ui 200; Assert-That 'An edited copy is not lost, it goes to __ToDelete' ((Test-Path "$fv\__ToDelete\f2_2.jpg") -and (Test-Path "$fv\__ToDelete\f2.jpg") -and -not (Test-Path "$fv\_BestOf\f2.jpg")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Fv) -eq $fvAll }
+    (Get-Node 'Sub').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }; [void]$w.HandleKey('B', $none); Wait-For { Test-Path "$fv\_BestOf\s.jpg" }; Wait-Ui 200; $w.DeleteFolder("$fv\Sub"); Wait-For { (Test-Path "$fv\__ToDelete\Sub\s.jpg") -and -not (Test-Path "$fv\_BestOf\s.jpg") }; Wait-Ui 300
+    Assert-That 'Deleting a folder removes the copies of its favourites' ((Test-Path "$fv\__ToDelete\Sub\s.jpg") -and -not (Test-Path "$fv\_BestOf\s.jpg") -and (Test-Path "$fv\_BestOf\f1.jpg")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Test-Path "$fv\Sub\s.jpg") -and (Test-Path "$fv\_BestOf\s.jpg") }; Assert-That 'Undo of the folder brings the copy back' ((Test-Path "$fv\Sub\s.jpg") -and (Test-Path "$fv\_BestOf\s.jpg"))
+    # deleted for good: undo has nothing to copy from and must not complain
+    $fo = [PhotoSorter.Core.Operation]::new(); $fs1 = [PhotoSorter.Core.Step]::new(); $fs1.From = "$fv\q.jpg"; $fs1.To = "$fv\__ToDelete\q.jpg"; $fs2 = [PhotoSorter.Core.Step]::new(); $fs2.From = "$fv\__ToDelete\q.jpg"; $fs2.To = "$fv\_BestOf\q.jpg"; $fs2.IsCopyRemoved = $true; $fo.Steps.Add($fs1); $fo.Steps.Add($fs2)
+    $ops::Forget([PhotoSorter.Core.Operation[]]@($fo), "$fv\__ToDelete"); Assert-That 'Steps of favourites deleted for good are forgotten' ($fo.Steps.Count -eq 0)
+    1..2 | ForEach-Object { [void]$w.HandleKey('Z', $ctrl) }; Wait-For { @(Get-ChildItem "$fv\_BestOf").Count -eq 1 }; Assert-That "Undoing the stars keeps only the edited copy" (((Get-ChildItem "$fv\_BestOf").Name -join ",") -eq "f2.jpg")
+    $w.OpenRoot($photos); Wait-For { $grid.Items.Count -eq 40 }; $w.SelectIndex(0); Wait-Ui 300
+
     # from a subfolder: _BestOf still belongs to the top folder; same name as another favourite
     New-Picture (Join-Path $photos 'Handy\IMG_0006.jpg') 300 200 99; $bestBefore = Get-Count $best; $copy = Join-Path $best 'IMG_0006.jpg'; $clash = Test-Path $copy; if ($clash) { $copy = Join-Path $best 'IMG_0006_2.jpg' }
     $top = $w.FindName('Tree').Items[0]; $hn = $top.Children | Where-Object { $_.Name -eq 'Handy' }
@@ -424,7 +479,15 @@ try {
         Assert-That "N and Enter with several files: $g" ($state.Marked -eq $g -and $state.Enter -and @(Get-ChildItem "$many\$g" -File -EA SilentlyContinue).Count -eq 2) }
     1..2 | ForEach-Object { [void]$w.HandleKey('Z', $ctrl) }; Wait-For { $grid.Items.Count -eq 4 }
     $grid.UnselectAll(); $grid.SelectedIndex = 0; Use-Dialog 'Einzeln' { [void]$w.HandleKey('N', $none) }
-    Assert-That 'N with one selected file only creates' (-not $state.Marked -and (Test-Path (Join-Path $many 'Einzeln')) -and @(Get-ChildItem $many -File).Count -eq 4)
+    Assert-That 'N with one selected file only creates' ($state.Marked -eq 'Gruppe-03' -and (Test-Path (Join-Path $many 'Einzeln')) -and @(Get-ChildItem $many -File).Count -eq 4)
+
+    # a second N takes the suggested name, but only as long as nothing was typed
+    function Send-N([string]$Text) { $script:closed = $null; $nt = New-Object Windows.Threading.DispatcherTimer; $nt.Interval = [TimeSpan]::FromMilliseconds(30)
+        $nt.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.NewFolderDialog] -and $_.IsLoaded } | Select-Object -First 1; if (-not $d) { return }; $nt.Stop(); $in = $d.FindName('Input'); if ($Text) { $in.Text = $Text } else { $in.SelectAll() }
+            $k = New-Object Windows.Input.KeyEventArgs ([Windows.Input.Keyboard]::PrimaryDevice), ([Windows.PresentationSource]::FromVisual($d)), 0, ([Windows.Input.Key]::N); $k.RoutedEvent = [Windows.Input.Keyboard]::PreviewKeyDownEvent; $in.RaiseEvent($k); $script:closed = -not $d.IsVisible; if ($d.IsVisible) { $d.Close() } })
+        $nt.Start(); [void]$w.HandleKey('N', $none); Wait-Ui 300 }
+    Send-N 'Ita'; $typed = $script:closed; $grid.UnselectAll(); 0..1 | ForEach-Object { [void]$grid.SelectedItems.Add($grid.Items[$_]) }; Send-N ''; Wait-For { @(Get-ChildItem "$many\Gruppe-03" -File -EA SilentlyContinue).Count -eq 2 }
+    Assert-That 'N, N moves the files into the suggested folder' ($typed -eq $false -and $script:closed -and @(Get-ChildItem "$many\Gruppe-03" -File -EA SilentlyContinue).Count -eq 2); [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 4 }
 
     # new folders are always made inside the open one
     New-Item -ItemType Directory (Join-Path $many 'Tag\x1\x2\x3') -Force | Out-Null; 1..3 | ForEach-Object { New-Picture (Join-Path $many "Neben$_.jpg") 300 200 $_; }
@@ -619,7 +682,7 @@ try {
     $sim = Join-Path $root 'sim'; New-Item -ItemType Directory $sim | Out-Null
     1..6 | ForEach-Object { New-Blocks "$sim\a$_.jpg" 1 $_ }; 1..5 | ForEach-Object { New-Blocks "$sim\b$_.jpg" 2 $_ }; 1..4 | ForEach-Object { New-Blocks "$sim\c$_.jpg" 3 $_ }; 4..6 | ForEach-Object { New-Blocks "$sim\single$_.jpg" $_ 1 }
     [IO.File]::WriteAllText("$sim\broken.jpg", 'x'); $group = $w.FindName('GroupSimilar'); $w.OpenRoot($sim); Wait-For { $grid.Items.Count -eq 19 }; Wait-Ui 200
-    $offAll = -not ('Initializer', 'Finalizer', 'GroupSimilar', 'FindDuplicates', 'FindInReference', 'SortUnedited', 'FixVideos', 'CleanRaw', 'FlattenAll', 'TidyVideos', 'TidyRaw', 'TidyOther' | Where-Object { $w.FindName($_).IsEnabled }); Save-Shot $w '39-nobase.png'
+    $offAll = -not ('Initializer', 'Finalizer', 'GroupSimilar', 'FindDuplicates', 'FindInReference', 'SortUnedited', 'FixVideos', 'CleanRaw', 'FlattenAll', 'TidyVideos', 'TidyRaw', 'TidyOther', 'SplitForeign' | Where-Object { $w.FindName($_).IsEnabled }); Save-Shot $w '39-nobase.png'
     [void]$w.HandleKey('S', $none); Assert-That 'Without a main folder all functions are off, with a hint' ($offAll -and $w.FindName('BaseHint').Visibility -eq 'Visible' -and $w.FindName('ToastText').Text -like '*Hauptordner*')
     # folders inside a folder with a function have its colour
     $col = Join-Path $root 'farben'; New-Item -ItemType Directory "$col\_Videos\Alt", "$col\__ToDelete", "$col\Normal\Unter" | Out-Null; $w.OpenRoot($col); Wait-For { Get-Node 'Alt' }
@@ -771,6 +834,27 @@ try {
     Use-GroupDate { param($d) $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }; Wait-For { $grid.Items.Count -eq 2 }
     Assert-That 'Pictures are in the folder of their day, others stay, nothing is overwritten' ((Get-Gd) -eq ((('2022-12-31\drei.jpg', '2023-07-08\eins.jpg', '2023-07-08\eins_2.jpg', '2023-07-08\iphone.heic', '2023-07-08\zwei.jpg', 'ohne.jpg', 'text.txt') | Sort-Object) -join ',') -and (Get-Node '2022-12-31') -and -not (Get-Node '2022-12-31').Key)
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gd) -eq $gdBefore }; Wait-Ui 200; Assert-That 'One undo brings all back and removes the new folder' ((Get-Gd) -eq $gdBefore -and -not (Test-Path "$gd\2022-12-31") -and (Test-Path "$gd\2023-07-08"))
+
+    # own photos and pictures from the internet
+    $net = Join-Path $root 'netz'; New-Item -ItemType Directory $net | Out-Null; New-Picture "$net\web.jpg" 300 200 4; New-Picture "$net\p.jpg" 300 200 5; Save-Oriented "$net\p.jpg" "$net\eigen.jpg" 1; Remove-Item "$net\p.jpg"; [IO.File]::WriteAllText("$net\film.mp4", 'x')
+    $lt = [Text.Encoding]::GetEncoding(28591); [IO.File]::WriteAllBytes("$net\fremd.jpg", $lt.GetBytes($lt.GetString([IO.File]::ReadAllBytes("$net\eigen.jpg")).Replace('TestCam', 'OtherCm')))
+    [IO.File]::WriteAllBytes("$net\datum.jpg", $lt.GetBytes($lt.GetString([IO.File]::ReadAllBytes("$net\eigen.jpg")).Replace('TestCam', "`0`0`0`0`0`0`0")))
+    function Get-Net { (Get-ChildItem $net -Recurse -File | ForEach-Object { $_.FullName.Substring($net.Length + 1) } | Sort-Object) -join ',' }
+    $dlgSeen = @{}
+    function Use-Own([scriptblock]$Act) {
+        $ot = New-Object Windows.Threading.DispatcherTimer; $ot.Interval = [TimeSpan]::FromMilliseconds(50)
+        $ot.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.OwnPhotosDialog] -and $_.IsLoaded } | Select-Object -First 1; if (-not $d) { return }; $ot.Stop(); try { & $Act $d } catch { Write-Host "FAIL $_" } finally { if ($d.IsVisible) { $d.Close() } } }.GetNewClosure())
+        $ot.Start(); Invoke-Button 'SplitForeign'; Wait-Ui 500
+    }
+    $click = [Windows.Controls.Primitives.ButtonBase]::ClickEvent; $netAll = Get-Net
+    $w.OpenRoot($net); Wait-For { $grid.Items.Count -eq 5 }; $offNet = -not $w.FindName('SplitForeign').IsEnabled; $w.MarkBase($net); Wait-For { $w.FindName('SplitForeign').IsEnabled }
+    Use-Own { param($d) $dlgSeen.First = ($d.Choices | ForEach-Object { "$($_.Key)=$($_.Own)" }) -join ','; Save-Shot $d '64-own.png' }
+    Assert-That "Devices are listed, only pictures without any are taken for foreign: $($dlgSeen.First)" ($offNet -and $dlgSeen.First -like '*?date=True,?=False' -and $dlgSeen.First -like '*TestCam=True*' -and $dlgSeen.First -like '*OtherCm=True*' -and (Get-Net) -eq $netAll)
+    Use-Own { param($d) ($d.Choices | Where-Object Key -eq 'OtherCm').Own = $false; $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs $click)) }; Wait-For { $grid.Items.Count -eq 3 }
+    Assert-That "Foreign pictures are in _Internet: $(Get-Net)" ((Get-Net) -eq '_Internet\fremd.jpg,_Internet\web.jpg,datum.jpg,eigen.jpg,film.mp4' -and (Get-Node '_Internet').IsSystem)
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Net) -eq $netAll }; Wait-For { $grid.Items.Count -eq 5 }
+    Use-Own { param($d) $dlgSeen.Again = ($d.Choices | ForEach-Object { "$($_.Key)=$($_.Own)/$($_.Note)" }) -join ',' }
+    Assert-That "Devices are remembered: $($dlgSeen.Again)" ((Get-Net) -eq $netAll -and $dlgSeen.Again -like '*OtherCm=False/,*' -and $dlgSeen.Again -like '*TestCam=True/,*' -and (Get-Content (Join-Path $root 'data\settings.json') -Raw) -match 'OtherCm')
 
     }
 
@@ -951,6 +1035,32 @@ try {
     [IO.File]::WriteAllBytes("$iv\IMG_2002.JPG", [Text.Encoding]::ASCII.GetBytes("`0`0`0" + [char]20 + 'ftypqt  ' + ("`0" * 40)))
     $w.OpenRoot($iv); $w.MarkBase($iv); Wait-For { $grid.Items.Count -eq 4 }; $script:task = $w.Initialize([PhotoSorter.Dialogs.InitSteps]'JpgVideos,Unedited'); Wait-For { $script:task.IsCompleted }; Wait-Ui 300
     Assert-That 'Original videos move too, also those that had a picture extension' (((Get-ChildItem "$iv\__ToDelete\iPhone-Originale" -EA SilentlyContinue | Sort-Object Name | ForEach-Object Name) -join ',') -eq 'IMG_2001.MOV,IMG_2002.mov' -and @(Get-ChildItem $iv -File).Count -eq 2)
+    $w.OpenRoot($photos); Wait-For { $grid.Items.Count -eq 40 }
+
+    # straightening by button, and the help
+    $sd = Join-Path $root 'schief'; New-Item -ItemType Directory $sd | Out-Null; New-Tilted "$sd\1.jpg" 4; New-Tilted "$sd\2.jpg" -3; [IO.File]::WriteAllText("$sd\v.mp4", 'x'); $sb = Get-Bytes "$sd\1.jpg"
+    $w.OpenRoot($sd); Wait-For { $grid.Items.Count -eq 3 -and $w.FindName('Preview').Source }; $level = $w.FindName('StraightenButton'); $w.SelectIndex(2); Wait-Ui 200; $offVideo = -not $level.IsEnabled
+    $r1 = "$sd\1 (rotated).jpg"; $r2 = "$sd\2 (rotated).jpg"
+    $w.SelectIndex(0); Wait-For { $level.IsEnabled }; Wait-Ui 300; Save-Shot $w '60-tilted.png'; Invoke-Button 'StraightenButton'; Wait-For { $grid.Items.Count -eq 4 -and $grid.SelectedItem.FilePath -eq $r1 }; Wait-Ui 600; Save-Shot $w '61-level.png'
+    Assert-That 'Button makes a straight copy and selects it, the file stays' ($offVideo -and (Test-Path $r1) -and $grid.SelectedItem.FilePath -eq $r1 -and $grid.SelectedItems.Count -eq 1 -and (Get-Bytes "$sd\1.jpg") -eq $sb -and $w.FindName('ToastText').Text -like 'Kopie*(rotated)*')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 3 -and $grid.SelectedItem.Name -eq '1.jpg' }; Assert-That 'Undo removes the copy and goes back to the original' (-not (Test-Path $r1) -and $grid.SelectedItem.Name -eq '1.jpg')
+    [void]$w.HandleKey('Space', $none); Wait-Ui 300; [void]$w.HandleKey('G', $ctrl); Wait-For { $grid.SelectedItem.FilePath -eq $r1 }; Wait-Ui 300; Assert-That 'Single view shows the copy' ($w.FindName('ViewSingle').IsChecked -and $grid.SelectedItem.FilePath -eq $r1); Save-Shot $w '61-single.png'
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 3 }; [void]$w.HandleKey('Escape', $none); Wait-Ui 200
+    $grid.SelectAll(); [void]$w.HandleKey('G', $ctrl); Wait-For { $grid.Items.Count -eq 5 -and $grid.SelectedItems.Count -eq 2 }; $both = (Test-Path $r1) -and (Test-Path $r2) -and $grid.SelectedItems.Count -eq 2
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 3 }; Assert-That 'Several at once, one undo' ($both -and -not (Test-Path $r1) -and -not (Test-Path $r2))
+
+    $w.ShowHelp(); Wait-Ui 400; $hd = $w.OwnedWindows | Where-Object { $_ -is [PhotoSorter.Dialogs.HelpDialog] }; $w.ShowHelp()
+    Assert-That 'Help opens once' ($hd -and @($w.OwnedWindows).Count -eq 1); $hd.UpdateLayout(); Save-Shot $hd '62-help.png'
+    $page = $hd.FindName('Page'); $text = $hd.FindName('Text'); $items = @($hd.FindName('Map').Children | Where-Object { $_ -is [Windows.Controls.RadioButton] }); $heads = @($text.Children | Where-Object { $_ -is [Windows.Controls.TextBlock] -and $_.FontSize -eq 17 }); $wrong = @(); $k = 0
+    foreach ($it in $items) {
+        $it.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 40; $y = $heads[$k].TranslatePoint([Windows.Point]::new(0, 0), $page).Y
+        if ($heads[$k].Text -ne $it.Content -or $y -lt -2 -or $y -gt 45 -or -not $it.IsChecked) { $wrong += "$($it.Content) $y" }; $k++
+        if ($it.Content -in 'Gerade ausrichten', 'Finalisierung') { Save-Shot $hd "63-help-$k.png" }
+    }
+    Assert-That "Each of $($items.Count) entries leads to its chapter: $wrong" ($items.Count -gt 20 -and $items.Count -eq $heads.Count -and -not $wrong)
+    $page.ScrollToTop(); Wait-Ui 100; Assert-That 'Reading marks the chapter' $items[0].IsChecked
+    $raw = @($text.Children | ForEach-Object { if ($_ -is [Windows.Controls.TextBlock]) { ($_.Inlines | Where-Object { $_ -is [Windows.Documents.Run] } | ForEach-Object Text) -join '' } }) -join "`n"; Assert-That 'No markup is left in the help' ($raw -notmatch '\*\*|`|\|')
+    $hd.Close(); Wait-Ui 100; Assert-That 'Help is closed' (@($w.OwnedWindows).Count -eq 0)
     $w.OpenRoot($photos); Wait-For { $grid.Items.Count -eq 40 }
 
     # camera filter

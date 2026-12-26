@@ -34,6 +34,7 @@
     <Page Include="src\Dialogs\*.xaml" />
     <Compile Include="src\**\*.cs" />
     <None Include="src\App.config" />
+    <EmbeddedResource Include="src\Help.txt"><LogicalName>Help.txt</LogicalName></EmbeddedResource>
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

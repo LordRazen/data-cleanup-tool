@@ -7,17 +7,22 @@ using System.Threading;
 
 namespace PhotoSorter.Core
 {
-    /// <summary>One change on disk. Turns == 0: From was moved to To. Otherwise the display of From was turned.</summary>
+    /// <summary>One change on disk. IsView: only the display of From was turned. Otherwise From was moved to To.</summary>
     public class Step
     {
         public string From;
         public string To;
         public int Turns;
+        public bool IsView { get { return Turns != 0; } }
         public bool IsFolder;
         /// <summary>The empty folder From (= To) was removed, undo creates it again.</summary>
         public bool IsRemoved;
         /// <summary>To is a new copy, From stays where it is.</summary>
         public bool IsCopy;
+        /// <summary>The copy To was removed because its original was deleted, From is where the original is now. Undo copies it again.</summary>
+        public bool IsCopyRemoved;
+        /// <summary>To is a new picture made from From, with this size and date.</summary>
+        public string Made;
     }
 
     public class Operation
@@ -308,9 +313,15 @@ namespace PhotoSorter.Core
                 for (int i = op.Steps.Count - 1; i >= 0; i--)
                 {
                     Step s = op.Steps[i];
+                    if (s.IsCopyRemoved)
+                    {
+                        // Nothing is left to copy from.
+                        if (!alive.Any(p => IsInside(s.From, p)) && (IsInside(s.From, folder) || gone.Any(p => IsInside(s.From, p)))) op.Steps.RemoveAt(i);
+                        continue;
+                    }
                     bool lost = !alive.Any(p => IsInside(s.To, p)) && (IsInside(s.To, folder) || gone.Any(p => IsInside(s.To, p)));
                     if (lost) op.Steps.RemoveAt(i);
-                    if (s.Turns != 0 || s.IsRemoved) continue;
+                    if (s.IsView || s.IsRemoved) continue;
                     // Before this step nothing was at its destination.
                     gone.RemoveAll(p => Same(p, s.To));
                     alive.RemoveAll(p => Same(p, s.To));
@@ -410,6 +421,47 @@ namespace PhotoSorter.Core
             Log("COPY_REMOVED", copy, original);
         }
 
+        /// <summary>
+        /// Adds to a finished deletion: the copies of the deleted files in _BestOf go as well. An identical copy is removed, the content is
+        /// still there in the original. One that was edited goes to the reject folder. keep: copies that also belong to other files.
+        /// </summary>
+        public static void RemoveFavorites(Operation op, string rejectFolder, ICollection<string> keep)
+        {
+            int removed = 0;
+            foreach (Step s in op.Steps.ToList())
+            {
+                List<FileInfo> files = new List<FileInfo>();
+                Try(op, s.To, delegate
+                {
+                    if (s.IsRemoved) return;
+                    if (!s.IsFolder) files.Add(new FileInfo(s.To));
+                    else if ((File.GetAttributes(s.To) & FileAttributes.ReparsePoint) == 0) AddFilesBelow(files, new DirectoryInfo(s.To));
+                });
+                foreach (FileInfo f in files)
+                    Try(op, f.FullName, delegate
+                    {
+                        if (!f.Exists) return;
+                        foreach (string copy in Favorites.CopiesOf(f.Name, f.Length, f.LastWriteTime).Where(c => !Same(c, s.From) && !keep.Contains(c) && File.Exists(c)))
+                        {
+                            if (SameContent(f.FullName, copy))
+                            {
+                                RemoveCopy(f.FullName, copy);
+                                op.Steps.Add(new Step { From = f.FullName, To = copy, IsCopyRemoved = true });
+                            }
+                            else Move(op, copy, UniquePath(Path.Combine(rejectFolder, Path.GetFileName(copy))));
+                            removed++;
+                        }
+                    });
+            }
+            if (removed > 0) op.Label += removed == 1 ? ", Favorit entfernt" : ", " + removed + " Favoriten entfernt";
+        }
+
+        static void AddFilesBelow(List<FileInfo> files, DirectoryInfo dir)
+        {
+            files.AddRange(dir.GetFiles());
+            foreach (DirectoryInfo d in dir.GetDirectories()) if ((d.Attributes & FileAttributes.ReparsePoint) == 0) AddFilesBelow(files, d);
+        }
+
         static bool SameContent(string a, string b)
         {
             using (FileStream x = new FileStream(a, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16))
@@ -500,6 +552,57 @@ namespace PhotoSorter.Core
             return op;
         }
 
+        const string RotatedMark = " (rotated)";
+
+        /// <summary>
+        /// For each tilted picture a new file "Name (rotated)" beside it: turned, and the empty corners cut off. The originals stay as they are.
+        /// </summary>
+        public static Operation Straighten(IList<string> files)
+        {
+            Operation op = new Operation();
+            int level = 0, unknown = 0;
+            double tilt = 0;
+            foreach (string f in files)
+            {
+                string file = f;
+                Try(op, file, delegate
+                {
+                    double? found = Horizon.Find(file).Angle;
+                    if (found == null) { unknown++; return; }
+                    if (Math.Abs(found.Value) < Horizon.MinAngle) { level++; return; }
+                    tilt = Math.Round(found.Value, 2);
+                    string name = Path.GetFileNameWithoutExtension(file), ext = Path.GetExtension(file);
+                    if (name.EndsWith(RotatedMark, StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - RotatedMark.Length);
+                    if (Same(ext, ".png") || Same(ext, ".bmp") || Same(ext, ".gif") || Same(ext, ".tif") || Same(ext, ".tiff")) ext = ".png";
+                    else if (!Same(ext, ".jpg") && !Same(ext, ".jpeg")) ext = ".jpg";
+                    string to = UniquePath(Path.Combine(Path.GetDirectoryName(file), name + RotatedMark + ext));
+                    try { ImageTools.SaveStraightened(file, to, tilt); }
+                    catch (NotSupportedException) { throw new IOException("Windows kann dieses Bildformat nicht öffnen."); }
+                    catch (System.Runtime.InteropServices.COMException) { throw new IOException("Das Bild lässt sich nicht lesen."); }
+                    catch (OutOfMemoryException) { throw new IOException("Das Bild ist zu groß."); }
+                    op.Steps.Add(new Step { From = file, To = to, IsCopy = true, Made = StampOf(to) });
+                    Log("STRAIGHTENED", file, to);
+                });
+            }
+            int n = op.Steps.Count;
+            if (files.Count == 1) op.Label = n == 1 ? "Kopie „" + Path.GetFileName(op.Steps[0].To) + "“ erstellt, " + Math.Abs(tilt).ToString("0.0") + "° nach " + (tilt < 0 ? "links" : "rechts") + " gedreht"
+                : unknown == 1 ? "Keine eindeutigen Linien gefunden, keine Kopie erstellt." : "Das Bild ist schon gerade, keine Kopie erstellt.";
+            else op.Label = (n == 1 ? "1 gerade Kopie" : n + " gerade Kopien") + " erstellt" + (level > 0 ? ", " + level + " schon gerade" : "") + (unknown > 0 ? ", " + unknown + " ohne eindeutige Linien" : "");
+            return op;
+        }
+
+        static string StampOf(string path) { FileInfo i = new FileInfo(path); return i.Length + "|" + i.LastWriteTimeUtc.Ticks; }
+
+        /// <summary>Undo of a new file. It stays if it was changed since then or if the original is gone.</summary>
+        static void RemoveMade(string original, string made, string stamp)
+        {
+            if (!File.Exists(made)) return;
+            if (!File.Exists(original)) throw new IOException("Das Original fehlt. Die Kopie bleibt erhalten.");
+            if (StampOf(made) != stamp) throw new IOException("Die Kopie wurde inzwischen geändert und bleibt erhalten.");
+            File.Delete(made);
+            Log("COPY_REMOVED", made, original);
+        }
+
         /// <summary>Reverts the steps in reverse order. The result contains the steps that were actually done.</summary>
         public static Operation Undo(Operation source)
         {
@@ -523,9 +626,18 @@ namespace PhotoSorter.Core
                         Log("FOLDER_CREATED", s.From, "");
                         return;
                     }
+                    if (s.IsCopyRemoved)
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(s.To));
+                        string to = UniquePath(s.To);
+                        File.Copy(s.From, to, false);
+                        op.Steps.Add(new Step { From = s.From, To = to });
+                        Log("COPIED", s.From, to);
+                        return;
+                    }
                     if (s.IsCopy)
                     {
-                        RemoveCopy(s.From, s.To);
+                        if (s.Made != null) RemoveMade(s.From, s.To, s.Made); else RemoveCopy(s.From, s.To);
                         op.Steps.Add(new Step { From = s.To, To = s.To, IsCopy = true });
                         return;
                     }

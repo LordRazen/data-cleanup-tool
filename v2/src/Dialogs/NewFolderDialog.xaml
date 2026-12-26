@@ -4,7 +4,7 @@
         Background="{StaticResource Panel}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
     <StackPanel Margin="22,18,22,20">
         <TextBlock x:Name="Heading" Text="Neuer Ordner" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12" />
-        <TextBox x:Name="Input" Tag="Name, zum Beispiel Urlaub" FontSize="14" TextChanged="OnTextChanged" />
+        <TextBox x:Name="Input" Tag="Name, zum Beispiel Urlaub" FontSize="14" TextChanged="OnTextChanged" PreviewKeyDown="OnInputKey" />
         <TextBlock x:Name="Problem" Foreground="{StaticResource Danger}" TextWrapping="Wrap" MinHeight="18" Margin="0,8" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Abbrechen" IsCancel="True" Margin="0,0,8,0" />
