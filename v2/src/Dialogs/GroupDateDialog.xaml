@@ -3,8 +3,7 @@
         Title="Nach Datum gruppieren" Width="480" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{StaticResource Panel}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
     <StackPanel Margin="22,18,22,20">
-        <TextBlock Text="Nach Datum gruppieren" FontSize="17" FontWeight="SemiBold" />
-        <TextBlock x:Name="Place" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,4,0,14" />
+        <TextBlock Text="Nach Datum gruppieren" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12" />
         <DockPanel>
             <TextBlock Text="Ein Ordner pro" VerticalAlignment="Center" Margin="0,0,12,0" />
             <Border Style="{StaticResource SegmentHost}" HorizontalAlignment="Left">

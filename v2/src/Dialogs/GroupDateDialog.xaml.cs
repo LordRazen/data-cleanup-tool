@@ -13,15 +13,13 @@ namespace PhotoSorter.Dialogs
         readonly List<PhotoItem> dated;
         readonly int rest;
 
-        public GroupDateDialog(string parent, IEnumerable<PhotoItem> items)
+        public GroupDateDialog(IEnumerable<PhotoItem> items)
         {
             List<PhotoItem> files = items.ToList();
             dated = files.Where(p => p.Taken != null).ToList();
             rest = files.Count - dated.Count;
             InitializeComponent();
             ShellInterop.UseDarkTitleBar(this);
-            Place.Text = "in " + parent;
-            Place.ToolTip = parent;
             Loaded += delegate { Ok.Focus(); };
             Fill();
         }

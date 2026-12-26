@@ -15,14 +15,12 @@ namespace PhotoSorter.Dialogs
         public string FolderName { get { return Input.Text.Trim(); } }
         public bool MoveSelection { get; private set; }
 
-        public NewFolderDialog(string parent, IEnumerable<string> taken, int selected)
+        public NewFolderDialog(IEnumerable<string> taken, int selected)
         {
             this.taken = taken.ToList();
             moveByDefault = selected > 1;
             InitializeComponent();
             ShellInterop.UseDarkTitleBar(this);
-            Place.Text = "in " + parent;
-            Place.ToolTip = parent;
             if (moveByDefault) Ok.Content = MoveText(selected);
             MoveButton.Content = moveByDefault ? "Nur erstellen" : MoveText(1);
             MoveButton.Visibility = selected > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -43,7 +41,7 @@ namespace PhotoSorter.Dialogs
         {
             string parent = System.IO.Path.GetDirectoryName(path), name = System.IO.Path.GetFileName(path);
             List<string> others = System.IO.Directory.GetFileSystemEntries(parent).Select(p => System.IO.Path.GetFileName(p)).Where(n => !FileOps.Same(n, name)).ToList();
-            NewFolderDialog d = new NewFolderDialog(parent, others, 0);
+            NewFolderDialog d = new NewFolderDialog(others, 0);
             d.Title = d.Heading.Text = "Ordner umbenennen";
             d.Ok.Content = "Umbenennen";
             d.Input.Text = name;

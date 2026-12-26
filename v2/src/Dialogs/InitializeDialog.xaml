@@ -3,8 +3,7 @@
         Title="Initialisierung" Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{StaticResource Panel}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
     <StackPanel Margin="22,18,22,20">
-        <TextBlock Text="Initialisierung" FontSize="17" FontWeight="SemiBold" />
-        <TextBlock x:Name="Place" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,4,0,12" />
+        <TextBlock Text="Initialisierung" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12" />
         <TextBlock Text="Führt die angehakten Funktionen nacheinander aus:" Margin="0,0,0,8" />
         <TextBlock Style="{StaticResource ClusterHead}" Text="Reset" Margin="0,9,0,2" />
         <CheckBox x:Name="Flatten" IsChecked="True" Click="OnTick" Margin="0,5">

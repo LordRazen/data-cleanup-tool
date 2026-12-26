@@ -5,12 +5,10 @@ namespace PhotoSorter.Dialogs
     /// <summary>Lets the user choose what the finalization does. Same layout as InitializeDialog.</summary>
     public partial class FinalizeDialog : Window
     {
-        public FinalizeDialog(string root, bool hasRaw)
+        public FinalizeDialog(bool hasRaw)
         {
             InitializeComponent();
             Core.ShellInterop.UseDarkTitleBar(this);
-            Place.Text = "Hauptordner: " + root;
-            Place.ToolTip = root;
             Raw.IsChecked = Raw.IsEnabled = hasRaw;
         }
 

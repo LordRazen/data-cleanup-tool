@@ -10,6 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using PhotoSorter.Controls;
@@ -57,7 +58,6 @@ namespace PhotoSorter
         /// <summary>All folders with a function are made here: in the marked folder, otherwise at the top of the tree.</summary>
         string FunctionRoot { get { return BaseFolder ?? mainFolder; } }
         string RejectPath { get { return Below(FunctionRoot, RejectName); } }
-        static readonly List<Target> NoFolder = new List<Target>();
         // All are below __ToDelete.
         const string DoubletName = "Doublets", OtherName = "Sonstiges", UneditedName = "iPhone-Originale", OldRawName = "RAW";
         string UneditedPath { get { return Path.Combine(RejectPath, UneditedName); } }
@@ -76,7 +76,43 @@ namespace PhotoSorter
         static bool IsSpecial(string name) { return FolderNode.IsSystemName(name); }
         /// <summary>Owner of the folder list. Stays the same while one of its folders is shown.</summary>
         string home;
-        List<Target> Targets { get { return home == null ? NoFolder : settings.TargetsOf(home); } }
+
+        /// <summary>Folders with a key that is valid right now, by number. With a main folder: all below it, at any depth.</summary>
+        List<Target> Targets
+        {
+            get
+            {
+                List<Target> found = new List<Target>();
+                foreach (FolderTargets f in KeyLists)
+                    foreach (Target t in f.Targets)
+                    {
+                        string path = Path.Combine(f.Folder, t.Name);
+                        if (t.Number < 1 || t.Number > 9 || !CanHaveKey(path)) continue;
+                        t.FullPath = path;
+                        t.Key = t.Number.ToString();
+                        found.Add(t);
+                    }
+                // Keys given before the folder was marked can be there twice: the upper folder has it.
+                return found.OrderBy(t => t.FullPath.Count(c => c == '\\')).GroupBy(t => t.Number).Select(g => g.First()).OrderBy(t => t.Number).ToList();
+            }
+        }
+
+        List<FolderTargets> KeyLists
+        {
+            get
+            {
+                string marked = BaseFolder;
+                return settings.TargetsByFolder.Where(f => marked != null ? FileOps.IsInside(f.Folder, marked) : home != null && FileOps.Same(f.Folder, home)).ToList();
+            }
+        }
+
+        /// <summary>Folders with a function and everything inside them get no key. With a main folder only folders below it can have one.</summary>
+        bool CanHaveKey(string path)
+        {
+            string marked = BaseFolder;
+            if (marked == null) return !IsSpecial(Path.GetFileName(path));
+            return FileOps.IsInside(path, marked) && !FileOps.Same(path, marked) && !path.Substring(marked.TrimEnd('\\').Length).Split('\\').Any(IsSpecial);
+        }
         int scanVersion, previewVersion;
         bool syncing;
 
@@ -113,6 +149,8 @@ namespace PhotoSorter
             toastTimer.Tick += delegate { toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
             playTimer.Tick += delegate { ShowPlayTime(); };
             foreach (System.Windows.Controls.Primitives.ToggleButton s in Sections) s.IsChecked = !settings.ClosedSections.Contains(s.Name);
+            MainSection.Visibility = MainHead.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            ReferenceSection.Visibility = ReferenceHead.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             ArrangeSections();
             UpdateSearchButtons();
             Big.Zoomed += OnZoomed;
@@ -675,7 +713,7 @@ namespace PhotoSorter
             if (view.Count != all.Count) t += " von " + all.Count;
             if (s.Count > 1) t += "  ·  " + s.Count + " ausgewählt (" + FormatSize(s.Sum(p => p.Size)) + ")";
             else if (s.Count == 1 && IsSingle) t = "Bild " + (view.IndexOf(s[0]) + 1) + " von " + view.Count;
-            if (CanDeleteOpenFolder) t += "  ·  Entf löscht den Ordner";
+            if (CanDeleteOpenFolder) t += "  ·  Entf löscht den Ordner" + (CanAssignByKey ? ", 1 bis 9 gibt ihm die Taste" : "");
             if (running > 0) t += "  ·  Wird ausgeführt …";
             Status.Text = t;
         }
@@ -958,11 +996,19 @@ namespace PhotoSorter
 
         System.Windows.Controls.Primitives.ToggleButton[] Sections { get { return new[] { FolderHead, MainHead, ReferenceHead }; } }
 
-        void OnLeftSize(object sender, SizeChangedEventArgs e) { ArrangeSections(); }
+        void OnLeftSize(object sender, SizeChangedEventArgs e)
+        {
+            // Rounding can change the size by a pixel during the animation, that must not end it.
+            if (foldingTree != null && Math.Abs(e.NewSize.Height - e.PreviousSize.Height) < 2) return;
+            ArrangeSections();
+        }
 
         /// <summary>An open folder tree always keeps some lines, the functions get what they need of the rest.</summary>
         void ArrangeSections()
         {
+            // Ends a running animation, this is its final state.
+            foldingTree = null;
+            BeginAnimation(TreeHeightProperty, null);
             bool open = FolderHead.IsChecked == true;
             FolderRow.Height = open ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
             // Something has to take the space left over: without it the rounding of WPF makes every row one pixel higher.
@@ -972,13 +1018,72 @@ namespace PhotoSorter
             // Nothing in the closed section may get the keyboard focus.
             Tree.IsTabStop = open;
             KeyboardNavigation.SetTabNavigation(Tree, open ? KeyboardNavigationMode.Once : KeyboardNavigationMode.None);
-            Functions.MaxHeight = Math.Max(120, LeftPanel.ActualHeight - FolderHead.Height - (open ? 170 : 0));
+            Functions.MaxHeight = Math.Max(120, LeftPanel.ActualHeight - FolderHead.Height - (open ? TreeMinimum : 0));
+        }
+
+        /// <summary>The functions leave at least this much to an open folder tree.</summary>
+        const double TreeMinimum = 170;
+
+        static DoubleAnimation FoldTo(double from, double to)
+        {
+            return new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(200)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } };
+        }
+
+        /// <summary>Opens or closes a section of functions. A click during the animation turns it around from where it is.</summary>
+        void Fold(Border section, bool open)
+        {
+            double from = section.IsVisible ? section.ActualHeight : 0, to = 0;
+            section.BeginAnimation(HeightProperty, null);
+            section.Visibility = Visibility.Visible;
+            if (open)
+            {
+                section.Measure(new Size(LeftPanel.ActualWidth, double.PositiveInfinity));
+                to = section.DesiredSize.Height;
+            }
+            DoubleAnimation a = FoldTo(from, to);
+            section.Tag = a;
+            a.Completed += delegate
+            {
+                if (section.Tag != a) return;
+                section.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+                section.BeginAnimation(HeightProperty, null); // back to the height of the content
+            };
+            section.BeginAnimation(HeightProperty, a);
+        }
+
+        /// <summary>The height of a grid row cannot be animated directly, so this number is and the row follows it.</summary>
+        static readonly DependencyProperty TreeHeightProperty = DependencyProperty.Register("TreeHeight", typeof(double), typeof(MainWindow),
+            new PropertyMetadata(0.0, delegate(DependencyObject d, DependencyPropertyChangedEventArgs e) { ((MainWindow)d).ShowTreeHeight((double)e.NewValue); }));
+
+        /// <summary>The running animation of the folder section, or null.</summary>
+        DoubleAnimation foldingTree;
+
+        void ShowTreeHeight(double height)
+        {
+            if (foldingTree == null) return;
+            FolderRow.Height = new GridLength(height);
+            // 1 is the line above the functions. Without it the side would be too high.
+            Functions.MaxHeight = Math.Max(120, LeftPanel.ActualHeight - FolderHead.Height - height - 1);
+        }
+
+        void FoldTree()
+        {
+            bool open = FolderHead.IsChecked == true;
+            double from = FolderRow.ActualHeight, room = LeftPanel.ActualHeight - FolderHead.Height;
+            double to = open ? Math.Max(TreeMinimum, room - Functions.ExtentHeight) - 1 : 0;
+            DoubleAnimation a = FoldTo(from, to);
+            a.Completed += delegate { if (foldingTree == a) ArrangeSections(); };
+            foldingTree = a;
+            RestRow.Height = new GridLength(1, GridUnitType.Star);
+            if (open) FunctionsBorder.BorderThickness = new Thickness(0, 1, 0, 0);
+            BeginAnimation(TreeHeightProperty, a);
         }
 
         void OnSection(object sender, RoutedEventArgs e)
         {
             settings.ClosedSections = Sections.Where(s => s.IsChecked != true).Select(s => s.Name).ToList();
-            ArrangeSections();
+            if (sender == FolderHead) FoldTree();
+            else Fold(sender == MainHead ? MainSection : ReferenceSection, ((System.Windows.Controls.Primitives.ToggleButton)sender).IsChecked == true);
             SaveSettings();
             PhotoGrid.Focus();
         }
@@ -1272,25 +1377,24 @@ namespace PhotoSorter
             string root = BaseFolder;
             if (root == null || searching != null || initializing != null) return;
             StopVideo();
-            InitializeDialog dlg = new InitializeDialog(root) { Owner = this };
+            InitializeDialog dlg = new InitializeDialog() { Owner = this };
             bool ok = dlg.ShowDialog() == true;
             PhotoGrid.Focus();
             if (ok) await Initialize(dlg.Chosen);
         }
 
-        /// <summary>Last step after sorting: RAW cleanup, then __ToDelete goes for good. Asks before anything runs.</summary>
+        /// <summary>Last step after sorting: RAW cleanup, then __ToDelete goes for good. The dialog says so, there is no second question.</summary>
         async void OnFinalize(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
             string root = BaseFolder;
             if (root == null || searching != null || initializing != null) return;
-            FinalizeDialog dlg = new FinalizeDialog(root, CleanRaw.IsEnabled) { Owner = this };
+            FinalizeDialog dlg = new FinalizeDialog(CleanRaw.IsEnabled) { Owner = this };
             bool ok = dlg.ShowDialog() == true;
             PhotoGrid.Focus();
             if (!ok) return;
             bool raw = dlg.CleansRaw, delete = dlg.Deletes;
             string rejected = RejectPath;
-            if (delete && !ConfirmForever(rejected, raw ? "\n\nDas gilt auch für die RAW-Dateien, die der RAW-Cleanup gleich dorthin verschiebt." : "")) return;
             // After a cancelled or failed cleanup nothing is deleted.
             if (raw && !await CleanUpRaw()) return;
             if (!delete) return;
@@ -1399,7 +1503,7 @@ namespace PhotoSorter
             string root = BaseFolder;
             if (root == null) return;
             if (IsAroundWindows(root)) return;
-            bool sure = new ConfirmDialog("Alles in den Hauptordner?", "Hauptordner: " + root,
+            bool sure = new ConfirmDialog("Alles in den Hauptordner?",
                 "Alle Dateien aus allen Unterordnern kommen direkt in den Hauptordner, und die Ordner werden aufgelöst. Deine ganze Sortierung geht damit verloren, auch „" + RejectName + "“ und „" + FavoriteName + "“.\n\nStrg+Z macht es rückgängig, aber nur bis du das Programm schließt.",
                 "Alles zurücksetzen") { Owner = this }.ShowDialog() == true;
             PhotoGrid.Focus();
@@ -1450,7 +1554,7 @@ namespace PhotoSorter
             UpdateInfo();
             if (!FileOps.Same(folder, root)) return;
             if (all.All(p => p.Taken == null)) { ShowToast("Kein Bild in diesem Ordner hat ein Aufnahmedatum (EXIF).", false); return; }
-            GroupDateDialog dlg = new GroupDateDialog(root, all) { Owner = this };
+            GroupDateDialog dlg = new GroupDateDialog(all) { Owner = this };
             bool ok = dlg.ShowDialog() == true;
             PhotoGrid.Focus();
             if (!ok) return;
@@ -1566,7 +1670,12 @@ namespace PhotoSorter
             if (history.Count == 0) { UpdateInfo(); return; }
             Operation last = history.Pop();
             op = await Run(() => FileOps.Undo(last));
-            foreach (KeyValuePair<string, int> p in last.Numbered.Where(p => Directory.Exists(p.Key))) settings.AddNumber(p.Key, p.Value);
+            foreach (KeyValuePair<string, int> p in last.Numbered.Where(p => Directory.Exists(p.Key)))
+            {
+                // The number may belong to another folder by now.
+                bool taken = BaseFolder != null && Targets.Any(t => t.Number == p.Value && !FileOps.Same(t.FullPath, p.Key));
+                settings.AddNumber(p.Key, taken ? 0 : p.Value);
+            }
             string show = FollowFolders(op);
             List<string> finished = last.Reopened.Where(p => Directory.Exists(p) && !settings.DoneFolders.Any(d => FileOps.Same(d, p))).ToList();
             if (finished.Count > 0) { settings.DoneFolders.AddRange(finished); SaveSettings(); }
@@ -1581,15 +1690,10 @@ namespace PhotoSorter
 
         void RefreshTargets()
         {
-            List<Target> targets = Targets;
             // Folders that vanished outside the app must not keep a number or block their name.
-            targets.RemoveAll(t => t.Number < 1 || t.Number > 9 || IsSpecial(t.Name) || (Directory.Exists(home) && !Directory.Exists(Path.Combine(home, t.Name))));
-            targets.Sort((a, b) => a.Number.CompareTo(b.Number));
-            foreach (Target t in targets)
-            {
-                t.Key = t.Number.ToString();
-                t.FullPath = Path.Combine(home, t.Name);
-            }
+            if (home != null && Directory.Exists(home))
+                foreach (FolderTargets f in KeyLists)
+                    f.Targets.RemoveAll(t => t.Number < 1 || t.Number > 9 || IsSpecial(t.Name) || !Directory.Exists(Path.Combine(f.Folder, t.Name)));
             ShowKeys();
         }
 
@@ -1711,7 +1815,7 @@ namespace PhotoSorter
         }
 
         /// <summary>
-        /// The keys belong to the subfolders of the marked folder. Without one: of the open folder. A folder whose subfolders have no keys keeps the
+        /// The keys belong to all folders below the marked folder. Without one: of the open folder. A folder whose subfolders have no keys keeps the
         /// keys of its parent, so that sorting can go on there. The same applies inside __ToDelete.
         /// </summary>
         string HomeOf(string path)
@@ -1767,7 +1871,7 @@ namespace PhotoSorter
         async void NewFolderIn(string parent, bool offerMove)
         {
             List<PhotoItem> items = offerMove ? Selected() : new List<PhotoItem>();
-            NewFolderDialog dlg = new NewFolderDialog(parent, NamesIn(parent), items.Count) { Owner = this };
+            NewFolderDialog dlg = new NewFolderDialog(NamesIn(parent), items.Count) { Owner = this };
             bool ok = dlg.ShowDialog() == true;
             PhotoGrid.Focus();
             string name = dlg.FolderName;
@@ -1812,6 +1916,7 @@ namespace PhotoSorter
         string FollowFolders(Operation op)
         {
             string show = folder;
+            List<Target> before = Targets;
             foreach (Step s in op.Steps.Where(s => s.IsFolder))
             {
                 settings.FolderMoved(s.From, s.To);
@@ -1819,6 +1924,11 @@ namespace PhotoSorter
                 if (FileOps.IsInside(clickedFolder, s.From)) clickedFolder = s.To + clickedFolder.Substring(s.From.Length);
                 if (FileOps.IsInside(home, s.From)) home = s.To + home.Substring(s.From.Length);
             }
+            // A folder that comes in never takes a key away from one that already had it.
+            if (BaseFolder != null)
+                foreach (FolderTargets f in KeyLists)
+                    f.Targets.RemoveAll(t => !before.Contains(t) && before.Any(b => b.Number == t.Number && KeyLists.Any(l => l.Targets.Contains(b)))
+                        && op.Steps.Any(s => s.IsFolder && FileOps.IsInside(Path.Combine(f.Folder, t.Name), s.To)));
             RefreshTargets();
             return show;
         }
@@ -1827,13 +1937,13 @@ namespace PhotoSorter
         async void AskAndDeleteForever(string path)
         {
             if (BaseFolder != null && FileOps.IsInside(BaseFolder, path)) { ShowToast("Darin liegt der Hauptordner. Hebe zuerst die Markierung auf (H).", false); return; }
-            if (ConfirmForever(path, "")) await DeleteForever(path);
+            if (ConfirmForever()) await DeleteForever(path);
         }
 
-        bool ConfirmForever(string path, string more)
+        bool ConfirmForever()
         {
-            bool sure = new ConfirmDialog("Ordner endgültig löschen?", path,
-                "Soll „" + RejectName + "“ mit allen Dateien und Ordnern darin endgültig gelöscht werden?" + more + "\n\nDie Dateien kommen nicht in den Papierkorb, und Strg+Z holt sie nicht zurück.",
+            bool sure = new ConfirmDialog("Ordner endgültig löschen?",
+                "Soll „" + RejectName + "“ mit allen Dateien und Ordnern darin endgültig gelöscht werden?\n\nDie Dateien kommen nicht in den Papierkorb, und Strg+Z holt sie nicht zurück.",
                 "Ja", "Nein") { Owner = this }.ShowDialog() == true;
             PhotoGrid.Focus();
             return sure;
@@ -1883,8 +1993,9 @@ namespace PhotoSorter
             if (problem != null) { ShowToast(problem, false); return; }
             if (FileOps.IsInside(folder, path))
             {
-                ViewGrid.IsChecked = true; // like a click on the parent folder
-                OpenFolder(Path.GetDirectoryName(path));
+                // Like a click on the parent folder: the keys are about folders from here on.
+                ShowFolder(Path.GetDirectoryName(path));
+                ScrollToFolder(Path.GetDirectoryName(path));
             }
             List<KeyValuePair<string, int>> numbered = settings.NumberedInside(path);
             ChangeFolder(delegate
@@ -1987,6 +2098,11 @@ namespace PhotoSorter
             if (reference || (CanBeReference(n.FullPath) && !marked))
                 AddMenu(m, reference ? "Referenzordner-Markierung entfernen" : "Als Referenzordner markieren", FileOps.Same(n.FullPath, folder ?? "") ? "R" : "", true, delegate { MarkReference(reference ? null : n.FullPath); });
             AddMenu(m, n.IsDone ? "Erledigt-Markierung entfernen" : "Als erledigt markieren", FileOps.Same(n.FullPath, folder ?? "") ? "E" : "", true, delegate { ToggleDone(n.FullPath); });
+            if (!FileOps.Same(n.FullPath, mainFolder) && !marked)
+            {
+                if (CanHaveKey(n.FullPath)) AddKeyMenu(m, n.FullPath);
+                else if (!n.IsSystem && !n.IsSortedOut) AddMenu(m, "Zifferntaste (nur für Ordner im Hauptordner)", "", false, null);
+            }
             m.Items.Add(new Separator());
             AddMenu(m, "Neuer Unterordner …", FileOps.Same(n.FullPath, folder ?? "") ? "N" : "", true, delegate { NewFolderIn(n.FullPath, false); });
             if (!FileOps.Same(n.FullPath, mainFolder))
@@ -1995,28 +2111,33 @@ namespace PhotoSorter
                 AddMenu(m, "Ordner auflösen", FileOps.Same(n.FullPath, folder ?? "") ? "X" : "", true, delegate { DissolveFolder(n.FullPath); });
                 AddMenu(m, "Ordner löschen", FileOps.Same(n.FullPath, folder ?? "") ? "Entf" : "", true, delegate { DeleteFolder(n.FullPath); });
             }
-            string parent = Path.GetDirectoryName(n.FullPath.TrimEnd('\\'));
-            bool automatic = IsSpecial(n.Name);
-            if (!FileOps.Same(n.FullPath, mainFolder) && !automatic)
-            {
-                // With a marked main folder only its own subfolders can use a key.
-                if (BaseFolder != null && !FileOps.Same(parent, BaseFolder.TrimEnd('\\'))) AddMenu(m, "Zifferntaste (nur für Unterordner des Hauptordners)", "", false, null);
-                else AddKeyMenu(m, n.FullPath);
-            }
             m.Items.Add(new Separator());
             AddMenu(m, "Im Windows-Explorer öffnen", "", true, delegate { Process.Start("explorer.exe", "\"" + n.FullPath + "\""); });
         }
 
+        /// <summary>All folders that share the keys 1 to 9 with this one.</summary>
+        List<Target> KeysBeside(string path)
+        {
+            if (BaseFolder != null) return Targets;
+            string parent = Path.GetDirectoryName(path);
+            List<Target> list = settings.TargetsOf(parent).Where(t => t.Number >= 1 && t.Number <= 9).ToList();
+            foreach (Target t in list) t.FullPath = Path.Combine(parent, t.Name);
+            return list;
+        }
+
+        /// <summary>With a main folder the way from there, because names can be there several times.</summary>
+        string KeyName(Target t) { return BaseFolder == null ? t.Name : t.FullPath.Substring(BaseFolder.TrimEnd('\\').Length + 1); }
+
         void AddKeyMenu(ContextMenu m, string path)
         {
-            List<Target> list = settings.TargetsOf(Path.GetDirectoryName(path));
-            Target own = list.Find(t => FileOps.Same(t.Name, Path.GetFileName(path)) && t.Number >= 1 && t.Number <= 9);
+            List<Target> list = KeysBeside(path);
+            Target own = list.Find(t => FileOps.Same(t.FullPath, path));
             MenuItem keys = new MenuItem { Header = new TextBlock { Text = "Zifferntaste" }, InputGestureText = own == null ? "" : own.Number.ToString() };
             for (int i = 1; i <= 9; i++)
             {
                 int number = i;
                 Target other = list.Find(t => t.Number == number);
-                MenuItem item = new MenuItem { Header = new TextBlock { Text = number.ToString() }, InputGestureText = other == null ? "frei" : other == own ? "✓" : other.Name, IsEnabled = other == null || other != own };
+                MenuItem item = new MenuItem { Header = new TextBlock { Text = number.ToString() }, InputGestureText = other == null ? "frei" : other == own ? "✓" : KeyName(other), IsEnabled = other == null || other != own };
                 item.Click += delegate { AssignKey(path, number); };
                 keys.Items.Add(item);
             }
@@ -2032,15 +2153,20 @@ namespace PhotoSorter
         /// <summary>Keys are only given by the user. A key that another folder has moves to this one. 0 removes the key.</summary>
         public void AssignKey(string path, int number)
         {
+            if (BaseFolder != null && !CanHaveKey(path)) return;
             string parent = Path.GetDirectoryName(path), name = Path.GetFileName(path);
+            Target before = number == 0 ? null : KeysBeside(path).Find(t => t.Number == number && !FileOps.Same(t.FullPath, path));
+            string beforeName = before == null ? null : KeyName(before);
             List<Target> list = settings.TargetsOf(parent);
-            Target before = number == 0 ? null : list.Find(t => t.Number == number && !FileOps.Same(t.Name, name));
             list.RemoveAll(t => FileOps.Same(t.Name, name) || t == before);
+            // With a main folder the number is unique below it.
+            if (BaseFolder != null && number > 0)
+                foreach (FolderTargets f in KeyLists) f.Targets.RemoveAll(t => t.Number == number);
             Settings.Place(list, name, number);
             if (folder != null) home = HomeOf(folder);
             RefreshTargets();
             SaveSettings();
-            ShowToast(number == 0 ? "„" + name + "“ hat keine Zifferntaste mehr." : "Taste " + number + ": „" + name + "“" + (before == null ? "" : " (bisher „" + before.Name + "“)"), false);
+            ShowToast(number == 0 ? "„" + name + "“ hat keine Zifferntaste mehr." : "Taste " + number + ": „" + name + "“" + (before == null ? "" : " (bisher „" + beforeName + "“)"), false);
         }
 
         /// <summary>Marks a folder as finished or removes the mark. It is only a note for the user and changes nothing else.</summary>
@@ -2531,6 +2657,12 @@ namespace PhotoSorter
             e.Handled = HandleKey(e.Key, mod);
         }
 
+        /// <summary>1 to 9, otherwise 0.</summary>
+        static int DigitOf(Key key) { return key >= Key.D1 && key <= Key.D9 ? key - Key.D0 : key >= Key.NumPad1 && key <= Key.NumPad9 ? key - Key.NumPad0 : 0; }
+
+        /// <summary>The user is at the folders and the open one can have a key. Elsewhere, also at the main folder, a digit moves the files.</summary>
+        bool CanAssignByKey { get { return folder != null && FileOps.Same(folder, clickedFolder ?? "") && !FileOps.Same(folder, mainFolder) && CanHaveKey(folder) && !IsSortedOut(folder); } }
+
         /// <summary>Returns true if the key was used.</summary>
         public bool HandleKey(Key key, ModifierKeys mod)
         {
@@ -2540,6 +2672,13 @@ namespace PhotoSorter
             if (mod == ModifierKeys.None && (key == Key.Up || key == Key.Down) && folder != null && (Tree.IsKeyboardFocusWithin || FileOps.Same(folder, clickedFolder ?? "")))
             {
                 StepFolder(key == Key.Down ? 1 : -1);
+                return true;
+            }
+            if (mod == ModifierKeys.None && DigitOf(key) > 0 && CanAssignByKey)
+            {
+                // The same key again takes it away, like H, R and E.
+                Target own = KeysBeside(folder).Find(t => FileOps.Same(t.FullPath, folder));
+                AssignKey(folder, own != null && own.Number == DigitOf(key) ? 0 : DigitOf(key));
                 return true;
             }
             // Any other key than these is about files, so the delete key is as well from then on.
@@ -2639,7 +2778,7 @@ namespace PhotoSorter
                 return true;
             }
             if (key == Key.Delete) { DeleteSelection(); return true; }
-            int number = key >= Key.D1 && key <= Key.D9 ? key - Key.D0 : key >= Key.NumPad1 && key <= Key.NumPad9 ? key - Key.NumPad0 : 0;
+            int number = DigitOf(key);
             Target numbered = number == 0 ? null : Targets.Find(t => t.Number == number);
             if (numbered != null) { MoveToTarget(numbered); return true; }
             return false;

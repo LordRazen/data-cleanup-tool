@@ -8,8 +8,8 @@ Fotos und Videos schnell durchsehen, drehen, umbenennen und in Ordner einsortier
 
 1. Ordner öffnen oder ins Fenster ziehen.
 2. Bild ansehen, mit Leertaste groß.
-3. Mit **N** oder per Rechtsklick auf einen Ordner („Neuer Unterordner“) eigene Unterordner erstellen. Per Rechtsklick auf einen Ordner, „Zifferntaste“, gibst du ihm eine Taste von 1 bis 9. Sie steht neben dem Namen und bleibt immer gleich, auch nach einem Neustart.
-4. Zifferntaste drücken oder Dateien auf den Ordner ziehen. Das nächste Bild erscheint.
+3. Mit **N** oder per Rechtsklick auf einen Ordner („Neuer Unterordner“) eigene Unterordner erstellen. Klicke einen Ordner an und drücke eine Zahl von 1 bis 9, dann ist das seine Taste (geht auch per Rechtsklick, „Zifferntaste“). Hatte sie schon ein anderer Ordner, wechselt sie. Sie steht neben dem Namen und bleibt immer gleich, auch nach einem Neustart.
+4. Bild anklicken, Zifferntaste drücken oder Dateien auf den Ordner ziehen. Das nächste Bild erscheint.
 
 Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum Bild.
 
@@ -20,9 +20,9 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 - Die Zahl in Klammern ist die Anzahl der Dateien direkt im Ordner.
 - **Löschen:** Leere Ordner werden gelöscht, Ordner mit Dateien kommen nach `__ToDelete`. Klickst du links auf einen Ordner und drückst Entf, wird der **Ordner** gelöscht, auch wenn Bilder darin sind. Sobald du ein Bild anklickst oder mit den Tasten arbeitest, gilt Entf wieder für die Bilder. Unten in der Statuszeile steht „Entf löscht den Ordner“, solange der Ordner gemeint ist.
 - **`__ToDelete` leeren:** Ordner links anklicken und Entf drücken (oder Rechtsklick, „Ordner löschen“). Nach der Rückfrage mit „Ja“ ist er mit allem darin **endgültig** gelöscht, ohne Papierkorb und ohne Strg+Z.
-- **Hauptordner:** Rechtsklick auf einen Ordner, „Als Hauptordner markieren“. Seine Zeile ist grün hinterlegt und trägt das Zeichen „Haupt“. Alle Ordner darüber und daneben werden grau, die daneben klappen zu. Du kannst sie jederzeit wieder aufklappen. Die Zifferntasten gehören dann zu seinen Unterordnern, und `_BestOf`, `_Videos`, `_RAW` (im Baum blau) und `__ToDelete` (grau, mit allen Ordnern darin, auch `Doublets` und `Sonstiges`) entstehen in ihm, egal welchen Ordner du gerade ansiehst. Ohne Markierung ist der oberste geöffnete Ordner der Hauptordner.
+- **Hauptordner:** Rechtsklick auf einen Ordner, „Als Hauptordner markieren“. Seine Zeile ist grün hinterlegt und trägt das Zeichen „Haupt“. Alle Ordner darüber und daneben werden grau, die daneben klappen zu. Du kannst sie jederzeit wieder aufklappen. Die Zifferntasten 1 bis 9 kannst du dann allen Ordnern darin geben, auch tiefer liegenden (nicht den blauen und grauen), und sie gelten überall, und `_BestOf`, `_Videos`, `_RAW` (im Baum blau) und `__ToDelete` (grau, mit allen Ordnern darin, auch `Doublets` und `Sonstiges`) entstehen in ihm, egal welchen Ordner du gerade ansiehst. Ohne Markierung ist der oberste geöffnete Ordner der Hauptordner.
 - **Neuer Unterordner** (N oder Rechtsklick) legt den neuen Ordner immer im gerade gewählten Ordner an.
-- **Ordner auflösen** (X oder Rechtsklick) verschiebt alles aus dem gewählten Ordner in den Ordner darüber und löscht den leeren Ordner. Danach siehst du den Ordner darüber als Raster. Unterordner ziehen als Ganzes mit um. Gleiche Namen bekommen eine Nummer. Der Ordner darüber bleibt nur dann erledigt, wenn beide Ordner erledigt waren. Strg+Z macht es rückgängig.
+- **Ordner auflösen** (X oder Rechtsklick) verschiebt alles aus dem gewählten Ordner in den Ordner darüber und löscht den leeren Ordner. Danach siehst du den Ordner darüber als Raster und bist in der Ordnerauswahl, als hättest du ihn angeklickt. Unterordner ziehen als Ganzes mit um. Gleiche Namen bekommen eine Nummer. Der Ordner darüber bleibt nur dann erledigt, wenn beide Ordner erledigt waren. Strg+Z macht es rückgängig.
 - **Tasten:** Ohne Hauptordner: Sie gelten für die Unterordner des gewählten Ordners. Haben diese keine Tasten, bleiben die Tasten der Ordner daneben aktiv.
 - **Rechtsklick:** neuer Unterordner, umbenennen, auflösen, löschen, Zifferntaste zuweisen oder entfernen.
 
@@ -36,7 +36,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | I | Initialisierung starten (Auswahl der Funktionen öffnet sich) |
 | F | Finalisierung starten (Auswahl der Funktionen öffnet sich) |
 | S | ähnliche Bilder zum ausgewählten Bild suchen |
-| 1 bis 9 | in deine Ordner verschieben |
+| 1 bis 9 | Bilder in deine Ordner verschieben. Direkt nach einem Klick auf einen Ordner (oder Esc im Raster): dem Ordner diese Taste geben, nochmal dieselbe Zahl nimmt sie weg |
 | Entf | Bilder oder den angeklickten Ordner löschen: verschiebt nach `__ToDelete`. Auf `__ToDelete` selbst: nach Rückfrage endgültig löschen |
 | B | Favorit: Kopie in `_BestOf`, wie der Stern auf dem Bild |
 | Strg+R / Strg+L | Bild in der Anzeige nach rechts / links drehen |
@@ -77,7 +77,7 @@ Der Stern oben rechts auf jedem Bild legt eine Kopie in den Unterordner `_BestOf
 
 ## Funktionen
 
-Die Funktionen links unten stehen in zwei Bereichen, darüber liegt der Bereich „Ordner“. Ein Klick auf die Überschrift klappt einen Bereich auf oder zu, das bleibt gespeichert. So bekommen die anderen mehr Platz. Ist das Fenster zu niedrig für alle Funktionen, erreichst du die unteren mit dem Mausrad.
+Die Funktionen links unten stehen in zwei Bereichen, darüber liegt der Bereich „Ordner“. Ein Klick auf die Überschrift klappt einen Bereich mit einer kurzen Animation auf oder zu, das bleibt gespeichert. So bekommen die anderen mehr Platz. Ist das Fenster zu niedrig für alle Funktionen, erreichst du die unteren mit dem Mausrad.
 
 Alle Funktionen links unten brauchen einen Hauptordner. Solange keiner markiert ist, sind sie ausgegraut. Klicke einen Ordner an und drücke **H**, das geht auch mit dem obersten.
 
@@ -108,7 +108,7 @@ Der Button links unten oder die Taste **I** führt mehrere Funktionen nacheinand
 Gedacht für den Schluss, wenn alle Bilder sortiert sind. Funktioniert wie die Initialisierung: Der Button links unter „Funktionsgruppen“ oder die Taste **F** öffnet die Auswahl. Sie ist aktiv, sobald es im Hauptordner `_RAW` oder `__ToDelete` gibt.
 
 1. **RAW-Cleanup** (siehe unten)
-2. **`__ToDelete` endgültig löschen:** der ganze Ordner mit allem darin, auch mit den RAW-Dateien aus Schritt 1. Davor kommt eine Rückfrage mit Ja / Nein. Bei „Nein“ passiert gar nichts, auch kein RAW-Cleanup. Gelöschtes liegt nicht im Papierkorb, und Strg+Z holt es nicht zurück.
+2. **`__ToDelete` endgültig löschen:** der ganze Ordner mit allem darin, auch mit den RAW-Dateien aus Schritt 1. Es kommt keine weitere Rückfrage. Gelöschtes liegt nicht im Papierkorb, und Strg+Z holt es nicht zurück.
 
 Willst du die RAW-Dateien vorher noch ansehen, nimm beim zweiten Punkt den Haken weg.
 

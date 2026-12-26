@@ -121,7 +121,7 @@
                     <ToggleButton x:Name="MainHead" Style="{StaticResource SectionHead}" Content="Hauptordner-Funktionen" IsChecked="True" Click="OnSection">
                         <ToggleButton.ToolTip><c:Tip Title="Hauptordner-Funktionen" Text="Sortieren und räumen den Hauptordner auf.&#10;Sie werden erst aktiv, wenn ein Hauptordner bestimmt ist: Ordner anklicken und H drücken, oder per Rechtsklick.&#10;Ein Klick auf die Überschrift klappt den Bereich auf oder zu." /></ToggleButton.ToolTip>
                     </ToggleButton>
-                    <StackPanel x:Name="MainSection" Margin="8,4,12,12" Visibility="{Binding IsChecked, ElementName=MainHead, Converter={StaticResource BoolToVis}}">
+                    <Border x:Name="MainSection" ClipToBounds="True"><StackPanel Margin="8,4,12,12" VerticalAlignment="Top">
                     <TextBlock x:Name="BaseHint" Text="Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="8,8,4,4" Visibility="Collapsed" />
                     <TextBlock Style="{StaticResource ClusterHead}" Text="Funktionsgruppen" />
                     <Button x:Name="Initializer" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnInitialize">
@@ -211,18 +211,18 @@
                             <TextBlock Text="Alles in den Hauptordner" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
-                    </StackPanel>
+                    </StackPanel></Border>
                     <ToggleButton x:Name="ReferenceHead" Style="{StaticResource SectionHead}" Content="Referenz-Ordner-Funktionen" IsChecked="True" Click="OnSection">
                         <ToggleButton.ToolTip><c:Tip Title="Referenz-Ordner-Funktionen" Text="Vergleichen den Hauptordner mit einem Referenzordner, zum Beispiel deinem fertigen Fotoarchiv. Der Referenzordner bleibt unverändert.&#10;Sie werden erst aktiv, wenn ein Hauptordner und ein Referenzordner bestimmt sind: Ordner anklicken und H oder R drücken, oder per Rechtsklick. Liegt der Referenzordner woanders, öffne ihn zuerst mit „Ordner öffnen“ und drücke dort R. Er bleibt danach gemerkt.&#10;Ein Klick auf die Überschrift klappt den Bereich auf oder zu." /></ToggleButton.ToolTip>
                     </ToggleButton>
-                    <StackPanel x:Name="ReferenceSection" Margin="8,4,12,12" Visibility="{Binding IsChecked, ElementName=ReferenceHead, Converter={StaticResource BoolToVis}}">
+                    <Border x:Name="ReferenceSection" ClipToBounds="True"><StackPanel Margin="8,4,12,12" VerticalAlignment="Top">
                     <Button x:Name="FindInReference" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnFindInReference">
                         <DockPanel>
                             <TextBlock Text="&#xE8F1;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBlock Text="Doubletten im Referenzordner" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
-                    </StackPanel>
+                    </StackPanel></Border>
                 </StackPanel>
                 </ScrollViewer>
             </Border>

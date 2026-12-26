@@ -46,8 +46,6 @@ namespace PhotoSorter.Dialogs
             InitializeComponent();
             ShellInterop.UseDarkTitleBar(this);
             Heading.Text = "Ähnlich wie „" + start.Name + "“";
-            Place.Text = "Neuer Ordner in " + parent;
-            Place.ToolTip = parent;
             Found.ItemsSource = shown;
             Bar.Maximum = Math.Max(1, this.photos.Count);
             Input.Text = Suggestion(parent);

@@ -10,12 +10,10 @@ namespace PhotoSorter.Dialogs
     /// <summary>Lets the user choose which functions run one after another. All are ticked at first.</summary>
     public partial class InitializeDialog : Window
     {
-        public InitializeDialog(string root)
+        public InitializeDialog()
         {
             InitializeComponent();
             Core.ShellInterop.UseDarkTitleBar(this);
-            Place.Text = "Hauptordner: " + root;
-            Place.ToolTip = root;
         }
 
         public InitSteps Chosen

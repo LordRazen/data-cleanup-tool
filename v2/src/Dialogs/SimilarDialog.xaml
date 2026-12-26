@@ -37,7 +37,6 @@
             </DockPanel>
         </StackPanel>
         <StackPanel Grid.Row="3" Margin="0,10,0,0">
-            <TextBlock x:Name="Place" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
             <TextBox x:Name="Input" Tag="Name des neuen Ordners, zum Beispiel Urlaub" FontSize="14" TextChanged="OnTextChanged" />
             <TextBlock x:Name="Problem" Foreground="{StaticResource Danger}" TextWrapping="Wrap" MinHeight="18" Margin="0,6" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

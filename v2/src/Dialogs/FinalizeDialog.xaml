@@ -3,8 +3,7 @@
         Title="Finalisierung" Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Background="{StaticResource Panel}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
     <StackPanel Margin="22,18,22,20">
-        <TextBlock Text="Finalisierung" FontSize="17" FontWeight="SemiBold" />
-        <TextBlock x:Name="Place" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,4,0,12" />
+        <TextBlock Text="Finalisierung" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12" />
         <TextBlock Text="Führt die angehakten Funktionen nacheinander aus:" Margin="0,0,0,8" />
         <TextBlock Style="{StaticResource ClusterHead}" Text="Cleanup" Margin="0,9,0,2" />
         <CheckBox x:Name="Raw" IsChecked="True" Click="OnTick" Margin="0,5">
@@ -19,7 +18,7 @@
                 <TextBlock Text="__ToDelete endgültig löschen" VerticalAlignment="Center" />
             </StackPanel>
         </CheckBox>
-        <TextBlock Text="Der RAW-Cleanup lässt sich mit Strg+Z rückgängig machen, das endgültige Löschen nicht." TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,12,0,14" />
+        <TextBlock Text="Gelöschtes ist sofort weg, auch die RAW-Dateien aus dem RAW-Cleanup: ohne Papierkorb und ohne Strg+Z." TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,12,0,14" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Abbrechen" IsCancel="True" Margin="0,0,8,0" />
             <Button x:Name="Ok" Style="{StaticResource Primary}" Content="Ausführen" IsDefault="True" Click="OnOk" />
