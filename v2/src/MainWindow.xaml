@@ -349,6 +349,9 @@
                 <Grid>
                     <TextBlock x:Name="PreviewHint" Text="Kein Bild ausgewählt" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <Image x:Name="Preview" Margin="6" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality" Cursor="Hand" ToolTip="Groß anzeigen" MouseLeftButtonUp="OnPreviewClick" />
+                    <!-- Plays a selected video without sound. Invisible until it really runs, the picture stands behind it. -->
+                    <MediaElement x:Name="PreviewPlayer" Margin="6" LoadedBehavior="Manual" UnloadedBehavior="Manual" IsMuted="True" StretchDirection="DownOnly" Visibility="Collapsed" Cursor="Hand" ToolTip="Groß und mit Ton abspielen"
+                                  MouseLeftButtonUp="OnPreviewClick" MediaOpened="OnPreviewOpened" MediaEnded="OnPreviewEnded" MediaFailed="OnPreviewFailed" />
                     <Button x:Name="PreviewPlay" Style="{StaticResource Icon}" Content="&#xE768;" FontSize="22" Width="60" Height="60" Background="#C0161617" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Focusable="False" ToolTip="Video abspielen" Click="OnPreviewPlay" />
                 </Grid>
             </Border>

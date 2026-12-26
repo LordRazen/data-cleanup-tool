@@ -351,6 +351,13 @@ try {
     Invoke-Handler 'OnTreeDrop' $tree (New-Drop 'PhotoSorterFolder' (Join-Path $photos 'Handy') (Get-Visual (Get-Node 'Familie'))); Wait-Ui 300
     Assert-That 'Folder cannot go into itself' (Test-Path (Join-Path $photos 'Handy\Familie'))
     [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path (Join-Path $photos 'Familie\IMG_0001.jpg') }; Wait-Ui 300
+    # E in the single view: grid, and the arrows are about folders. Taking the mark away changes neither.
+    (Get-Node 'Freunde').IsSelected = $true; Wait-Ui 200; (Get-Node 'Familie').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }; $w.SelectIndex(0); if ((Get-Node 'Familie').IsDone) { [void]$w.HandleKey('E', $none) }
+    $w.FindName('ViewSingle').IsChecked = $true; Wait-Ui 300; [void]$w.HandleKey('Left', $none); [void]$w.HandleKey('E', $none); Wait-Ui 300
+    $e1 = $w.FindName('ViewGrid').IsChecked -and $grid.SelectedItems.Count -eq 0 -and (Get-Node 'Familie').IsDone; [void]$w.HandleKey('Down', $none); Wait-Ui 300
+    Assert-That 'E leads to the grid and to the folders, the next arrow opens the next folder' ($e1 -and (Get-Node 'Freunde').IsSelected); (Get-Node 'Familie').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }
+    $w.FindName('ViewSingle').IsChecked = $true; Wait-Ui 300; [void]$w.HandleKey('E', $none); Wait-Ui 200; Assert-That 'Removing the mark with E stays in the single view' ($w.FindName('ViewSingle').IsChecked -and -not (Get-Node 'Familie').IsDone)
+    [void]$w.HandleKey('E', $none); Wait-Ui 300
     Assert-That 'Undo folder move' (Test-Path (Join-Path $photos 'Familie\IMG_0001.jpg'))
     Assert-That 'Finished mark follows undo' (Get-Node 'Familie').IsDone; $w.ToggleDone((Join-Path $photos 'Familie')); Assert-That 'Finished mark is removed' (-not (Get-Node 'Familie').IsDone)
     $op = $ops::RenameFolder((Join-Path $photos 'Natur'), 'NATUR'); Assert-That 'Rename folder, case only' ((Get-ChildItem $photos).Name -ccontains 'NATUR')
@@ -967,9 +974,14 @@ try {
     if ($VideoFolder) {
         $vd = Join-Path $root 'vid'; Copy-Item $VideoFolder $vd -Recurse; $w.OpenRoot($vd); Wait-For { $grid.Items.Count -ge 2 }
         $pl = $w.FindName('Player'); $pl.Volume = 0; $idx = 0..($grid.Items.Count - 1)
-        $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'h264.mov' })); Wait-Ui 400
-        Assert-That 'Play button in the preview' ($w.FindName('PreviewPlay').Visibility -eq 'Visible'); Save-Shot $w '23-video-grid.png'
+        $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'h264.mov' })); $pp = $w.FindName('PreviewPlayer'); Wait-For { $pp.Position.TotalSeconds -gt 0.3 }; Save-Shot $w '23-video-grid.png'
+        Assert-That 'A selected video plays in the preview by itself, without sound' ($pp.HasVideo -and $pp.Position.TotalSeconds -gt 0.3 -and $pp.IsMuted -and $pp.Opacity -eq 1 -and $w.FindName('PreviewPlay').Visibility -eq 'Collapsed')
+        Wait-For { -not $pp.Source }; Assert-That 'At its end the picture and the play button are back' (-not $pp.Source -and $w.FindName('PreviewPlay').Visibility -eq 'Visible' -and $w.FindName('Preview').Source)
+        $w.SelectIndex(0); Wait-Ui 100; $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'h264.mov' })); Wait-For { $pp.Position.TotalSeconds -gt 0.1 }
+        [void]$w.HandleKey('Delete', $none); Wait-For { Test-Path (Join-Path $vd '__ToDelete\h264.mov') }; Assert-That 'A playing preview does not keep the file from being moved' (Test-Path (Join-Path $vd '__ToDelete\h264.mov'))
+        [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path (Join-Path $vd 'h264.mov') }; Wait-For { $grid.Items.Name -contains 'h264.mov' }; $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'h264.mov' })); Wait-Ui 400
         $w.FindName("PreviewPlay").RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-For { $pl.Position.TotalSeconds -gt 0.5 }
+        Assert-That 'Only one player runs in the single view' (-not $pp.Source)
         Assert-That 'Video plays' ($pl.HasVideo -and $pl.Position.TotalSeconds -gt 0.5); Save-Shot $w '24-video.png'
         Assert-That 'No turning while a video plays' (-not $w.FindName('RotateRight').IsEnabled)
         [void]$w.HandleKey('Escape', $none); Wait-Ui 200

@@ -42,7 +42,7 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 - Ein Klick auf einen Ordner führt immer in die Rasteransicht, auch beim schon geöffneten.
 - **Esc** im Raster hebt die Auswahl der Dateien auf und wechselt zum geöffneten Ordner (`clickedFolder`). Im Einzelbild führt Esc zuerst ins Raster, im Vollbild beendet es zuerst das Vollbild.
 - **Pfeil hoch/runter** nach einem Klick auf einen Ordner oder Esc im Raster öffnet den nächsten sichtbaren Ordner im Baum, wie ein Klick (`StepFolder`, gilt solange `clickedFolder` gesetzt ist). Links/rechts oder ein Klick auf ein Bild: die Pfeile gelten wieder für Dateien.
-- **E** markiert den angezeigten Ordner als erledigt, nochmal E hebt es auf (auch im Kontextmenü). Das Ordnersymbol bekommt einen kleinen grünen Kreis mit Haken (`FolderNode.IsDone`), sonst ändert sich nichts. Bleibt gespeichert (`Settings.DoneFolders`), auch beim Verschieben und Umbenennen. Kommen neue Dateien direkt in den Ordner, verliert er die Markierung von selbst (`ReopenFolders`), Rückgängig stellt sie wieder her.
+- **E** markiert den angezeigten Ordner als erledigt, nochmal E hebt es auf (auch im Kontextmenü). Beim Markieren mit E geht die Ansicht ins Raster und der Fokus auf die Ordner, wie nach Esc (`LeaveFiles`), beim Aufheben nicht. Das Ordnersymbol bekommt einen kleinen grünen Kreis mit Haken (`FolderNode.IsDone`), sonst ändert sich nichts. Bleibt gespeichert (`Settings.DoneFolders`), auch beim Verschieben und Umbenennen. Kommen neue Dateien direkt in den Ordner, verliert er die Markierung von selbst (`ReopenFolders`), Rückgängig stellt sie wieder her.
 - Hinter jedem Ordnernamen steht die Anzahl der Dateien in Klammern.
 - Standardmäßig wird kein Ordner angelegt. Eigene Ordner erstellt der Nutzer per Button (N).
 - Ordner per Drag and Drop verschieben. Kontextmenü auf der ganzen Zeile: neuer Unterordner, umbenennen, auflösen, löschen, Zifferntaste, im Explorer öffnen. Die Zifferntaste steht direkt unter „Als erledigt markieren“. Eine Linie steht nach diesem Block (Haupt, Referenz, Erledigt, Zifferntaste) und vor der Explorer-Zeile. Die Taste steht nur beim gewählten Ordner dabei.
@@ -138,7 +138,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 
 ### 2.10 Videos
 
-- Abspielbar, mit Abspielknopf in der Vorschau. Im Einzelbild startet und pausiert ein Klick irgendwo auf das Video (`OnVideoClick`). Alle Videos haben ein Vorschaubild.
+- Starten von selbst (Autoplay): im Einzelbild mit Ton, im Raster einmal in der Vorschau rechts ohne Ton (`StartPreviewVideo`), danach stehen dort Standbild und Abspielknopf. Vor jeder Dateiänderung hält `StopVideo` beide an. Im Einzelbild startet und pausiert ein Klick irgendwo auf das Video (`OnVideoClick`). Alle Videos haben ein Vorschaubild.
 - Kann Windows ein Format nicht abspielen, Button zum Standardprogramm anbieten.
 
 ### 2.11 Start

@@ -553,6 +553,7 @@ namespace PhotoSorter
         {
             int version = ++previewVersion;
             StopVideo();
+            int stops = videoStops;
             PhotoItem item = current;
             BigStar.DataContext = item;
             BigStar.Visibility = item == null ? Visibility.Collapsed : Visibility.Visible;
@@ -611,6 +612,8 @@ namespace PhotoSorter
                 FixPanel.Visibility = Visibility.Visible;
             }
             if (IsSingle && !item.IsVideo) Big.Show(image);
+            // Not if something stopped all videos meanwhile: it is about to move the file.
+            if (!IsSingle && item.IsVideo && stops == videoStops) StartPreviewVideo(item);
 
             ShowDetails(item, details);
         }
@@ -732,8 +735,14 @@ namespace PhotoSorter
             SetPlaying(true);
         }
 
+        /// <summary>Counts the calls of StopVideo, so that a start prepared before one of them is dropped.</summary>
+        int videoStops;
+
+        /// <summary>Stops both players and frees their files.</summary>
         void StopVideo()
         {
+            videoStops++;
+            StopPreviewVideo();
             if (Player.Source == null) return;
             Player.Stop();
             Player.Close();
@@ -741,6 +750,36 @@ namespace PhotoSorter
             Player.Visibility = PlayerBar.Visibility = Visibility.Collapsed;
             SetPlaying(false);
         }
+
+        /// <summary>In the grid a selected video plays once in the preview, without sound.</summary>
+        void StartPreviewVideo(PhotoItem item)
+        {
+            PreviewPlayer.LayoutTransform = new RotateTransform(ImageTools.ShownTurns(item.FilePath) * 90);
+            PreviewPlayer.Opacity = 0;
+            PreviewPlayer.Visibility = Visibility.Visible;
+            PreviewPlayer.Source = new Uri(item.FilePath);
+            PreviewPlayer.Play();
+        }
+
+        void StopPreviewVideo()
+        {
+            if (PreviewPlayer.Source == null) return;
+            PreviewPlayer.Stop();
+            PreviewPlayer.Close();
+            PreviewPlayer.Source = null;
+            PreviewPlayer.Visibility = Visibility.Collapsed;
+            PreviewPlay.Visibility = current != null && current.IsVideo ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void OnPreviewOpened(object sender, RoutedEventArgs e)
+        {
+            if (PreviewPlayer.Source == null) return;
+            if (!PreviewPlayer.HasVideo) { StopPreviewVideo(); return; }
+            PreviewPlayer.Opacity = 1;
+            PreviewPlay.Visibility = PreviewHint.Visibility = Visibility.Collapsed;
+        }
+        void OnPreviewEnded(object sender, RoutedEventArgs e) { StopPreviewVideo(); }
+        void OnPreviewFailed(object sender, ExceptionRoutedEventArgs e) { StopPreviewVideo(); }
 
         void SetPlaying(bool on)
         {
@@ -2663,6 +2702,15 @@ namespace PhotoSorter
         /// <summary>The user is at the folders and the open one can have a key. Elsewhere, also at the main folder, a digit moves the files.</summary>
         bool CanAssignByKey { get { return folder != null && FileOps.Same(folder, clickedFolder ?? "") && !FileOps.Same(folder, mainFolder) && CanHaveKey(folder) && !IsSortedOut(folder); } }
 
+        /// <summary>From the files to the open folder: up, down, delete, F2 and the digits are about folders now.</summary>
+        void LeaveFiles()
+        {
+            PhotoGrid.UnselectAll();
+            PhotoGrid.Focus();
+            SetClickedFolder(folder);
+            ScrollToFolder(folder);
+        }
+
         /// <summary>Returns true if the key was used.</summary>
         public bool HandleKey(Key key, ModifierKeys mod)
         {
@@ -2701,11 +2749,7 @@ namespace PhotoSorter
             if (key == Key.Escape && fullscreen && !IsSingle) { SetFullscreen(false); return true; }
             if (key == Key.Escape && !IsSingle && folder != null)
             {
-                // From the files to the open folder: up, down, delete and F2 are about folders now.
-                PhotoGrid.UnselectAll();
-                PhotoGrid.Focus();
-                SetClickedFolder(folder);
-                ScrollToFolder(folder);
+                LeaveFiles();
                 return true;
             }
             if (key == Key.Escape) { ViewGrid.IsChecked = true; return true; }
@@ -2759,7 +2803,13 @@ namespace PhotoSorter
                 else MarkReference(folder);
                 return true;
             }
-            if (key == Key.E && folder != null) { ToggleDone(folder); return true; }
+            if (key == Key.E && folder != null)
+            {
+                ToggleDone(folder);
+                // Finished: on to the next folder.
+                if (settings.DoneFolders.Exists(p => FileOps.Same(p, folder))) { ViewGrid.IsChecked = true; LeaveFiles(); }
+                return true;
+            }
             if (key == Key.B) { FavoriteSelected(); return true; }
             if (key == Key.S) { OnGroupSimilar(null, null); return true; }
             if (key == Key.N) { if (folder != null) NewFolderIn(folder, true); return true; }

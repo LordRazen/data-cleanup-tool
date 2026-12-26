@@ -30,7 +30,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 |---|---|
 | H | gewählten Ordner als Hauptordner festlegen, nochmal H hebt es auf. Umschalt+H öffnet den Hauptordner |
 | R | gewählten Ordner als Referenzordner festlegen, nochmal R hebt es auf |
-| E | gewählten Ordner als erledigt markieren, nochmal E hebt es auf. Das Ordnersymbol bekommt einen kleinen grünen Haken. Kommen neue Dateien in den Ordner, verschwindet er von selbst |
+| E | gewählten Ordner als erledigt markieren, nochmal E hebt es auf. Beim Markieren öffnet sich das Raster, und du bist bei den Ordnern: Pfeil runter öffnet gleich den nächsten. Das Ordnersymbol bekommt einen kleinen grünen Haken. Kommen neue Dateien in den Ordner, verschwindet er von selbst |
 | N | neuen Ordner im gewählten Ordner erstellen. Sind mehrere Dateien markiert, werden sie gleich dorthin verschoben |
 | X | gewählten Ordner auflösen: Inhalt in den Ordner darüber verschieben, Ordner löschen |
 | I | Initialisierung starten (Auswahl der Funktionen öffnet sich) |
@@ -57,7 +57,7 @@ Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bilde
 
 ## Videos
 
-Ein Klick auf den Abspielknopf rechts in der Vorschau oder ein Doppelklick auf die Kachel spielt das Video ab. Im Einzelbild hält ein Klick auf das Video es an, ein weiterer spielt es weiter. Kennt Windows das Format nicht, öffnet ein Button es im Standardprogramm. Das betrifft vor allem iPhone-Videos in HEVC, dafür fehlt dann die „HEVC-Videoerweiterung“ aus dem Microsoft Store.
+Wählst du im Raster ein Video aus, läuft es rechts in der Vorschau von selbst einmal ab, ohne Ton. Ein Klick darauf oder ein Doppelklick auf die Kachel öffnet es groß, dort startet es sofort mit Ton. Im Einzelbild hält ein Klick auf das Video es an, ein weiterer spielt es weiter. Kennt Windows das Format nicht, öffnet ein Button es im Standardprogramm. Das betrifft vor allem iPhone-Videos in HEVC, dafür fehlt dann die „HEVC-Videoerweiterung“ aus dem Microsoft Store.
 
 ## Nach Kamera filtern
 
