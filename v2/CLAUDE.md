@@ -43,6 +43,7 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 - **Esc** im Raster hebt die Auswahl der Dateien auf und wechselt zum geöffneten Ordner (`clickedFolder`). Im Einzelbild führt Esc zuerst ins Raster, im Vollbild beendet es zuerst das Vollbild.
 - **Pfeil hoch/runter** nach einem Klick auf einen Ordner oder Esc im Raster öffnet den nächsten sichtbaren Ordner im Baum, wie ein Klick (`StepFolder`, gilt solange `clickedFolder` gesetzt ist). Links/rechts oder ein Klick auf ein Bild: die Pfeile gelten wieder für Dateien.
 - **E** markiert den angezeigten Ordner als erledigt, nochmal E hebt es auf (auch im Kontextmenü). Beim Markieren mit E geht die Ansicht ins Raster und der Fokus auf die Ordner, wie nach Esc (`LeaveFiles`), beim Aufheben nicht. Das Ordnersymbol bekommt einen kleinen grünen Kreis mit Haken (`FolderNode.IsDone`), sonst ändert sich nichts. Bleibt gespeichert (`Settings.DoneFolders`), auch beim Verschieben und Umbenennen. Kommen neue Dateien direkt in den Ordner, verliert er die Markierung von selbst (`ReopenFolders`), Rückgängig stellt sie wieder her.
+- **Überwachung:** Der ganze geöffnete Baum wird beobachtet (`FolderWatch`, `FoldersChanged`). Außerhalb angelegte, gelöschte oder umbenannte Ordner erscheinen von selbst, auch die Anzahlen. Verschwindet der angezeigte Ordner, öffnet sich der nächste vorhandene darüber. Während eigener Änderungen und offener Dialoge wartet es. Die Dateiliste in der Mitte liest nur F5 neu.
 - Hinter jedem Ordnernamen steht die Anzahl der Dateien in Klammern.
 - Standardmäßig wird kein Ordner angelegt. Eigene Ordner erstellt der Nutzer per Button (N).
 - Ordner per Drag and Drop verschieben. Kontextmenü auf der ganzen Zeile: neuer Unterordner, umbenennen, auflösen, löschen, Zifferntaste, im Explorer öffnen. Die Zifferntaste steht direkt unter „Als erledigt markieren“. Eine Linie steht nach diesem Block (Haupt, Referenz, Erledigt, Zifferntaste) und vor der Explorer-Zeile. Die Taste steht nur beim gewählten Ordner dabei.
@@ -88,7 +89,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 
 **Doubletten im Referenzordner:** vergleicht mit dem markierten Referenzordner (siehe 2.3). Verschoben werden Dateien aus dem Hauptordner (mit Unterordnern), die Byte für Byte gleich im Referenzordner (mit Unterordnern) liegen, egal welche älter ist. **Der Referenzordner wird nur gelesen.** Doubletten nur innerhalb des Hauptordners oder nur innerhalb der Referenz bleiben. `_BestOf` und `__ToDelete` im Hauptordner bleiben außen vor, `__ToDelete` zählt auch in der Referenz nicht. Liegt die Referenz im Hauptordner, wird sie dort ausgelassen. Verboten: der Hauptordner selbst, ein Ordner darum, aussortierte Ordner (`ReferenceProblem`). Führt ein zweiter Pfad (Verknüpfung, Netzwerk) zur selben Datei, bleibt sie (`ShellInterop.FileIdentity`). Ein Ordnerwechsel bricht diese Suche nicht ab. Der Pfad zum Original öffnet außerhalb des Baums den Explorer. Nicht Teil von „Initialisierung“.
 
-**iPhone-Original-Cleanup:** `IMG_1234` wird verschoben, wenn die bearbeitete Version `IMG_E1234` im selben (angezeigten) Ordner liegt. Nur Bilder, Endung egal. Bei verschiedener Aufnahmezeit (EXIF, über 1 min) oder leerer E-Datei bleibt das Original, weil sich die Nummern wiederholen. Rechts steht der anklickbare Pfad zur E-Version (Liste `data/doublets.txt`, ersatzweise Suche nach dem Namen). Technik: `EditedPairs`.
+**iPhone-Original-Cleanup:** `IMG_1234` wird verschoben, wenn die bearbeitete Version `IMG_E1234` im selben (angezeigten) Ordner liegt. Bild mit Bild und Video mit Video, Endung egal. Bei verschiedener Aufnahmezeit (EXIF, bei Videos `VideoFile.Taken` aus den Apple-Angaben, weil die normale Zeit den Zeitpunkt der Bearbeitung nennt; über 1 min) oder leerer E-Datei bleibt das Original, weil sich die Nummern wiederholen. Rechts steht der anklickbare Pfad zur E-Version (Liste `data/doublets.txt`, ersatzweise Suche nach dem Namen). Technik: `EditedPairs`.
 
 **JPG-Videos:** Videos mit Bild-Endung (`.jpg` usw.) im angezeigten Ordner bekommen die passende Endung, erkannt am Inhalt (`FileType.VideoExtension`). Nur der Name ändert sich. Falsch benannte Bilder und Videos mit anderer Video-Endung bleiben.
 
@@ -139,7 +140,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 ### 2.10 Videos
 
 - Starten von selbst (Autoplay): im Einzelbild mit Ton, im Raster einmal in der Vorschau rechts ohne Ton (`StartPreviewVideo`), danach stehen dort Standbild und Abspielknopf. Vor jeder Dateiänderung hält `StopVideo` beide an. Im Einzelbild startet und pausiert ein Klick irgendwo auf das Video (`OnVideoClick`). Alle Videos haben ein Vorschaubild.
-- Kann Windows ein Format nicht abspielen, Button zum Standardprogramm anbieten.
+- Kann Windows ein Format nicht abspielen, übernimmt ein installiertes VLC, auch für Vorschaubilder. Sonst Button zum Standardprogramm anbieten. Bei HEVC (`VideoFile.IsHevc`) den Grund nennen und die Erweiterung im Store zeigen.
 
 ### 2.11 Start
 
@@ -171,10 +172,11 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 
 ### 3.4 Videos
 
+- `Controls/VideoPlayer` spielt mit `MediaElement` oder, bei HEVC sofort und sonst nach einem Fehler, mit VLC (`Core/Vlc.cs`, `libvlc` 3 aus dem Programmordner von VLC, nichts wird mitgeliefert). VLC zeichnet in den Speicher, darum gibt es keine Überlagerungsprobleme. VLC dreht selbst, `VideoFrames` dreht dessen Bild für den Zwischenspeicher zurück. Ton aus geht über die Tonspur, weil die Lautstärke für das ganze Programm gelten würde.
 - `MediaElement` und `MediaPlayer` ignorieren die Drehangabe der Datei. Die Anzeige dreht selbst (`ImageTools.ShownTurns`).
 - Die Drehangabe steht als Matrix im Kopf der Videospur (`tkhd`), `VideoFile` liest sie nur.
 - Der Explorer liefert für iPhone-Videos kein Vorschaubild (Fehler 8004B200). Darum nimmt `VideoFrames` ein Bild aus der Wiedergabe, etwa 1 s je Video, in eigener Warteschlange.
-- Auf dem Rechner des Nutzers fehlt der HEVC-Decoder, seine Videos sind H.264 aus dem iPhone.
+- Auf dem Rechner des Nutzers fehlt Windows der HEVC-Decoder, VLC 3 ist installiert, seine Videos sind meist H.264 aus dem iPhone, die aus dem Kinomodus HEVC.
 
 ### 3.5 Drehen
 
@@ -210,6 +212,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | `src/Core/FileOps.cs` | Verschieben, Umbenennen, Rückgängig, Log |
 | `src/Core/ImageTools.cs`, `ExifTools.cs` | Laden, Details, Drehen, EXIF |
 | `src/Core/VideoFile.cs`, `VideoFrames.cs` | Drehangabe und Vorschaubilder aus Videos |
+| `src/Core/Vlc.cs`, `src/Controls/VideoPlayer.cs` | Videos abspielen, mit Windows oder VLC |
 | `src/Core/RawPreview.cs` | Vorschaubild aus RAW-Dateien |
 | `src/Core/PictureHash.cs` | ähnliche Bilder finden |
 | `src/Core/DuplicateSearch.cs`, `Originals.cs` | gleiche Dateien finden, Verweis zum Original |

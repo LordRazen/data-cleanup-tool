@@ -147,6 +147,14 @@ try {
         }
         Assert-That "Video header v$version is shown upright" $ok
     }
+    # iPhone videos: pairs by number, only of the same kind, checked with the time Apple writes into the file
+    function New-Clip($Name, $Time, $Format = 'avc1') { $bytes = { param($s) [Text.Encoding]::ASCII.GetBytes($s) }
+        $stsd = New-Box 'stsd' ([byte[]]((New-Object byte[] 12) + (& $bytes $Format) + (New-Object byte[] 20))); $trak = New-Box 'trak' (New-Box 'mdia' (New-Box 'minf' (New-Box 'stbl' $stsd)))
+        [IO.File]::WriteAllBytes((Join-Path $root $Name), [byte[]]((New-Box 'ftyp' (New-Object byte[] 8)) + (New-Box 'moov' ([byte[]]($trak + (New-Box 'meta' (& $bytes "com.apple.quicktime.creationdate $Time"))))))); Join-Path $root $Name }
+    $c1 = New-Clip 'IMG_3001.MOV' '2026-10-19T17:55:31+0900' 'hvc1'; $c2 = New-Clip 'IMG_E3001.MOV' '2026-10-19T17:55:31+0900'; $c3 = New-Clip 'IMG_E3002.MOV' '2024-01-02T03:04:05+0900'
+    $ep = [PhotoSorter.Core.EditedPairs]; Assert-That 'Edited videos: same capture time fits, another one does not' ($ep::Fits($c1, $c2) -and -not $ep::Fits($c1, $c3))
+    Assert-That 'Edited pairs are of the same kind' ((($ep::In((List 'a\IMG_1.x', 'a\IMG_3001.MOV', 'a\IMG_E3001.JPG', 'a\IMG_3001.HEIC', 'a\IMG_3002.MOV', 'a\IMG_E3002.mov')) | ForEach-Object { "$($_.Key)>$($_.Value)" }) -join ',') -eq 'a\IMG_3001.HEIC>a\IMG_E3001.JPG,a\IMG_3002.MOV>a\IMG_E3002.mov')
+    Assert-That 'HEVC is recognized' ([PhotoSorter.Core.VideoFile]::IsHevc($c1) -and -not [PhotoSorter.Core.VideoFile]::IsHevc($c2))
     Assert-That 'Only pictures can be turned' (-not $tools::CanRotate('x.MOV') -and -not $tools::CanRotate('x.avi') -and -not $tools::CanRotate('x.pdf') -and $tools::CanRotate('x.jpg') -and $tools::CanRotate('x.heic') -and $tools::CanRotate('x.arw'))
     Assert-That 'Invalid names rejected' ($ops::CheckName('a:b') -and $ops::CheckName('CON') -and $ops::CheckName('') -and -not $ops::CheckName('Oma am See'))
 
@@ -597,6 +605,13 @@ try {
     (Get-Node 'tief').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; Assert-That 'Search stays when changing the folder' ($grid.Items.Count -eq 2 -and $box2.Text -eq 'hund')
     $box2.Text = ''; Wait-For { (Get-Node 'search').CountText -eq ' (2)' }; Assert-That 'Without search all files count again' ((Get-Node 'search').CountText -eq ' (2)' -and (Get-Node 'Sued').CountText -eq ' (1)' -and -not (Get-Node 'Nord').HasHits)
 
+    # folders changed outside the program
+    New-Item -ItemType Directory "$se\Neu\Innen" -Force | Out-Null; [IO.File]::WriteAllText("$se\Neu\a.jpg", 'x'); Wait-For { (Get-Node 'Innen') -and (Get-Node 'Neu').CountText -eq ' (1)' }
+    Assert-That 'A folder made outside appears with its subfolder and count' ((Get-Node 'Innen') -and (Get-Node 'Neu').CountText -eq ' (1)')
+    (Get-Node 'Innen').IsSelected = $true; Wait-Ui 300; Remove-Item "$se\Neu" -Recurse; Wait-For { -not (Get-Node 'Neu') -and (Get-Node 'search').IsSelected -and $grid.Items.Count -eq 2 }
+    Assert-That 'An open folder deleted outside vanishes, the next one above opens' (-not (Get-Node 'Neu') -and (Get-Node 'search').IsSelected -and $grid.Items.Count -eq 2)
+    Rename-Item "$se\Sued" 'West'; Wait-For { Get-Node 'West' }; Assert-That 'A folder renamed outside has its new name' ((Get-Node 'West') -and -not (Get-Node 'Sued'))
+
     }
 
     if (Test-Section 'Similar') {
@@ -921,16 +936,21 @@ try {
     $ip = Join-Path $root 'iphone'; New-Item -ItemType Directory "$ip\Unter" -Force | Out-Null; New-Picture "$ip\t.jpg" 300 200 5
     'IMG_1001.JPG', 'IMG_E1001.JPG', 'IMG_1002.JPG', 'IMG_1003.JPG', 'IMG_E1004.JPG', 'IMG_1005.JPG', 'IMG_E1005.JPG', 'IMG_1006.PNG', 'IMG_E1006.JPG', 'Unter\IMG_E1003.JPG' | ForEach-Object { Copy-Item "$ip\t.jpg" "$ip\$_" }
     Save-Oriented "$ip\t.jpg" "$ip\IMG_1005.JPG" 1; $b5 = [IO.File]::ReadAllBytes("$ip\IMG_1005.JPG"); $txt = [Text.Encoding]::GetEncoding(28591).GetString($b5).Replace('2023:07:08', '2021:07:08'); [IO.File]::WriteAllBytes("$ip\IMG_E1005.JPG", [Text.Encoding]::GetEncoding(28591).GetBytes($txt))
-    'IMG_1001.MOV', 'IMG_E1001.MOV', 'IMG_1007.MOV', 'IMG_E1007.MOV' | ForEach-Object { [IO.File]::WriteAllText("$ip\$_", $_) }; New-Picture "$ip\IMG_E1001.JPG" 300 200 6; Remove-Item "$ip\t.jpg"
+    'IMG_1001.MOV', 'IMG_E1006.MOV', 'IMG_1007.MOV', 'IMG_E1008.MOV' | ForEach-Object { [IO.File]::WriteAllText("$ip\$_", $_) }; New-Picture "$ip\IMG_E1001.JPG" 300 200 6; Remove-Item "$ip\t.jpg"
     $w.OpenRoot($ip); $w.MarkBase($ip); $sortE = $w.FindName('SortUnedited'); Wait-For { $grid.Items.Count -eq 13 -and $sortE.IsEnabled }; Assert-That 'Button for iPhone originals is on' $sortE.IsEnabled
     $sortE.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-For { $grid.Items.Count -eq 11 }; $un = "$ip\__ToDelete\iPhone-Originale"
     Assert-That 'Only originals with a fitting edited picture move' (((Get-ChildItem $un | Sort-Object Name | ForEach-Object Name) -join ',') -eq 'IMG_1001.JPG,IMG_1006.PNG' -and @(Get-ChildItem $ip -File).Count -eq 11)
-    Assert-That 'Different capture time is explained' ($w.FindName('ToastText').Text -like '2 Originale*1 Bild bleibt*')
+    Assert-That 'Different capture time is explained' ($w.FindName('ToastText').Text -like '2 Originale*1 Original bleibt*')
     Wait-For { Get-Node 'iPhone-Originale' }; (Get-Node 'iPhone-Originale').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 -and $link.Content -eq "$ip\IMG_E1001.JPG" }
     Assert-That 'Link to the edited version' ($link.Content -eq "$ip\IMG_E1001.JPG" -and $link.IsVisible -and $w.FindName('OriginalLabel').Text -eq 'Bearbeitet' -and -not $sortE.IsEnabled); Save-Shot $w '35-edited.png'
     Move-Item "$ip\IMG_E1001.JPG" "$ip\Unter\"; $w.SelectIndex(1); Wait-For { $link.Content -like '*E1006.JPG' }; $w.SelectIndex(0); Wait-For { $link.Content -eq "$ip\Unter\IMG_E1001.JPG" }; Assert-That 'A moved edited version is found by its name' ($link.Content -eq "$ip\Unter\IMG_E1001.JPG")
     & $pressLink; Wait-For { $grid.SelectedItem.Name -eq 'IMG_E1001.JPG' }; Assert-That 'Click shows the edited version' ($grid.SelectedItem.FilePath -eq "$ip\Unter\IMG_E1001.JPG")
     [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$ip\IMG_1001.JPG" }; Wait-Ui 200; Assert-That 'Undo brings the originals back' ((Test-Path "$ip\IMG_1001.JPG") -and (Test-Path "$ip\IMG_1006.PNG") -and -not (Test-Path "$ip\__ToDelete"))
+    # videos, one of them still named like a picture
+    $iv = Join-Path $root 'iphonevideo'; New-Item -ItemType Directory $iv | Out-Null; 'IMG_2001.MOV', 'IMG_E2001.MOV', 'IMG_E2002.MOV' | ForEach-Object { [IO.File]::WriteAllText("$iv\$_", $_) }
+    [IO.File]::WriteAllBytes("$iv\IMG_2002.JPG", [Text.Encoding]::ASCII.GetBytes("`0`0`0" + [char]20 + 'ftypqt  ' + ("`0" * 40)))
+    $w.OpenRoot($iv); $w.MarkBase($iv); Wait-For { $grid.Items.Count -eq 4 }; $script:task = $w.Initialize([PhotoSorter.Dialogs.InitSteps]'JpgVideos,Unedited'); Wait-For { $script:task.IsCompleted }; Wait-Ui 300
+    Assert-That 'Original videos move too, also those that had a picture extension' (((Get-ChildItem "$iv\__ToDelete\iPhone-Originale" -EA SilentlyContinue | Sort-Object Name | ForEach-Object Name) -join ',') -eq 'IMG_2001.MOV,IMG_2002.mov' -and @(Get-ChildItem $iv -File).Count -eq 2)
     $w.OpenRoot($photos); Wait-For { $grid.Items.Count -eq 40 }
 
     # camera filter
@@ -979,7 +999,7 @@ try {
     # real videos: -VideoFolder with h264.mov (playable) and hevc.mov (needs an extension)
     if ($VideoFolder) {
         $vd = Join-Path $root 'vid'; Copy-Item $VideoFolder $vd -Recurse; $w.OpenRoot($vd); Wait-For { $grid.Items.Count -ge 2 }
-        $pl = $w.FindName('Player'); $pl.Volume = 0; $idx = 0..($grid.Items.Count - 1)
+        $pl = $w.FindName('Player'); $pl.IsMuted = $true; $idx = 0..($grid.Items.Count - 1)
         $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'h264.mov' })); $pp = $w.FindName('PreviewPlayer'); Wait-For { $pp.Position.TotalSeconds -gt 0.3 }; Save-Shot $w '23-video-grid.png'
         Assert-That 'A selected video plays in the preview by itself, without sound' ($pp.HasVideo -and $pp.Position.TotalSeconds -gt 0.3 -and $pp.IsMuted -and $pp.Opacity -eq 1 -and $w.FindName('PreviewPlay').Visibility -eq 'Collapsed')
         Wait-For { -not $pp.Source }; Assert-That 'At its end the picture and the play button are back' (-not $pp.Source -and $w.FindName('PreviewPlay').Visibility -eq 'Visible' -and $w.FindName('Preview').Source)
@@ -995,8 +1015,19 @@ try {
         [void]$w.HandleKey('Space', $none); Wait-Ui 100; $p1 = $pl.Position; Wait-Ui 400; Assert-That 'Space pauses' ($pl.Position -eq $p1 -and $grid.Visibility -ne 'Visible')
         function Push-Mouse($El) { $m = New-Object Windows.Input.MouseButtonEventArgs ([Windows.Input.Mouse]::PrimaryDevice), 0, ([Windows.Input.MouseButton]::Left); $m.RoutedEvent = [Windows.UIElement]::PreviewMouseLeftButtonDownEvent; $El.RaiseEvent($m) }
         Push-Mouse $pl; Wait-For { $pl.Position -gt $p1 }; $runs = $pl.Position -gt $p1; Push-Mouse $w.FindName("Big"); Wait-Ui 100; $p1 = $pl.Position; Wait-Ui 400; Assert-That "A click on the video plays and pauses" ($runs -and $pl.Position -eq $p1)
-        $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'hevc.mov' })); Wait-For { $w.FindName('VideoFailed').Visibility -eq 'Visible' -or $pl.HasVideo }
+        $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'hevc.mov' })); Wait-For { $w.FindName('VideoFailed').Visibility -eq 'Visible' -or $pl.Source -like '*hevc.mov' -and $pl.Position.TotalSeconds -gt 0.3 }
         Assert-That 'Unknown format offers the default program' ($w.FindName('VideoFailed').Visibility -eq 'Visible' -or $pl.HasVideo); Save-Shot $w '25-video-failed.png'
+        if (-not $pl.HasVideo) { Assert-That 'HEVC is named as the reason' ($w.FindName('VideoFailedText').Text -like '*HEVC*' -and $w.FindName('StoreButton').IsVisible) }
+        else {
+            # Windows has no decoder for it, VLC is installed
+            Assert-That 'HEVC plays with VLC' ($pl.UsesVlc -and $pl.Position.TotalSeconds -gt 0.3 -and [Math]::Abs($pl.Length.TotalSeconds - 6) -lt 0.2)
+            [void]$w.HandleKey('Space', $none); Wait-Ui 400; $p1 = $pl.Position; Wait-Ui 500; $still = $pl.Position -eq $p1; $w.FindName('Seek').Value = 4; Wait-Ui 500; $seek = $pl.Position.TotalSeconds
+            [void]$w.HandleKey('Space', $none); Wait-For { $pl.Position.TotalSeconds -gt 4.3 }; Assert-That 'VLC: pause, seek and go on' ($still -and [Math]::Abs($seek - 4) -lt 0.5 -and $pl.Position.TotalSeconds -gt 4.3)
+            Wait-For { $pl.Position -eq [TimeSpan]::Zero }; [void]$w.HandleKey('Space', $none); Wait-For { $pl.Position.TotalSeconds -gt 0.3 }; Assert-That 'VLC: starts again after the end' ($pl.Position.TotalSeconds -gt 0.3 -and $pl.Position.TotalSeconds -lt 3)
+            $tn = $grid.Items | Where-Object { $_.Name -eq 'hevc-turned.mov' }; Wait-For { $tn.Thumb }; $w.SelectIndex($grid.Items.IndexOf($tn)); Wait-For { $pl.Source -like '*turned*' -and $pl.HasVideo }; Wait-Ui 300; Save-Shot $w '53-vlc-turned.png'
+            $im = $pl.Children | Where-Object { $_ -is [Windows.Controls.Image] }; Assert-That 'VLC: upright in the player and as thumbnail' ($im.Source.PixelHeight -gt $im.Source.PixelWidth -and $tn.Thumb.PixelHeight -gt $tn.Thumb.PixelWidth)
+            $w.SelectIndex((0..($grid.Items.Count - 1) | Where-Object { $grid.Items[$_].Name -eq 'hevc.mov' })); Wait-For { $pl.Source -like '*hevc.mov' -and $pl.HasVideo }
+        }
         [void]$w.HandleKey('Delete', $none); Wait-For { Test-Path (Join-Path $vd '__ToDelete\hevc.mov') }; Assert-That 'Video can be moved after playing' (Test-Path (Join-Path $vd '__ToDelete\hevc.mov'))
         [void]$w.HandleKey('Escape', $none)
     }

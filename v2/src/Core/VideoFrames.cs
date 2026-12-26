@@ -124,6 +124,17 @@ namespace PhotoSorter.Core
                 catch (Exception) { finish(); }
             }));
             done.WaitOne();
+            if (result == null && !stopped)
+            {
+                result = Vlc.Frame(path, Edge, IsDark, () => Held);
+                if (result == null) stopped = Held;
+                // VLC has already turned it, here all pictures are as they are stored.
+                else
+                {
+                    int turns = ImageTools.ShownTurns(path);
+                    if (turns != 0) { result = new CachedBitmap(new TransformedBitmap(result, new RotateTransform(-turns * 90)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad); result.Freeze(); }
+                }
+            }
             aborted = stopped;
             return result;
         }

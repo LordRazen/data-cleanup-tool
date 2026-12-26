@@ -163,7 +163,7 @@
                         </DockPanel>
                     </Button>
                     <Button x:Name="SortUnedited" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnSortUnedited">
-                        <Button.ToolTip><c:Tip Title="iPhone-Original-Cleanup" Text="Verschiebt iPhone-Originale (IMG_1234) nach „__ToDelete\iPhone-Originale“, wenn die bearbeitete Version (IMG_E1234) im selben Ordner liegt.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <Button.ToolTip><c:Tip Title="iPhone-Original-Cleanup" Text="Verschiebt iPhone-Originale (IMG_1234) nach „__ToDelete\iPhone-Originale“, wenn die bearbeitete Version (IMG_E1234) im selben Ordner liegt. Gilt für Bilder und Videos.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
                         <DockPanel>
                             <TextBlock Text="&#xE70F;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBlock Text="iPhone-Original-Cleanup" TextTrimming="CharacterEllipsis" />
@@ -274,7 +274,7 @@
 
             <Grid x:Name="SinglePane" Visibility="Collapsed">
                 <c:ZoomImage x:Name="Big" PreviewMouseLeftButtonDown="OnVideoClick" />
-                <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True" Margin="0,0,0,60" Visibility="Collapsed"
+                <c:VideoPlayer x:Name="Player" Margin="0,0,0,60" Visibility="Collapsed"
                               PreviewMouseLeftButtonDown="OnVideoClick" MediaOpened="OnMediaOpened" MediaEnded="OnMediaEnded" MediaFailed="OnMediaFailed" />
                 <Border x:Name="PlayerBar" Visibility="Collapsed" VerticalAlignment="Bottom" Background="{StaticResource Panel}" CornerRadius="8" Margin="60,8" Padding="6,4" MaxWidth="640">
                     <DockPanel>
@@ -287,8 +287,9 @@
                 <Button x:Name="PreviousButton" Style="{StaticResource Icon}" Content="&#xE76B;" FontSize="20" Width="44" Height="72" HorizontalAlignment="Left" Background="#80161617" Margin="8" ToolTip="Vorheriges (Pfeil links)" Click="OnPrevious" />
                 <Button x:Name="NextButton" Style="{StaticResource Icon}" Content="&#xE76C;" FontSize="20" Width="44" Height="72" HorizontalAlignment="Right" Background="#80161617" Margin="8" ToolTip="Nächstes (Pfeil rechts)" Click="OnNext" />
                 <StackPanel x:Name="VideoFailed" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Background="#D0161617" MaxWidth="400">
-                    <TextBlock Text="Windows kann dieses Videoformat hier nicht abspielen." TextWrapping="Wrap" TextAlignment="Center" Margin="24,20,24,14" />
+                    <TextBlock x:Name="VideoFailedText" TextWrapping="Wrap" TextAlignment="Center" Margin="24,20,24,14" />
                     <Button Style="{StaticResource Primary}" Content="Mit Standardprogramm öffnen" HorizontalAlignment="Center" Margin="24,0,24,20" Click="OnOpenExternal" />
+                    <Button x:Name="StoreButton" Content="Erweiterung im Microsoft Store zeigen" HorizontalAlignment="Center" Margin="24,0,24,20" Click="OnStore" />
                 </StackPanel>
                 <Button x:Name="BigStar" Style="{StaticResource Star}" Width="46" Height="46" FontSize="22" Margin="8" Click="OnStar" />
             </Grid>
@@ -350,7 +351,7 @@
                     <TextBlock x:Name="PreviewHint" Text="Kein Bild ausgewählt" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     <Image x:Name="Preview" Margin="6" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality" Cursor="Hand" ToolTip="Groß anzeigen" MouseLeftButtonUp="OnPreviewClick" />
                     <!-- Plays a selected video without sound. Invisible until it really runs, the picture stands behind it. -->
-                    <MediaElement x:Name="PreviewPlayer" Margin="6" LoadedBehavior="Manual" UnloadedBehavior="Manual" IsMuted="True" StretchDirection="DownOnly" Visibility="Collapsed" Cursor="Hand" ToolTip="Groß und mit Ton abspielen"
+                    <c:VideoPlayer x:Name="PreviewPlayer" Margin="6" Silent="True" StretchDirection="DownOnly" Visibility="Collapsed" Cursor="Hand" ToolTip="Groß und mit Ton abspielen"
                                   MouseLeftButtonUp="OnPreviewClick" MediaOpened="OnPreviewOpened" MediaEnded="OnPreviewEnded" MediaFailed="OnPreviewFailed" />
                     <Button x:Name="PreviewPlay" Style="{StaticResource Icon}" Content="&#xE768;" FontSize="22" Width="60" Height="60" Background="#C0161617" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Focusable="False" ToolTip="Video abspielen" Click="OnPreviewPlay" />
                 </Grid>

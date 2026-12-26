@@ -1,12 +1,15 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace PhotoSorter.Core
 {
     /// <summary>
-    /// Rotation of MP4 and MOV files. It is stored as a matrix in the header of the video track (tkhd). Only reads.
+    /// Rotation of MP4 and MOV files. It is stored as a matrix in the header of the video track (tkhd). Also capture time and format. Only reads.
     /// </summary>
     public static class VideoFile
     {
@@ -34,6 +37,51 @@ namespace PhotoSorter.Core
                         turns = Math.Max(0, t.Turns); width = t.Width; height = t.Height;
                         return true;
                     }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return false;
+        }
+
+        /// <summary>
+        /// When an iPhone recorded the video. An edited version keeps this time, its other times say when it was edited.
+        /// Null if the file does not say it.
+        /// </summary>
+        public static DateTime? Taken(string path)
+        {
+            if (!HasHeader(path)) return null;
+            try
+            {
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    foreach (Box moov in Boxes(fs, 0, fs.Length, "moov"))
+                        foreach (Box meta in Boxes(fs, moov.Start, moov.End, "meta"))
+                        {
+                            string text = Encoding.ASCII.GetString(Bytes(fs, meta.Start, (int)Math.Min(meta.End - meta.Start, 1 << 20)));
+                            Match m = Regex.Match(text, @"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?=[+-]\d{4}|Z)");
+                            DateTime time;
+                            if (m.Success && DateTime.TryParse(m.Value, CultureInfo.InvariantCulture, DateTimeStyles.None, out time)) return time;
+                        }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
+        }
+
+        /// <summary>HEVC (H.265). Windows needs an extension from the Microsoft Store for it.</summary>
+        public static bool IsHevc(string path)
+        {
+            if (!HasHeader(path)) return false;
+            try
+            {
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    List<Box> level = new List<Box> { new Box { Start = 0, End = fs.Length } };
+                    foreach (string type in new[] { "moov", "trak", "mdia", "minf", "stbl", "stsd" })
+                        level = level.SelectMany(b => Boxes(fs, b.Start, b.End, type)).ToList();
+                    // Version, number of entries, size of the first entry, then its format.
+                    return level.Where(b => b.End - b.Start >= 16).Select(b => Encoding.ASCII.GetString(Bytes(fs, b.Start + 12, 4)))
+                        .Any(f => f == "hvc1" || f == "hev1" || f == "dvh1" || f == "dvhe");
+                }
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

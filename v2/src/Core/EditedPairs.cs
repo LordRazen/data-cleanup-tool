@@ -6,7 +6,8 @@ using System.Text.RegularExpressions;
 
 namespace PhotoSorter.Core
 {
-    /// <summary>An iPhone saves an edited IMG_1234.HEIC as IMG_E1234.JPG beside it. Finds these pairs by name, only pictures.</summary>
+    /// <summary>An iPhone saves an edited IMG_1234.HEIC as IMG_E1234.JPG beside it. Videos the same way. Finds these pairs by name.
+    /// Picture and video never form a pair: a live photo has both with the same number.</summary>
     public static class EditedPairs
     {
         // _2 is added when files with the same name meet in one folder.
@@ -15,9 +16,10 @@ namespace PhotoSorter.Core
 
         static string NumberOf(Regex pattern, string path)
         {
-            if (ImageTools.KindOf(path) != MediaKind.Photo) return null;
+            MediaKind kind = ImageTools.KindOf(path);
+            if (kind == MediaKind.Other) return null;
             Match m = pattern.Match(Path.GetFileNameWithoutExtension(path));
-            return m.Success ? m.Groups[1].Value : null;
+            return m.Success ? kind + m.Groups[1].Value : null;
         }
 
         /// <summary>Original and its edited version, by name only. A name like IMG_1234_2 is not clear enough here.</summary>
@@ -38,8 +40,12 @@ namespace PhotoSorter.Core
             if (!File.Exists(edited) || new FileInfo(edited).Length == 0) return false;
             int orientation;
             DateTime? a, b;
-            ExifTools.Read(original, out orientation, out a);
-            ExifTools.Read(edited, out orientation, out b);
+            if (ImageTools.KindOf(original) == MediaKind.Video) { a = VideoFile.Taken(original); b = VideoFile.Taken(edited); }
+            else
+            {
+                ExifTools.Read(original, out orientation, out a);
+                ExifTools.Read(edited, out orientation, out b);
+            }
             return a == null || b == null || Math.Abs((a.Value - b.Value).TotalMinutes) <= 1;
         }
 

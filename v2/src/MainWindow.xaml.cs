@@ -180,6 +180,7 @@ namespace PhotoSorter
             if (!FileOps.Same(mainFolder ?? "", path)) CancelSearch();
             settings.LastFolder = path;
             mainFolder = path;
+            WatchFolders();
             settings.RecentFolders.RemoveAll(p => FileOps.Same(p, path));
             settings.RecentFolders.Insert(0, path);
             if (settings.RecentFolders.Count > 10) settings.RecentFolders.RemoveRange(10, settings.RecentFolders.Count - 10);
@@ -727,10 +728,7 @@ namespace PhotoSorter
             // The first frame can take a moment. Until then the thumbnail is visible behind the player.
             Big.Show(item.Thumb);
             Player.Visibility = PlayerBar.Visibility = Visibility.Visible;
-            // The player always shows the picture as it is stored.
-            Player.LayoutTransform = new RotateTransform(ImageTools.ShownTurns(item.FilePath) * 90);
-            Player.Source = new Uri(item.FilePath);
-            Player.Play();
+            Player.Open(item.FilePath);
             SetPlaying(true);
         }
 
@@ -743,9 +741,7 @@ namespace PhotoSorter
             videoStops++;
             StopPreviewVideo();
             if (Player.Source == null) return;
-            Player.Stop();
             Player.Close();
-            Player.Source = null;
             Player.Visibility = PlayerBar.Visibility = Visibility.Collapsed;
             SetPlaying(false);
         }
@@ -753,32 +749,27 @@ namespace PhotoSorter
         /// <summary>In the grid a selected video plays once in the preview, without sound.</summary>
         void StartPreviewVideo(PhotoItem item)
         {
-            PreviewPlayer.LayoutTransform = new RotateTransform(ImageTools.ShownTurns(item.FilePath) * 90);
             PreviewPlayer.Opacity = 0;
             PreviewPlayer.Visibility = Visibility.Visible;
-            PreviewPlayer.Source = new Uri(item.FilePath);
-            PreviewPlayer.Play();
+            PreviewPlayer.Open(item.FilePath);
         }
 
         void StopPreviewVideo()
         {
             if (PreviewPlayer.Source == null) return;
-            PreviewPlayer.Stop();
             PreviewPlayer.Close();
-            PreviewPlayer.Source = null;
             PreviewPlayer.Visibility = Visibility.Collapsed;
             PreviewPlay.Visibility = current != null && current.IsVideo ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        void OnPreviewOpened(object sender, RoutedEventArgs e)
+        void OnPreviewOpened(object sender, EventArgs e)
         {
             if (PreviewPlayer.Source == null) return;
-            if (!PreviewPlayer.HasVideo) { StopPreviewVideo(); return; }
             PreviewPlayer.Opacity = 1;
             PreviewPlay.Visibility = PreviewHint.Visibility = Visibility.Collapsed;
         }
-        void OnPreviewEnded(object sender, RoutedEventArgs e) { StopPreviewVideo(); }
-        void OnPreviewFailed(object sender, ExceptionRoutedEventArgs e) { StopPreviewVideo(); }
+        void OnPreviewEnded(object sender, EventArgs e) { StopPreviewVideo(); }
+        void OnPreviewFailed(object sender, EventArgs e) { StopPreviewVideo(); }
 
         void SetPlaying(bool on)
         {
@@ -789,30 +780,38 @@ namespace PhotoSorter
 
         void ShowPlayTime()
         {
-            if (!Player.NaturalDuration.HasTimeSpan) return;
+            if (Player.Length == TimeSpan.Zero) return;
             seeking = true;
+            Seek.Maximum = Player.Length.TotalSeconds; // VLC knows it only after the first picture
             Seek.Value = Player.Position.TotalSeconds;
             seeking = false;
-            PlayTime.Text = Player.Position.ToString(@"m\:ss") + " / " + Player.NaturalDuration.TimeSpan.ToString(@"m\:ss");
+            PlayTime.Text = Player.Position.ToString(@"m\:ss") + " / " + Player.Length.ToString(@"m\:ss");
         }
 
-        void OnMediaOpened(object sender, RoutedEventArgs e)
+        void OnMediaOpened(object sender, EventArgs e)
         {
             if (Player.Source == null) return;
-            // Windows opens some files with sound only when the picture format is unknown.
-            if (!Player.HasVideo) { ShowVideoFailed(); return; }
             Big.Show(null);
-            if (Player.NaturalDuration.HasTimeSpan) Seek.Maximum = Player.NaturalDuration.TimeSpan.TotalSeconds;
             ShowPlayTime();
         }
-        void OnMediaEnded(object sender, RoutedEventArgs e) { Player.Position = TimeSpan.Zero; Player.Pause(); SetPlaying(false); ShowPlayTime(); }
-        void OnMediaFailed(object sender, ExceptionRoutedEventArgs e) { if (Player.Source != null) ShowVideoFailed(); }
+        void OnMediaEnded(object sender, EventArgs e) { Player.Position = TimeSpan.Zero; Player.Pause(); SetPlaying(false); ShowPlayTime(); }
+        void OnMediaFailed(object sender, EventArgs e) { if (Player.Source != null) ShowVideoFailed(); }
 
         void ShowVideoFailed()
         {
             StopVideo();
             if (current != null) Big.Show(current.Thumb);
+            bool hevc = current != null && VideoFile.IsHevc(current.FilePath);
+            VideoFailedText.Text = hevc
+                ? "Dieses Video ist im Format HEVC (H.265) aufgenommen. Dafür fehlt Windows die „HEVC-Videoerweiterung“ aus dem Microsoft Store. Mit einem installierten VLC (64 Bit) geht es auch ohne. Die Datei ist in Ordnung."
+                : "Windows kann dieses Videoformat hier nicht abspielen.";
+            StoreButton.Visibility = hevc ? Visibility.Visible : Visibility.Collapsed;
             VideoFailed.Visibility = Visibility.Visible;
+        }
+        void OnStore(object sender, RoutedEventArgs e)
+        {
+            try { Process.Start("ms-windows-store://pdp/?ProductId=9NMZLZ57R3T7"); }
+            catch (System.ComponentModel.Win32Exception ex) { ShowToast("Öffnen nicht möglich: " + ex.Message, false); }
         }
         void OnPlayPause(object sender, RoutedEventArgs e) { if (playing) Player.Pause(); else Player.Play(); SetPlaying(!playing); }
         /// <summary>A click anywhere on the video works like the play button. On pictures the click belongs to the zoom.</summary>
@@ -1332,7 +1331,7 @@ namespace PhotoSorter
             Operation done = FileOps.MoveTo(edited.Keys.ToList(), target, "");
             int skipped = pairs.Count - edited.Count;
             done.Label = (done.Steps.Count == 0 ? "Kein Original verschoben." : (done.Steps.Count == 1 ? "1 Original" : done.Steps.Count + " Originale") + " nach „" + Path.Combine(RejectName, UneditedName) + "“ verschoben")
-                + (skipped == 0 ? "" : "\n" + skipped + (skipped == 1 ? " Bild bleibt" : " Bilder bleiben") + ": Die bearbeitete Datei passt nicht dazu (andere Aufnahmezeit oder leer).");
+                + (skipped == 0 ? "" : "\n" + skipped + (skipped == 1 ? " Original bleibt" : " Originale bleiben") + ": Die bearbeitete Datei passt nicht dazu (andere Aufnahmezeit oder leer).");
             // Without the list the edited version is found by its name.
             try { Originals.Add(done.Steps.Select(s => new KeyValuePair<string, string>(s.To, edited[s.From]))); }
             catch (IOException) { }
@@ -1770,6 +1769,42 @@ namespace PhotoSorter
                 }
             }
             finally { counting = false; }
+        }
+
+        FolderWatch watch;
+        DispatcherTimer watchTimer;
+
+        /// <summary>Folders added or deleted outside the program, e.g. in Explorer, appear in the tree by themselves.</summary>
+        void WatchFolders()
+        {
+            if (watch != null) watch.Dispose();
+            if (watchTimer == null)
+            {
+                // Waits a moment: such changes rarely come alone.
+                watchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+                watchTimer.Tick += delegate { FoldersChanged(); };
+            }
+            watchTimer.Stop();
+            watch = new FolderWatch(mainFolder, delegate { Dispatcher.BeginInvoke(new Action(delegate { watchTimer.Start(); })); });
+        }
+
+        void FoldersChanged()
+        {
+            // Own changes and open dialogs first. The timer goes on and asks again.
+            if (running > 0 || banding || OwnedWindows.Count > 0) return;
+            watchTimer.Stop();
+            watch.Again();
+            if (!Directory.Exists(mainFolder)) { ShowToast("Diesen Ordner gibt es nicht mehr: " + mainFolder, false); return; }
+            if (folder != null && !Directory.Exists(folder))
+            {
+                string gone = Path.GetFileName(folder), parent = Path.GetDirectoryName(folder);
+                while (!Directory.Exists(parent)) parent = Path.GetDirectoryName(parent);
+                StopVideo();
+                ShowFolder(parent);
+                ShowToast("Den Ordner „" + gone + "“ gibt es nicht mehr.", false);
+            }
+            SyncTree();
+            UpdateSearchButtons();
         }
 
         void SyncTree()
@@ -2862,6 +2897,7 @@ namespace PhotoSorter
                 return;
             }
             CancelSearch();
+            if (watch != null) { watchTimer.Stop(); watch.Dispose(); }
             SetFullscreen(false);
             settings.Maximized = WindowState == WindowState.Maximized;
             if (WindowState == WindowState.Normal) { settings.WindowWidth = ActualWidth; settings.WindowHeight = ActualHeight; }

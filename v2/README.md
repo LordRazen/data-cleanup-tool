@@ -49,7 +49,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | Rechteck mit der Maus | im Raster mehrere Dateien markieren. Neben einem Bild beginnen, mit Strg kommen sie zur Auswahl dazu, Esc bricht ab |
 | Pfeil hoch / runter nach einem Klick auf einen Ordner oder Esc im Raster | nächsten sichtbaren Ordner öffnen. Pfeil links / rechts oder ein Klick auf ein Bild wechselt zurück zu den Bildern |
 | Pfeile, mit Umschalt | bewegen, Bereich auswählen |
-| Strg+A, Strg+F, F5 | alles auswählen, suchen, neu einlesen |
+| Strg+A, Strg+F, F5 | alles auswählen, suchen, neu einlesen. Ordner, die du außerhalb des Programms anlegst oder löschst, erscheinen und verschwinden links von selbst |
 
 Im Raster ändert Strg+Mausrad die Größe der Vorschaubilder. Im Einzelbild zoomt das Mausrad, Ziehen verschiebt den Ausschnitt, Doppelklick wechselt den Zoom. Ist nicht gezoomt, kannst du das große Bild auf einen Ordner ziehen.
 
@@ -57,7 +57,7 @@ Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bilde
 
 ## Videos
 
-Wählst du im Raster ein Video aus, läuft es rechts in der Vorschau von selbst einmal ab, ohne Ton. Ein Klick darauf oder ein Doppelklick auf die Kachel öffnet es groß, dort startet es sofort mit Ton. Im Einzelbild hält ein Klick auf das Video es an, ein weiterer spielt es weiter. Kennt Windows das Format nicht, öffnet ein Button es im Standardprogramm. Das betrifft vor allem iPhone-Videos in HEVC, dafür fehlt dann die „HEVC-Videoerweiterung“ aus dem Microsoft Store.
+Wählst du im Raster ein Video aus, läuft es rechts in der Vorschau von selbst einmal ab, ohne Ton. Ein Klick darauf oder ein Doppelklick auf die Kachel öffnet es groß, dort startet es sofort mit Ton. Im Einzelbild hält ein Klick auf das Video es an, ein weiterer spielt es weiter. Kennt Windows das Format nicht, vor allem HEVC aus dem Kinomodus des iPhones, nimmt das Programm die Decoder von VLC, wenn VLC 3 (64 Bit) installiert ist. Du merkst davon nichts. Ohne VLC fehlt solchen Videos das Vorschaubild, und ein Button öffnet sie im Standardprogramm. Ein zweiter zeigt die „HEVC-Videoerweiterung“ im Microsoft Store.
 
 ## Nach Kamera filtern
 
@@ -120,7 +120,7 @@ Der Button links unten macht das Einsortieren rückgängig: Alle Dateien aus all
 
 ## iPhone-Original-Cleanup
 
-Bearbeitest du ein Bild auf dem iPhone, gibt es danach zwei: das Original `IMG_1234` und die bearbeitete Version `IMG_E1234`. Der Button links unten verschiebt im gewählten Ordner alle Originale nach `__ToDelete\iPhone-Originale`, zu denen es dort eine bearbeitete Version gibt. Die Endung darf verschieden sein, zum Beispiel HEIC und JPG. Unterordner und Videos bleiben, wie sie sind. Haben beide Bilder verschiedene Aufnahmezeiten, gehören sie nicht zusammen, und das Original bleibt. Wählst du ein aussortiertes Original aus, steht rechts unter „Bearbeitet“ der Pfad zur bearbeiteten Version. Ein Klick darauf zeigt sie an. Strg+Z macht alles rückgängig.
+Bearbeitest du ein Bild auf dem iPhone, gibt es danach zwei: das Original `IMG_1234` und die bearbeitete Version `IMG_E1234`. Der Button links unten verschiebt im gewählten Ordner alle Originale nach `__ToDelete\iPhone-Originale`, zu denen es dort eine bearbeitete Version gibt. Die Endung darf verschieden sein, zum Beispiel HEIC und JPG. Bearbeitete Videos behandelt er genauso. Unterordner bleiben, wie sie sind. Haben beide Dateien verschiedene Aufnahmezeiten, gehören sie nicht zusammen, und das Original bleibt. Wählst du ein aussortiertes Original aus, steht rechts unter „Bearbeitet“ der Pfad zur bearbeiteten Version. Ein Klick darauf zeigt sie an. Strg+Z macht alles rückgängig.
 
 ## RAW-Cleanup
 
