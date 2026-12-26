@@ -94,6 +94,21 @@ namespace PhotoSorter.Controls
             return final;
         }
 
+        /// <summary>Items whose tile touches the area. It is measured from the top of the first row, so scrolling does not matter.</summary>
+        public System.Collections.Generic.List<int> IndexesIn(Rect area, int count)
+        {
+            const double gap = 3; // margin of a tile
+            System.Collections.Generic.List<int> result = new System.Collections.Generic.List<int>();
+            if (area.Bottom < 0) return result;
+            for (int row = (int)(Math.Max(0, area.Top) / ItemHeight); row * Columns < count && row * ItemHeight + gap <= area.Bottom; row++)
+            {
+                if ((row + 1) * ItemHeight - gap < area.Top) continue;
+                for (int column = 0; column < Columns && row * Columns + column < count; column++)
+                    if (column * CellWidth + gap <= area.Right && (column + 1) * CellWidth - gap >= area.Left) result.Add(row * Columns + column);
+            }
+            return result;
+        }
+
         protected override void OnItemsChanged(object sender, ItemsChangedEventArgs args)
         {
             if (args.Action == NotifyCollectionChangedAction.Remove || args.Action == NotifyCollectionChangedAction.Replace || args.Action == NotifyCollectionChangedAction.Move)

@@ -38,6 +38,8 @@ namespace PhotoSorter.Core
         [DataMember] public List<FolderTargets> TargetsByFolder { get; set; }
         /// <summary>Folders marked as "Hauptordner", the latest first.</summary>
         [DataMember] public List<string> BaseFolders { get; set; }
+        /// <summary>Folders the user marked as finished. They keep the mark when they are moved or renamed.</summary>
+        [DataMember] public List<string> DoneFolders { get; set; }
         [DataMember] public double ThumbSize { get; set; }
         [DataMember] public int SortIndex { get; set; }
         [DataMember] public bool SortDescending { get; set; }
@@ -45,6 +47,10 @@ namespace PhotoSorter.Core
         [DataMember] public double WindowHeight { get; set; }
         [DataMember] public bool Maximized { get; set; }
         [DataMember] public bool ShowStrip { get; set; }
+        /// <summary>Sections of functions on the left that the user closed.</summary>
+        [DataMember] public List<string> ClosedSections { get; set; }
+        /// <summary>Chosen last for "Doubletten im Referenzordner".</summary>
+        [DataMember] public string ReferenceFolder { get; set; }
 
         static string FilePath { get { return Path.Combine(DataFolder, "settings.json"); } }
 
@@ -53,6 +59,8 @@ namespace PhotoSorter.Core
             if (RecentFolders == null) RecentFolders = new List<string>();
             if (TargetsByFolder == null) TargetsByFolder = new List<FolderTargets>();
             if (BaseFolders == null) BaseFolders = new List<string>();
+            if (DoneFolders == null) DoneFolders = new List<string>();
+            if (ClosedSections == null) ClosedSections = new List<string>();
             if (ThumbSize < 100 || ThumbSize > 260) ThumbSize = 160;
             if (WindowWidth < 900) WindowWidth = 1400;
             if (WindowHeight < 560) WindowHeight = 860;
@@ -85,6 +93,8 @@ namespace PhotoSorter.Core
             }
             for (int i = 0; i < BaseFolders.Count; i++)
                 if (FileOps.IsInside(BaseFolders[i], from)) BaseFolders[i] = to + BaseFolders[i].Substring(from.Length);
+            for (int i = 0; i < DoneFolders.Count; i++)
+                if (FileOps.IsInside(DoneFolders[i], from)) DoneFolders[i] = to + DoneFolders[i].Substring(from.Length);
             foreach (FolderTargets f in TargetsByFolder)
                 if (FileOps.IsInside(f.Folder, from)) f.Folder = to + f.Folder.Substring(from.Length);
         }

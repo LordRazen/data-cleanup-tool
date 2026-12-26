@@ -80,6 +80,14 @@ namespace PhotoSorter.Core
             set { if (isBase == value) return; isBase = value; Raise("IsBase"); }
         }
 
+        bool isDone;
+        /// <summary>Marked by the user as finished: a small tick on the folder symbol.</summary>
+        public bool IsDone
+        {
+            get { return isDone; }
+            set { if (isDone == value) return; isDone = value; Raise("IsDone"); }
+        }
+
         bool isOutside;
         /// <summary>Another folder is the marked one, and this one is above or beside it. Shown in grey.</summary>
         public bool IsOutside

@@ -27,6 +27,8 @@ namespace PhotoSorter.Core
         public List<string> CreatedFolders = new List<string>();
         /// <summary>Numbered folders that were removed, so that undo can restore the numbers.</summary>
         public List<KeyValuePair<string, int>> Numbered = new List<KeyValuePair<string, int>>();
+        /// <summary>Folders that lost their "finished" mark because files came in. Undo gives it back.</summary>
+        public List<string> Reopened = new List<string>();
         public List<Step> Steps = new List<Step>();
         public List<string> Errors = new List<string>();
     }
@@ -145,10 +147,66 @@ namespace PhotoSorter.Core
         static void RemoveEmpty(Operation op, DirectoryInfo dir)
         {
             foreach (DirectoryInfo sub in dir.GetDirectories()) RemoveEmpty(op, sub);
+            RemoveOne(op, dir);
+        }
+
+        /// <summary>Fails if anything is left in the folder.</summary>
+        static void RemoveOne(Operation op, DirectoryInfo dir)
+        {
             if ((dir.Attributes & FileAttributes.ReadOnly) != 0) dir.Attributes &= ~FileAttributes.ReadOnly;
             dir.Delete(false);
             op.Steps.Add(new Step { From = dir.FullName, To = dir.FullName, IsFolder = true, IsRemoved = true });
             Log("EMPTY_FOLDER_REMOVED", dir.FullName, "");
+        }
+
+        /// <summary>
+        /// Moves the files of all subfolders, at any depth, directly into root and removes the folders that are empty then.
+        /// Links and hidden folders stay as they are, and so do the folders around them.
+        /// </summary>
+        public static Operation Flatten(string root)
+        {
+            Operation op = new Operation();
+            List<string> left = new List<string>();
+            Try(op, root, delegate
+            {
+                foreach (DirectoryInfo sub in new DirectoryInfo(root).GetDirectories())
+                    if (!StaysWhole(sub)) Dissolve(op, sub, root, left);
+            });
+            int files = op.Steps.Count(s => !s.IsFolder), folders = op.Steps.Count(s => s.IsRemoved);
+            op.Label = (files == 1 ? "1 Datei" : files + " Dateien") + " in den Hauptordner „" + new DirectoryInfo(root).Name + "“ verschoben, "
+                + (folders == 1 ? "1 Ordner" : folders + " Ordner") + " aufgelöst"
+                + (left.Count == 0 ? "" : "\n" + left.Count + (left.Count == 1 ? " Ordner bleibt" : " Ordner bleiben") + ", weil noch etwas darin liegt: " + string.Join(", ", left.Take(3)) + (left.Count > 3 ? " …" : ""));
+            return op;
+        }
+
+        /// <summary>Adds a later operation, so that undo reverts both at once.</summary>
+        public static void Append(Operation op, Operation later)
+        {
+            // A folder that was there before and was only made again must survive undo, even if it was empty.
+            HashSet<string> before = new HashSet<string>(op.Steps.Where(s => s.IsRemoved).Select(s => s.From), StringComparer.OrdinalIgnoreCase);
+            // The innermost folders come first, and later ones may be inside earlier ones.
+            op.CreatedFolders.InsertRange(0, later.CreatedFolders.Where(f => !before.Contains(f)));
+            op.Numbered.AddRange(later.Numbered);
+            op.Steps.AddRange(later.Steps);
+            op.Errors.AddRange(later.Errors);
+        }
+
+        static bool StaysWhole(DirectoryInfo dir) { return (dir.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System)) != 0; }
+
+        static void Dissolve(Operation op, DirectoryInfo dir, string root, List<string> left)
+        {
+            Try(op, dir.FullName, delegate
+            {
+                foreach (FileInfo f in dir.GetFiles())
+                {
+                    string file = f.FullName;
+                    Try(op, file, delegate { Move(op, file, UniquePath(Path.Combine(root, Path.GetFileName(file)))); });
+                }
+                foreach (DirectoryInfo sub in dir.GetDirectories())
+                    if (!StaysWhole(sub)) Dissolve(op, sub, root, left);
+                if (dir.EnumerateFileSystemInfos().Any()) left.Add(dir.Name);
+                else RemoveOne(op, dir);
+            });
         }
 
         /// <summary>Empty folders are removed, everything else moves to the reject folder.</summary>

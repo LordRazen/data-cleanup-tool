@@ -58,6 +58,29 @@ namespace PhotoSorter.Core
         static extern void SHCreateItemFromParsingName(string path, IntPtr pbc, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object item);
         [DllImport("gdi32.dll")]
         static extern bool DeleteObject(IntPtr h);
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct FileInformation
+        {
+            public uint Attributes, CreatedLow, CreatedHigh, AccessedLow, AccessedHigh, WrittenLow, WrittenHigh, Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;
+        }
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, out FileInformation info);
+
+        /// <summary>The same for all paths that lead to one file on the disk. Null if the file cannot be read.</summary>
+        public static string FileIdentity(string path)
+        {
+            try
+            {
+                using (System.IO.FileStream s = new System.IO.FileStream(path, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))
+                {
+                    FileInformation i;
+                    return GetFileInformationByHandle(s.SafeFileHandle, out i) ? i.Volume + "|" + i.IndexHigh + "|" + i.IndexLow : null;
+                }
+            }
+            catch (System.IO.IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
         [DllImport("user32.dll")]
         static extern bool SetForegroundWindow(IntPtr hwnd);
         [DllImport("user32.dll")]

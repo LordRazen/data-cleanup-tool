@@ -135,6 +135,28 @@
             <Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="{StaticResource Accent}" /></Trigger>
         </Style.Triggers>
     </Style>
+    <!-- Heading that opens and closes the section below it. -->
+    <Style x:Key="SectionHead" TargetType="ToggleButton" BasedOn="{StaticResource ButtonBase}">
+        <Setter Property="Height" Value="30" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="ToolTip" Value="Auf- oder zuklappen" />
+        <Setter Property="ContentTemplate">
+            <Setter.Value>
+                <DataTemplate>
+                    <DockPanel>
+                        <TextBlock x:Name="Arrow" DockPanel.Dock="Right" Text="&#xE76C;" FontFamily="{StaticResource Icons}" FontSize="10" FontWeight="Normal" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True"><Setter TargetName="Arrow" Property="Text" Value="&#xE70D;" /></DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="SegmentHost" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource Bg}" />
         <Setter Property="CornerRadius" Value="8" />
@@ -229,7 +251,7 @@
                         <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" IsHitTestVisible="False" Margin="11,0,28,0" VerticalAlignment="Center" />
                         <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Placement="Bottom" VerticalOffset="4" Focusable="False">
                             <Border Background="{StaticResource Raised}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="7" Padding="4" MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
-                                <ItemsPresenter />
+                                <ScrollViewer MaxHeight="{TemplateBinding MaxDropDownHeight}" VerticalScrollBarVisibility="Auto" Focusable="False"><ItemsPresenter /></ScrollViewer>
                             </Border>
                         </Popup>
                     </Grid>
@@ -346,11 +368,14 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ListBox">
+                    <!-- The background makes the empty space between and below the tiles react to the mouse. -->
+                    <Border Background="{TemplateBinding Background}">
                     <ScrollViewer x:Name="Scroll" CanContentScroll="True" Focusable="False" Padding="{TemplateBinding Padding}"
                                   VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
                                   HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}">
                         <ItemsPresenter />
                     </ScrollViewer>
+                    </Border>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

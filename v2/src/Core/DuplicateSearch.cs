@@ -19,10 +19,13 @@ namespace PhotoSorter.Core
             public string Path, Hash;
             public long Size;
             public DateTime Created, Changed;
+            /// <summary>Lies in the reference folder: only compared, never moved.</summary>
+            public bool IsReference;
         }
 
         readonly List<Entry> candidates;
         readonly Func<bool> stop;
+        readonly bool withReference;
         List<List<Entry>> groups = new List<List<Entry>>();
         long read;
         int done, unreadable;
@@ -41,11 +44,32 @@ namespace PhotoSorter.Core
             candidates = files.Select(Look).Where(e => e != null && e.Size > 0).GroupBy(e => e.Size).Where(g => g.Count() > 1).SelectMany(g => g).ToList();
         }
 
+        /// <summary>Finds files that also exist in a reference folder. Doublets only among the files or only among the references do not count.</summary>
+        public DuplicateSearch(IEnumerable<string> files, IEnumerable<string> references, Func<bool> stop)
+        {
+            this.stop = stop;
+            withReference = true;
+            List<Entry> both = files.Select(Look).Concat(references.Select(Look).Select(e => { if (e != null) e.IsReference = true; return e; })).Where(e => e != null && e.Size > 0).ToList();
+            candidates = both.GroupBy(e => e.Size).Where(IsMixed).SelectMany(g => g).ToList();
+        }
+
+        static bool IsMixed(IEnumerable<Entry> g) { return g.Any(e => e.IsReference) && g.Any(e => !e.IsReference); }
+
+        /// <summary>Why a folder cannot be the reference for the files below root. Null if it can.</summary>
+        public static string ReferenceProblem(string reference, string root)
+        {
+            if (string.IsNullOrEmpty(reference)) return "Wähle einen Referenzordner aus.";
+            if (!Directory.Exists(reference)) return "Diesen Ordner gibt es nicht oder er ist nicht erreichbar.";
+            if (FileOps.IsInside(root, reference)) return "Der Referenzordner darf nicht der Hauptordner sein und ihn nicht enthalten.";
+            if (reference.Split('\\').Any(FolderNode.IsSortedOutName)) return "Aussortierte Dateien können keine Referenz sein.";
+            return null;
+        }
+
         // Favourites are copies on purpose. Files that were sorted out already must never be the ones that stay.
         static bool IsSkipped(string name) { return FileOps.Same(name, "_BestOf") || FolderNode.IsSortedOutName(name); }
 
         /// <summary>Files in a folder and all folders below. Links are left out: they would show the same file twice.</summary>
-        public static List<string> FilesBelow(string root, Func<bool> stop, bool favourites = false)
+        public static List<string> FilesBelow(string root, Func<bool> stop, bool favourites = false, Action<string> unreadable = null)
         {
             List<string> files = new List<string>();
             Queue<string> folders = new Queue<string>(new[] { root });
@@ -58,8 +82,8 @@ namespace PhotoSorter.Core
                     foreach (DirectoryInfo s in new DirectoryInfo(d).EnumerateDirectories())
                         if ((s.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) == 0 && (!IsSkipped(s.Name) || (favourites && !FolderNode.IsSortedOutName(s.Name)))) folders.Enqueue(s.FullName);
                 }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                catch (IOException) { if (unreadable != null) unreadable(d); }
+                catch (UnauthorizedAccessException) { if (unreadable != null) unreadable(d); }
             }
             return files;
         }
@@ -87,7 +111,7 @@ namespace PhotoSorter.Core
                 Interlocked.Increment(ref done);
             });
             if (stop()) return;
-            groups = candidates.Where(e => e.Hash != null).GroupBy(e => e.Size + "|" + e.Hash).Where(g => g.Count() > 1).Select(g => g.ToList()).ToList();
+            groups = candidates.Where(e => e.Hash != null).GroupBy(e => e.Size + "|" + e.Hash).Where(g => withReference ? IsMixed(g) : g.Count() > 1).Select(g => g.ToList()).ToList();
         }
 
         string HashOf(string path)
@@ -111,6 +135,7 @@ namespace PhotoSorter.Core
         /// <summary>
         /// All files except the one with the oldest creation date of each group, each with the file that stays. Looks at the disk again:
         /// files that were moved or changed since the search do not count, so one always remains.
+        /// With a reference folder all files outside it are superfluous, as long as the file in the reference is still there.
         /// </summary>
         public Dictionary<string, string> Superfluous()
         {
@@ -119,6 +144,19 @@ namespace PhotoSorter.Core
             {
                 List<Entry> still = g.Where(Unchanged).ToList();
                 still.Sort(OldestFirst);
+                if (withReference)
+                {
+                    List<Entry> kept = still.Where(e => e.IsReference).ToList();
+                    if (kept.Count == 0) continue;
+                    // A link or a network path can show a file of the reference under a second path. It would be the only copy.
+                    HashSet<string> same = new HashSet<string>(kept.Select(e => ShellInterop.FileIdentity(e.Path)));
+                    foreach (Entry e in still.Where(e => !e.IsReference))
+                    {
+                        string id = ShellInterop.FileIdentity(e.Path);
+                        if (id != null && !same.Contains(id)) result[e.Path] = kept[0].Path;
+                    }
+                    continue;
+                }
                 foreach (Entry e in still.Skip(1)) result[e.Path] = still[0].Path;
             }
             return result;

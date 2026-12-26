@@ -14,7 +14,8 @@
                 <Border DockPanel.Dock="Right" Background="{StaticResource Base}" CornerRadius="4" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsBase, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="Haupt" Foreground="{StaticResource OnAccent}" FontSize="11" FontWeight="SemiBold" ToolTip="Hauptordner: Tasten und Funktionen beziehen sich auf diesen Ordner" />
                 </Border>
-                <TextBlock Text="&#xE8D5;" FontFamily="{StaticResource Icons}" VerticalAlignment="Center" Margin="2,0,8,0">
+                <Grid VerticalAlignment="Center" Margin="2,0,8,0">
+                <TextBlock Text="&#xE8D5;" FontFamily="{StaticResource Icons}" VerticalAlignment="Center">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Foreground" Value="{StaticResource Accent}" />
@@ -22,6 +23,12 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
+                <!-- Fixed coordinates in 14 x 14: centring by layout would round the tick to whole pixels. -->
+                <Canvas Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-6,-5" ToolTip="Erledigt" Visibility="{Binding IsDone, Converter={StaticResource BoolToVis}}">
+                    <Ellipse Width="14" Height="14" Fill="{StaticResource Base}" Stroke="{StaticResource Panel}" StrokeThickness="1" />
+                    <Path Data="M4,7 L6.1,9.1 L10,4.9" Stroke="{StaticResource OnAccent}" StrokeThickness="1.6" />
+                </Canvas>
+                </Grid>
                 <TextBlock TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
@@ -104,7 +111,36 @@
         <DockPanel x:Name="LeftPanel" Grid.Row="1" Background="{StaticResource Panel}">
             <Border DockPanel.Dock="Bottom" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="8,12,8,12">
                 <StackPanel>
-                    <TextBlock Text="Funktionen" FontSize="14" FontWeight="SemiBold" Margin="8,0,0,6" />
+                    <TextBlock x:Name="BaseHint" Text="Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="8,0,8,6" Visibility="Collapsed" />
+                    <ToggleButton x:Name="GroupsHead" Style="{StaticResource SectionHead}" Content="Hauptordner-Funktionsgruppen" IsChecked="True" Click="OnSection" />
+                    <StackPanel x:Name="GroupsSection" Visibility="{Binding IsChecked, ElementName=GroupsHead, Converter={StaticResource BoolToVis}}">
+                    <Button x:Name="Initializer" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnInitialize" ToolTip="Führt mehrere Funktionen nacheinander im Hauptordner aus. Du wählst vorher aus, welche.">
+                        <DockPanel>
+                            <TextBlock Text="&#xE9D5;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Initialisieren" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
+                    </StackPanel>
+                    <ToggleButton x:Name="MainHead" Style="{StaticResource SectionHead}" Content="Hauptordner-Funktionen" IsChecked="True" Click="OnSection" Margin="0,8,0,0" />
+                    <StackPanel x:Name="MainSection" Visibility="{Binding IsChecked, ElementName=MainHead, Converter={StaticResource BoolToVis}}">
+                    <Button x:Name="TidyVideos" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnTidy">
+                        <DockPanel>
+                            <TextBlock Text="&#xE714;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Video-Sammlung" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="TidyRaw" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnTidy">
+                        <DockPanel>
+                            <TextBlock Text="&#xE722;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="RAW-Sammlung" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="TidyOther" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnTidy">
+                        <DockPanel>
+                            <TextBlock Text="&#xE8A5;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Sonstige Dateien sammeln" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
                     <Button x:Name="GroupSimilar" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnGroupSimilar" ToolTip="Zeigt Bilder, die dem ausgewählten ähnlich sind, und verschiebt sie in einen neuen Ordner (S)">
                         <DockPanel>
                             <ContentControl DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Content="S" Margin="8,0,2,0" />
@@ -115,7 +151,7 @@
                     <Button x:Name="FindDuplicates" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnFindDuplicates" ToolTip="Sucht im gewählten Ordner und in allen Unterordnern Dateien mit exakt gleichem Inhalt. Die Datei mit dem ältesten Erstelldatum bleibt, die anderen kommen nach „__ToDelete\Doublets“. Strg+Z macht es rückgängig.">
                         <DockPanel>
                             <TextBlock Text="&#xE8C8;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="Doubletten finden" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="Doubletten im selben Ordner" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
                     <Button x:Name="SortUnedited" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnSortUnedited" ToolTipService.ShowOnDisabled="True" ToolTip="Verschiebt iPhone-Originale (IMG_1234) nach „__ToDelete\iPhone-Originale“, wenn die bearbeitete Version (IMG_E1234) im selben Ordner liegt. Strg+Z macht es rückgängig.">
@@ -124,25 +160,28 @@
                             <TextBlock Text="iPhone-Originale aussortieren" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
-                    <TextBlock Text="Sammlungen" FontSize="14" FontWeight="SemiBold" Margin="8,14,0,6" />
-                    <Button x:Name="TidyVideos" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnTidy">
+                    <Button x:Name="CleanRaw" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnCleanRaw" ToolTipService.ShowOnDisabled="True" ToolTip="Verschiebt RAW-Dateien aus „_RAW“ nach „__ToDelete\RAW“, wenn es das zugehörige Bild im Hauptordner nicht mehr gibt. Bilder in „__ToDelete“ gelten als gelöscht. Strg+Z macht es rückgängig.">
                         <DockPanel>
-                            <TextBlock Text="&#xE714;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="Videos" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="&#xEA99;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="RAW-Cleanup" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
-                    <Button x:Name="TidyRaw" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnTidy">
+                    <Button x:Name="FlattenAll" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnFlatten" ToolTipService.ShowOnDisabled="True">
                         <DockPanel>
-                            <TextBlock Text="&#xE722;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="RAW" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="&#xE8DE;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Danger}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Alles in den Hauptordner" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
-                    <Button x:Name="TidyOther" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnTidy">
+                    </StackPanel>
+                    <ToggleButton x:Name="ReferenceHead" Style="{StaticResource SectionHead}" Content="Referenz-Ordner-Funktionen" IsChecked="True" Click="OnSection" Margin="0,8,0,0" />
+                    <StackPanel x:Name="ReferenceSection" Visibility="{Binding IsChecked, ElementName=ReferenceHead, Converter={StaticResource BoolToVis}}">
+                    <Button x:Name="FindInReference" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnFindInReference" ToolTipService.ShowOnDisabled="True" ToolTip="Vergleicht den Hauptordner mit einem Referenzordner, den du auswählst. Dateien, die es dort schon gibt, kommen aus dem Hauptordner nach „__ToDelete\Doublets“. Der Referenzordner bleibt unverändert. Strg+Z macht es rückgängig.">
                         <DockPanel>
-                            <TextBlock Text="&#xE8A5;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="Sonstiges" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="&#xE8F1;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Doubletten im Referenzordner" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
+                    </StackPanel>
                 </StackPanel>
             </Border>
             <Button x:Name="NewFolderButton" DockPanel.Dock="Bottom" Style="{StaticResource Filled}" HorizontalContentAlignment="Stretch" Margin="10,8,10,12" Click="OnNewFolder" ToolTip="Neuen Unterordner erstellen (N)">
@@ -188,6 +227,11 @@
                 </ListBox.ItemTemplate>
             </ListBox>
 
+            <!-- Rectangle that selects files. Without a background the mouse reaches the grid below. -->
+            <Canvas x:Name="BandLayer" ClipToBounds="True" MouseMove="OnBandMove" MouseLeftButtonUp="OnBandUp" LostMouseCapture="OnBandLost" MouseWheel="OnBandWheel">
+                <Border x:Name="Band" Visibility="Collapsed" IsHitTestVisible="False" Background="{StaticResource AccentSoft}" BorderBrush="{StaticResource Accent}" BorderThickness="1" />
+            </Canvas>
+
             <Grid x:Name="SinglePane" Visibility="Collapsed">
                 <c:ZoomImage x:Name="Big" />
                 <MediaElement x:Name="Player" LoadedBehavior="Manual" UnloadedBehavior="Manual" ScrubbingEnabled="True" Margin="0,0,0,60" Visibility="Collapsed"
@@ -224,13 +268,6 @@
                 <Button x:Name="EmptyButton" Style="{StaticResource Primary}" Content="Ordner öffnen" HorizontalAlignment="Center" Margin="0,18,0,0" Click="OnOpenFolder" />
             </StackPanel>
 
-            <!-- Message with undo -->
-            <Border x:Name="Toast" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="20,0,20,16" Background="#F0323236" CornerRadius="8" Padding="16,5,6,5">
-                <DockPanel>
-                    <Button x:Name="ToastUndo" DockPanel.Dock="Right" Foreground="{StaticResource Accent}" Content="Rückgängig" Click="OnUndo" Margin="10,0,0,0" />
-                    <TextBlock x:Name="ToastText" VerticalAlignment="Center" TextWrapping="Wrap" MaxHeight="120" Margin="0,8,10,8" />
-                </DockPanel>
-            </Border>
 
             <Border x:Name="WorkPanel" Grid.Row="2" Visibility="Collapsed" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="14,8">
                 <DockPanel>
@@ -248,7 +285,19 @@
                         <Slider x:Name="SizeSlider" Width="120" Minimum="100" Maximum="260" Margin="8,0" VerticalAlignment="Center" ToolTip="Größe der Vorschaubilder" Focusable="False" ValueChanged="OnSizeChanged" />
                         <TextBlock Text="&#xEB9F;" FontFamily="{StaticResource Icons}" FontSize="16" Foreground="{StaticResource Muted}" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock x:Name="Status" Foreground="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="Status" DockPanel.Dock="Left" Foreground="{StaticResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <!-- Leaves room for the message. -->
+                                <Style.Triggers><DataTrigger Binding="{Binding Visibility, ElementName=Toast}" Value="Visible"><Setter Property="MaxWidth" Value="240" /></DataTrigger></Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <!-- Message with undo. One line, the tooltip shows all of it. -->
+                    <DockPanel x:Name="Toast" Visibility="Collapsed" HorizontalAlignment="Center" Margin="16,0" Background="Transparent">
+                        <Button x:Name="ToastUndo" DockPanel.Dock="Right" Height="28" Foreground="{StaticResource Accent}" Content="Rückgängig" Click="OnUndo" Margin="4,0,0,0" />
+                        <TextBlock x:Name="ToastText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
                 </DockPanel>
             </Border>
         </Grid>

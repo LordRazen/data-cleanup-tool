@@ -27,18 +27,20 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | Taste | Wirkung |
 |---|---|
 | H | gewählten Ordner als Hauptordner festlegen, nochmal H hebt es auf. Umschalt+H öffnet den Hauptordner |
+| E | gewählten Ordner als erledigt markieren, nochmal E hebt es auf. Das Ordnersymbol bekommt einen kleinen grünen Haken. Kommen neue Dateien in den Ordner, verschwindet er von selbst |
 | N | neuen Ordner im gewählten Ordner erstellen. Sind mehrere Dateien markiert, werden sie gleich dorthin verschoben |
 | S | ähnliche Bilder zum ausgewählten Bild suchen |
 | 1 bis 9 | in deine Ordner verschieben |
 | Entf | Bilder oder den angeklickten Ordner löschen: verschiebt nach `__ToDelete` |
 | + | Favorit: Kopie in `_BestOf`, wie der Stern auf dem Bild |
 | Strg+R / Strg+L | Bild in der Anzeige nach rechts / links drehen |
-| F2 | umbenennen, bei mehreren Dateien mit Muster |
+| F2 | umbenennen: den Ordner, wenn du ihn gerade links angeklickt hast, sonst die ausgewählten Dateien (mehrere mit Muster) |
 | Strg+Z | rückgängig (bis zum Schließen des Programms) |
 | Leertaste, Eingabe | Einzelbild ein und aus. Bei Videos hält die Leertaste an und spielt weiter |
 | F11 | Vollbild ein und aus: das ganze Programm ohne Titelleiste und Taskleiste. Esc im Raster beendet es auch |
 | Esc | zurück zum Raster |
 | Strg+Klick, Umschalt+Klick | mehrere auswählen, auch im Filmstreifen |
+| Rechteck mit der Maus | im Raster mehrere Dateien markieren. Neben einem Bild beginnen, mit Strg kommen sie zur Auswahl dazu, Esc bricht ab |
 | Pfeile, mit Umschalt | bewegen, Bereich auswählen |
 | Strg+A, Strg+F, F5 | alles auswählen, suchen, neu einlesen |
 
@@ -66,17 +68,45 @@ Bilder und Videos erscheinen von selbst richtig herum, wenn die Kamera die Drehu
 
 Der Stern oben rechts auf jedem Bild legt eine Kopie in den Unterordner `_BestOf` des Hauptordners. Das Original bleibt, wo es ist, und sein Stern ist gefüllt. Ein zweiter Klick verschiebt die Kopie nach `__ToDelete`.
 
+## Funktionen
+
+Die Funktionen links unten stehen in drei Bereichen. Ein Klick auf die Überschrift klappt einen Bereich auf oder zu, das bleibt gespeichert. So bekommt der Ordnerbaum mehr Platz.
+
+Alle Funktionen links unten brauchen einen Hauptordner. Solange keiner markiert ist, sind sie ausgegraut. Klicke einen Ordner an und drücke **H**, das geht auch mit dem obersten.
+
 ## Sammlungen
 
-Die Buttons „Videos“, „RAW“ und „Sonstiges“ links unten verschieben alle passenden Dateien des links gewählten Ordners auf einmal in einen Unterordner des Hauptordners: Videos nach `_Videos`, RAW-Dateien nach `_RAW`, alles andere außer Fotos nach `__ToDelete\Sonstiges`. Dateien in Unterordnern bleiben, wo sie sind. Strg+Z macht es rückgängig.
+Die Buttons „Video-Sammlung“, „RAW-Sammlung“ und „Sonstige Dateien sammeln“ links unten verschieben alle passenden Dateien des links gewählten Ordners auf einmal in einen Unterordner des Hauptordners: Videos nach `_Videos`, RAW-Dateien nach `_RAW`, alles andere außer Fotos nach `__ToDelete\Sonstiges`. Dateien in Unterordnern bleiben, wo sie sind. Strg+Z macht es rückgängig.
 
-## Doubletten finden
+## Doubletten im selben Ordner
 
 Der Button links unten sucht im gewählten Ordner und in allen seinen Unterordnern nach Dateien mit exakt gleichem Inhalt, egal wie sie heißen und in welchem dieser Ordner sie liegen. `_BestOf` und `__ToDelete` darunter bleiben außen vor. Die Datei mit dem ältesten Erstelldatum bleibt, alle anderen kommen nach `__ToDelete\Doublets`. Wählst du dort ein Bild aus, steht rechts der Pfad zum Original. Ein Klick darauf zeigt es an. Bilder, die nur ähnlich aussehen oder neu gespeichert wurden, zählen nicht. Abbrechen geht jederzeit, Strg+Z macht alles rückgängig.
+
+## Doubletten im Referenzordner
+
+Damit findest du Dateien, die du anderswo schon hast, zum Beispiel in deinem fertigen Fotoarchiv. Nach einem Klick auf den Button links unten wählst du den Referenzordner: entweder einen Ordner aus dem geöffneten Baum oder über „Außerhalb“ einen beliebigen anderen, auch auf einem anderen Laufwerk. Alle Dateien im Hauptordner und seinen Unterordnern, die mit exakt gleichem Inhalt auch im Referenzordner oder dessen Unterordnern liegen, kommen nach `__ToDelete\Doublets` im Hauptordner. Es ist egal, wie sie heißen, welche älter ist und welchen Ordner du gerade ansiehst.
+
+Der Referenzordner bleibt unverändert. `_BestOf` und `__ToDelete` im Hauptordner bleiben außen vor, und aussortierte Dateien in `__ToDelete` zählen auch im Referenzordner nicht. Der Hauptordner selbst oder ein Ordner, der ihn enthält, kann nicht Referenz sein. Wählst du ein verschobenes Bild aus, steht rechts der Pfad zur Datei im Referenzordner. Liegt sie außerhalb, öffnet ein Klick den Windows-Explorer. Abbrechen geht jederzeit, Strg+Z macht alles rückgängig.
+
+## Initialisieren
+
+Der Button links unten führt mehrere Funktionen nacheinander aus, gedacht für den Start mit einem neuen Ordner. Im Fenster hakst du an, was passieren soll. Am Anfang ist alles angehakt: alle Bilder in den Hauptordner, Video-Sammlung, RAW-Sammlung, sonstige Dateien sammeln, Doubletten im selben Ordner, iPhone-Originale aussortieren. Alles läuft in dieser Reihenfolge und immer im Hauptordner, egal welchen Ordner du gerade ansiehst. Strg+Z macht alle Schritte zusammen rückgängig.
+
+## Alles in den Hauptordner
+
+Der Button links unten macht das Einsortieren rückgängig: Alle Dateien aus allen Unterordnern, auch aus tieferen, kommen direkt in den Hauptordner, und die leeren Ordner verschwinden. Es ist egal, welchen Ordner du gerade ansiehst. Das Symbol ist rot, weil die Funktion alles zurücksetzt.
+
+**Achtung:** Das gilt auch für `__ToDelete` und `_BestOf`. Aussortierte Bilder liegen danach wieder bei den anderen, und Favoriten sind doppelt da. Die doppelten entfernt „Doubletten im selben Ordner“. Gleiche Namen bekommen eine Nummer, zum Beispiel `Bild_2.jpg`. Versteckte Ordner und Verknüpfungen bleiben, wo sie sind. Strg+Z stellt alle Ordner wieder her, bis du das Programm schließt.
 
 ## iPhone-Originale aussortieren
 
 Bearbeitest du ein Bild auf dem iPhone, gibt es danach zwei: das Original `IMG_1234` und die bearbeitete Version `IMG_E1234`. Der Button links unten verschiebt im gewählten Ordner alle Originale nach `__ToDelete\iPhone-Originale`, zu denen es dort eine bearbeitete Version gibt. Die Endung darf verschieden sein, zum Beispiel HEIC und JPG. Unterordner und Videos bleiben, wie sie sind. Haben beide Bilder verschiedene Aufnahmezeiten, gehören sie nicht zusammen, und das Original bleibt. Wählst du ein aussortiertes Original aus, steht rechts unter „Bearbeitet“ der Pfad zur bearbeiteten Version. Ein Klick darauf zeigt sie an. Strg+Z macht alles rückgängig.
+
+## RAW-Cleanup
+
+Hast du Bilder aussortiert, liegen ihre RAW-Dateien noch in `_RAW`. Der Button links unten verschiebt alle RAW-Dateien aus `_RAW` nach `__ToDelete\RAW`, zu denen es kein Bild mehr gibt. Gesucht wird im Hauptordner mit allen Unterordnern, nicht daneben. Bilder in `__ToDelete` gelten als gelöscht. Bild und RAW-Datei gehören zusammen, wenn sie gleich heißen, zum Beispiel `DSC1.ARW` und `DSC1.JPG`. Umbenannte Bilder erkennt das Programm an Aufnahmezeit und Kamera.
+
+**Achtung:** RAW-Dateien, zu denen es nie ein Bild gab, werden auch verschoben. Strg+Z macht alles rückgängig.
 
 ## Ähnliche Bilder gruppieren
 

@@ -1,0 +1,22 @@
+<Window x:Class="PhotoSorter.Dialogs.InitializeDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Initialisieren" Width="560" SizeToContent="Height" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource Panel}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+    <StackPanel Margin="22,18,22,20">
+        <TextBlock Text="Initialisieren" FontSize="17" FontWeight="SemiBold" />
+        <TextBlock x:Name="Place" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,4,0,12" />
+        <TextBlock Text="Führt die angehakten Funktionen der Reihe nach aus:" Margin="0,0,0,8" />
+        <CheckBox x:Name="Flatten" Content="Alle Bilder in den Hauptordner" IsChecked="True" Click="OnTick" Margin="0,5" />
+        <TextBlock Text="Löst alle Unterordner auf, auch „__ToDelete“ und „_BestOf“." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="28,0,0,5" />
+        <CheckBox x:Name="Videos" Content="Video-Sammlung" IsChecked="True" Click="OnTick" Margin="0,5" />
+        <CheckBox x:Name="Raw" Content="RAW-Sammlung" IsChecked="True" Click="OnTick" Margin="0,5" />
+        <CheckBox x:Name="Other" Content="Sonstige Dateien sammeln" IsChecked="True" Click="OnTick" Margin="0,5" />
+        <CheckBox x:Name="Duplicates" Content="Doubletten im selben Ordner" IsChecked="True" Click="OnTick" Margin="0,5" />
+        <CheckBox x:Name="Unedited" Content="iPhone-Originale aussortieren" IsChecked="True" Click="OnTick" Margin="0,5" />
+        <TextBlock Text="Strg+Z macht alles zusammen rückgängig." Foreground="{StaticResource Muted}" Margin="0,12,0,14" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Abbrechen" IsCancel="True" Margin="0,0,8,0" />
+            <Button x:Name="Ok" Style="{StaticResource Primary}" Content="Ausführen" IsDefault="True" Click="OnOk" />
+        </StackPanel>
+    </StackPanel>
+</Window>

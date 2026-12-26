@@ -106,6 +106,18 @@ try {
     Assert-That 'Conflict becomes _2, nothing overwritten' ([IO.File]::ReadAllText((Join-Path $dst 'x.jpg')) -eq 'old' -and [IO.File]::ReadAllText((Join-Path $dst 'x_2.jpg')) -eq 'new')
     [void]$ops::Undo($op); Assert-That 'Undo move' ([IO.File]::ReadAllText($x) -eq 'new' -and -not (Test-Path (Join-Path $dst 'x_2.jpg')))
 
+    # --- everything back into the main folder
+    $flat = Join-Path $root 'Flach'; New-Item -ItemType Directory (Join-Path $flat 'A\B\C'), (Join-Path $flat 'Leer\Leer2'), (Join-Path $flat '__ToDelete\Doublets'), (Join-Path $flat 'Mit\.versteckt') | Out-Null
+    foreach ($f in 'x.jpg', 'A\x.jpg', 'A\B\C\x.jpg', '__ToDelete\Doublets\d.jpg', 'Mit\m.jpg', 'Mit\.versteckt\h.txt') { [IO.File]::WriteAllText((Join-Path $flat $f), $f) }
+    [IO.File]::SetAttributes((Join-Path $flat 'Mit\.versteckt'), 'Directory,Hidden')
+    $out = Join-Path $root 'Ausserhalb'; New-Item -ItemType Directory $out | Out-Null; [IO.File]::WriteAllText((Join-Path $out 'o.txt'), 'o'); cmd /c mklink /J (Join-Path $flat 'Link') $out | Out-Null
+    function Get-Tree { (Get-ChildItem $flat -Recurse -Force | Sort-Object FullName | ForEach-Object { $_.FullName + '|' + $(if (-not $_.PSIsContainer) { [IO.File]::ReadAllText($_.FullName) }) }) -join "`n" }
+    $before = Get-Tree; $op = $ops::Flatten($flat)
+    Assert-That 'Flatten moves all files, same names get a number' (((Get-ChildItem $flat -File | Sort-Object Name).Name -join ',') -eq 'd.jpg,m.jpg,x.jpg,x_2.jpg,x_3.jpg' -and [IO.File]::ReadAllText((Join-Path $flat 'x.jpg')) -eq 'x.jpg' -and $op.Errors.Count -eq 0)
+    Assert-That 'Flatten keeps only links and folders with hidden folders' (((Get-ChildItem $flat -Directory | Sort-Object Name).Name -join ',') -eq 'Link,Mit' -and (Test-Path (Join-Path $flat 'Mit\.versteckt\h.txt')) -and (Test-Path (Join-Path $out 'o.txt')) -and $op.Label -match '1 Ordner bleibt')
+    $back = $ops::Undo($op); Assert-That 'Undo flatten restores every folder and file' ((Get-Tree) -eq $before -and $back.Errors.Count -eq 0)
+    [IO.Directory]::Delete((Join-Path $flat 'Link'))
+
     # --- rename: swap two names, then undo
     $n1 = Join-Path $dst '1.jpg'; $n2 = Join-Path $dst '2.jpg'; [IO.File]::WriteAllText($n1, 'one'); [IO.File]::WriteAllText($n2, 'two')
     $op = $ops::Rename((List $n1, $n2), (List '2.jpg', '1.jpg'))
@@ -295,12 +307,16 @@ try {
         Assert-That "Click on $name in single view leads to the grid" ($grid.Visibility -eq 'Visible' -and $w.FindName('ViewGrid').IsChecked -and (Get-Node $name).IsSelected)
     }
     Wait-For { $grid.Items.Count -eq 1 }; Save-Shot $w '13-folder.png'
+    [void]$w.HandleKey('E', $none); Wait-Ui 200; Save-Shot $w '37-done.png'
+    Assert-That 'E marks the open folder as finished' ((Get-Node 'Familie').IsDone -and -not (Get-Node 'Freunde').IsDone -and [PhotoSorter.Core.Settings]::Load().DoneFolders -contains (Join-Path $photos 'Familie'))
     Invoke-Handler 'OnTreeDrop' $tree (New-Drop 'PhotoSorterFolder' (Join-Path $photos 'Familie') (Get-Visual (Get-Node 'Handy'))); Wait-For { Test-Path (Join-Path $photos 'Handy\Familie\IMG_0001.jpg') }; Wait-Ui 300
     Assert-That 'Folder dragged into another folder, view follows' ((Test-Path (Join-Path $photos 'Handy\Familie\IMG_0001.jpg')) -and -not (Test-Path (Join-Path $photos 'Familie')) -and $grid.Items.Count -eq 1)
+    Assert-That 'Finished mark follows a moved folder' (Get-Node 'Familie').IsDone
     Invoke-Handler 'OnTreeDrop' $tree (New-Drop 'PhotoSorterFolder' (Join-Path $photos 'Handy') (Get-Visual (Get-Node 'Familie'))); Wait-Ui 300
     Assert-That 'Folder cannot go into itself' (Test-Path (Join-Path $photos 'Handy\Familie'))
     [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path (Join-Path $photos 'Familie\IMG_0001.jpg') }; Wait-Ui 300
     Assert-That 'Undo folder move' (Test-Path (Join-Path $photos 'Familie\IMG_0001.jpg'))
+    Assert-That 'Finished mark follows undo' (Get-Node 'Familie').IsDone; $w.ToggleDone((Join-Path $photos 'Familie')); Assert-That 'Finished mark is removed' (-not (Get-Node 'Familie').IsDone)
     $op = $ops::RenameFolder((Join-Path $photos 'Natur'), 'NATUR'); Assert-That 'Rename folder, case only' ((Get-ChildItem $photos).Name -ccontains 'NATUR')
     [void]$ops::Undo($op); Assert-That 'Undo folder rename' ((Get-ChildItem $photos).Name -ccontains 'Natur')
     Assert-That 'Keys are unchanged after moving a folder and undo' ((Get-Keys) -eq ($names -join ','))
@@ -336,6 +352,13 @@ try {
     Use-Dialog 'Eins' { [void]$newFolder.Invoke($w, [object[]]@("$dlgDir".PSObject.BaseObject, $true)) }
     Assert-That 'Dialog creates a folder' (Test-Path (Join-Path $dlgDir 'Eins'))
     Use-Dialog 'Zwei' { [void]$renameFolder.Invoke($w, [object[]]@("$dlgDir\Eins".PSObject.BaseObject)) }; Wait-For { Test-Path (Join-Path $dlgDir 'Zwei') }
+    Push-Folder 'Zwei'; Wait-Ui 300; Use-Dialog 'Drei' { [void]$w.HandleKey('F2', $none) }; Wait-For { Test-Path (Join-Path $dlgDir 'Drei') }; Wait-Ui 300
+    Assert-That 'F2 renames the clicked folder' ((Test-Path (Join-Path $dlgDir 'Drei')) -and (Get-Node 'Drei').IsSelected)
+    Use-Dialog 'Zwei' { [void]$w.HandleKey('F2', $none) }; Wait-For { Test-Path (Join-Path $dlgDir 'Zwei') }; Wait-Ui 300; Assert-That 'F2 again renames the same folder' (-not (Test-Path (Join-Path $dlgDir 'Drei')))
+    Push-Folder 'dlg'; Wait-For { $grid.Items.Count -eq 1 }; [void]$w.HandleKey('F2', $none); Assert-That 'F2 on the top folder explains itself' ($w.FindName('ToastText').Text -like 'Der oberste Ordner*')
+    $w.GetType().GetMethod('SetClickedFolder', $flags).Invoke($w, [object[]]@($null)); $w.SelectIndex(0)
+    $rt = New-Object Windows.Threading.DispatcherTimer; $rt.Interval = [TimeSpan]::FromMilliseconds(30); $rt.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.RenameDialog] -and $_.IsLoaded } | Select-Object -First 1; if ($d) { $rt.Stop(); $state.File = $true; $d.Close() } })
+    $state.File = $false; $rt.Start(); [void]$w.HandleKey('F2', $none); Wait-For { $state.File }; $rt.Stop(); Assert-That 'F2 with a selected file renames the file' $state.File
     Assert-That 'Dialog renames a folder' ((Test-Path (Join-Path $dlgDir 'Zwei')) -and -not (Test-Path (Join-Path $dlgDir 'Eins')) -and (Get-Node 'Zwei').Key -eq '1')
     Use-Dialog 'zwei' { [void]$newFolder.Invoke($w, [object[]]@("$dlgDir".PSObject.BaseObject, $true)) }; Assert-That 'Existing name is refused' (-not $state.Ok)
     Remove-Item (Join-Path $dlgDir 'Zwei')
@@ -417,7 +440,7 @@ try {
 
     # function folders are created at the top, not in the selected folder
     $deep = Join-Path $root 'deep'; New-Item -ItemType Directory $deep | Out-Null; New-Picture (Join-Path $deep 'p.jpg') 300 200 8
-    $w.OpenRoot($deep); Wait-For { $grid.Items.Count -eq 1 }; [void]$w.AddTarget($deep, 'Reise')
+    $w.OpenRoot($deep); $w.MarkBase($deep); Wait-For { $grid.Items.Count -eq 1 }; [void]$w.AddTarget($deep, 'Reise')
     foreach ($f in 'v.mp4', 'r.cr2', 's.pdf') { [IO.File]::WriteAllText((Join-Path $deep "Reise\$f"), $f) }
     (Get-Node 'Reise').IsSelected = $true; Wait-For { $grid.Items.Count -eq 3 }
     foreach ($b in 'TidyVideos', 'TidyRaw', 'TidyOther') { $w.FindName($b).RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 200 }
@@ -502,7 +525,31 @@ try {
     }
     $sim = Join-Path $root 'sim'; New-Item -ItemType Directory $sim | Out-Null
     1..6 | ForEach-Object { New-Blocks "$sim\a$_.jpg" 1 $_ }; 1..5 | ForEach-Object { New-Blocks "$sim\b$_.jpg" 2 $_ }; 1..4 | ForEach-Object { New-Blocks "$sim\c$_.jpg" 3 $_ }; 4..6 | ForEach-Object { New-Blocks "$sim\single$_.jpg" $_ 1 }
-    [IO.File]::WriteAllText("$sim\broken.jpg", 'x'); $group = $w.FindName('GroupSimilar'); $w.OpenRoot($sim); Wait-For { $grid.Items.Count -eq 19 }
+    [IO.File]::WriteAllText("$sim\broken.jpg", 'x'); $group = $w.FindName('GroupSimilar'); $w.OpenRoot($sim); Wait-For { $grid.Items.Count -eq 19 }; Wait-Ui 200
+    $offAll = -not ('Initializer', 'GroupSimilar', 'FindDuplicates', 'FindInReference', 'SortUnedited', 'CleanRaw', 'FlattenAll', 'TidyVideos', 'TidyRaw', 'TidyOther' | Where-Object { $w.FindName($_).IsEnabled }); Save-Shot $w '39-nobase.png'
+    [void]$w.HandleKey('S', $none); Assert-That 'Without a main folder all functions are off, with a hint' ($offAll -and $w.FindName('BaseHint').Visibility -eq 'Visible' -and $w.FindName('ToastText').Text -like '*Hauptordner*')
+    # sections of functions can be closed
+    $heads = 'GroupsHead', 'MainHead', 'ReferenceHead' | ForEach-Object { $w.FindName($_) }; $treeBefore = $tree.ActualHeight; $openAll = $w.FindName('Initializer').IsVisible -and $w.FindName('TidyVideos').IsVisible -and $w.FindName('FindInReference').IsVisible
+    function Switch-Head($H) { $H.IsChecked = -not $H.IsChecked; $H.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 150 }
+    Switch-Head $heads[1]; Save-Shot $w '41-sections.png'
+    Assert-That 'A section closes alone, the tree gets the space, it is remembered' ($openAll -and -not $w.FindName('TidyVideos').IsVisible -and $w.FindName('Initializer').IsVisible -and $w.FindName('FindInReference').IsVisible -and $tree.ActualHeight -gt $treeBefore + 100 -and ([PhotoSorter.Core.Settings]::Load().ClosedSections -join ',') -eq 'MainHead')
+    Switch-Head $heads[0]; Switch-Head $heads[2]; $none3 = -not ($w.FindName('Initializer').IsVisible -or $w.FindName('FindInReference').IsVisible); $heads | ForEach-Object { Switch-Head $_ }
+    Assert-That 'All sections close and open again' ($none3 -and $w.FindName('Initializer').IsVisible -and $w.FindName('TidyVideos').IsVisible -and [PhotoSorter.Core.Settings]::Load().ClosedSections.Count -eq 0)
+
+    # rectangle that selects files: cell size and columns from the panel, tiles are 3 smaller on each side
+    $find1 = $w.GetType().GetMethod('FindChild', [Reflection.BindingFlags]'Static,NonPublic').MakeGenericMethod([PhotoSorter.Controls.VirtualizingWrapPanel]); $pan = $find1.Invoke($null, [object[]]@($grid.PSObject.BaseObject))
+    $cols = $pan.Columns; $cw = $pan.ViewportWidth / $cols; $ch = $pan.ItemHeight; function At($X, $Y) { New-Object Windows.Point ($X * $cw), ($Y * $ch) }
+    function Get-Picked { (0..($grid.Items.Count - 1) | Where-Object { $grid.SelectedItems.Contains($grid.Items[$_]) }) -join ',' }
+    $hit = $pan.TranslatePoint((New-Object Windows.Point 1, ($pan.ViewportHeight - 1)), $grid); Assert-That 'Space between the tiles reacts to the mouse' ($null -ne $grid.InputHitTest($hit))
+    $starts = $w.GetType().GetMethod('StartsBand', $flags); $one = $grid.Items[1].PSObject.BaseObject
+    Assert-That 'Rectangle starts beside the picture, not on it, not on the scroll bar' ($starts.Invoke($w, [object[]]@((New-Object Windows.Controls.Border).PSObject.BaseObject, $one)) -and $starts.Invoke($w, [object[]]@($null, $null)) -and -not $starts.Invoke($w, [object[]]@((New-Object Windows.Controls.Image).PSObject.BaseObject, $one)) -and -not $starts.Invoke($w, [object[]]@((New-Object Windows.Controls.Primitives.ScrollBar).PSObject.BaseObject, $null)))
+    $w.StartBand((At 0.5 0.5), $false); $w.MoveBand((At 1.5 1.5)); Wait-Ui 100; Save-Shot $w '40-band.png'; $p1 = Get-Picked; $w.MoveBand((At 0.6 1.2)); $p2 = Get-Picked; $w.EndBand($true); Wait-Ui 100
+    Assert-That 'Rectangle selects what it touches and gives free what it leaves' ($p1 -eq "0,1,$cols,$($cols + 1)" -and $p2 -eq "0,$cols" -and (Get-Picked) -eq $p2 -and $w.FindName('Band').Visibility -eq 'Collapsed')
+    $w.GetType().GetField('bandBefore', $flags).SetValue($w, $w.GetType().GetMethod('Selected', $flags).Invoke($w, $null))
+    $w.StartBand((At 2.5 0.9), $true); $w.MoveBand((At 2.2 0.1)); $p1 = Get-Picked; [void]$w.HandleKey('Delete', $none); [void]$w.HandleKey('Escape', $none); Wait-Ui 200
+    Assert-That 'Rectangle with Ctrl adds, Esc restores, other keys wait' ($p1 -eq "0,2,$cols" -and (Get-Picked) -eq "0,$cols" -and $grid.Items.Count -eq 19)
+    $w.StartBand((At 0.5 0.5), $false); $w.MoveBand((At ($cols - 0.5) 40)); $p1 = $grid.SelectedItems.Count; $w.EndBand($true); Assert-That 'Rectangle also reaches tiles that are scrolled away' ($p1 -eq 19)
+    $w.SelectIndex(0); $w.MarkBase($sim); Wait-Ui 300; Assert-That 'With a main folder they are on' ($w.FindName('Initializer').IsEnabled -and $w.FindName('FindDuplicates').IsEnabled -and $w.FindName('FindInReference').IsEnabled -and $w.FindName('BaseHint').Visibility -eq 'Collapsed'); Wait-For { $grid.Items.Count -eq 19 }
     Assert-That 'Similar: button is on for a picture' $group.IsEnabled
     function Use-Similar([scriptblock]$Act) {
         $script:simError = $null; $script:simStep = 0
@@ -543,6 +590,36 @@ try {
     Assert-That 'RAW shows the picture inside, upright' ($grid.Items[0].Thumb.PixelHeight -eq 300 -and (Get-RedCorner "$rawDir\DSC1.ARW") -eq 'TR' -and $rd.Width -eq 4000 -and $rd.Height -eq 6000); Save-Shot $w '31-raw.png'
     Assert-That 'Damaged RAW does not disturb' (-not $grid.Items[1].Thumb)
 
+    # a finished folder that gets new files is not finished any more
+    $fin = Join-Path $root 'fertig'; New-Item -ItemType Directory "$fin\Ziel", "$fin\Quelle" | Out-Null; 'Ziel\a.txt', 'Quelle\b.txt', 'Quelle\c.txt' | ForEach-Object { [IO.File]::WriteAllText("$fin\$_", $_) }
+    $w.OpenRoot($fin); Wait-For { Get-Node 'Ziel' }; $w.ToggleDone("$fin\Ziel"); $w.ToggleDone("$fin\Quelle"); (Get-Node 'Quelle').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; $w.SelectIndex(0)
+    $key = "D$((Get-Node 'Ziel').Key)"; [void]$w.HandleKey($key, $none); Wait-For { Test-Path "$fin\Ziel\b.txt" }; Wait-Ui 300
+    Assert-That 'New file: folder is not finished any more, the one it came from still is' (-not (Get-Node 'Ziel').IsDone -and (Get-Node 'Quelle').IsDone -and [PhotoSorter.Core.Settings]::Load().DoneFolders -notcontains "$fin\Ziel")
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$fin\Quelle\b.txt" }; Wait-Ui 300; Assert-That 'Undo: both folders are finished again' ((Get-Node 'Ziel').IsDone -and (Get-Node 'Quelle').IsDone)
+
+    # RAW cleanup: only RAW files whose picture is gone are moved. The pictures may be anywhere in the main folder, but not beside it or in __ToDelete.
+    $rc = Join-Path $root 'rawclean'; New-Item -ItemType Directory "$rc\Haupt\_RAW\Tief", "$rc\Haupt\Urlaub", "$rc\Haupt\_BestOf", "$rc\Haupt\__ToDelete", "$rc\Daneben" | Out-Null
+    'da.ARW', 'weg.ARW', 'nie.CR2', 'fav.NEF', 'neben.DNG', 'IMG_0005.DNG', 'DSC_0001.NEF', 'zwei_2.ARW', 'notiz.txt', 'Tief\tief.ARW', 'film.ARW' | ForEach-Object { [IO.File]::WriteAllText("$rc\Haupt\_RAW\$_", "raw $_") }
+    'Urlaub\DA.jpg', '__ToDelete\weg.jpg', '_BestOf\fav.jpg', '..\Daneben\neben.heic', 'IMG_E0005.jpg', '__ToDelete\IMG_0005.heic', 'DSC_0002.jpg', 'zwei.jpg', 'film.mp4', 'weg.ARW' | ForEach-Object { [IO.File]::WriteAllText("$rc\Haupt\$_", "bild $_") }
+    # renamed pictures are recognized by their capture time (a JPEG inside a RAW name is enough to have one)
+    New-Picture "$root\t.jpg" 60 40 1; Save-Oriented "$root\t.jpg" "$rc\Haupt\_RAW\DSC7.ARW" 1; Save-Oriented "$root\t.jpg" "$rc\Haupt\Urlaub\Strand 01.jpg" 1
+    $hasTime = $tools::ReadDetails("$rc\Haupt\_RAW\DSC7.ARW").Taken
+    $w.OpenRoot($rc); Wait-For { Get-Node 'Haupt' }; $w.MarkBase("$rc\Haupt"); (Get-Node 'Urlaub').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }
+    function Get-Tree { (Get-ChildItem $rc -Recurse -File | Sort-Object FullName | ForEach-Object { $_.FullName + '|' + $_.Length }) -join "`n" }
+    function Invoke-Clean { $script:task = $w.CleanUpRaw(); Wait-For { $script:task.IsCompleted }; Wait-Ui 300 }
+    $before = Get-Tree; Assert-That 'RAW cleanup: button is on' $w.FindName('CleanRaw').IsEnabled; Invoke-Clean; Save-Shot $w '38-rawclean.png'
+    Assert-That 'RAW cleanup: only RAW files without a picture are moved' (((Get-ChildItem "$rc\Haupt\__ToDelete\RAW" | Sort-Object Name | ForEach-Object Name) -join ',') -eq 'DSC_0001.NEF,film.ARW,neben.DNG,nie.CR2,tief.ARW,weg.ARW')
+    Assert-That 'RAW cleanup: a renamed picture keeps its RAW file' ($hasTime -and (Test-Path "$rc\Haupt\_RAW\DSC7.ARW"))
+    Assert-That 'RAW cleanup: files outside _RAW and other files stay' ((Test-Path "$rc\Haupt\weg.ARW") -and (Test-Path "$rc\Haupt\_RAW\notiz.txt"))
+    Invoke-Clean; Assert-That 'RAW cleanup: nothing left to do' ($w.FindName('ToastText').Text -like 'Zu jeder RAW-Datei*')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Tree) -eq $before }; Assert-That 'RAW cleanup: undo' ((Get-Tree) -eq $before)
+    $script:task = $w.CleanUpRaw(); $w.GetType().GetMethod('CancelSearch', $flags).Invoke($w, $null); Wait-For { $script:task.IsCompleted }; Wait-Ui 200
+    $acl = Get-Acl "$rc\Haupt\Urlaub"; $deny = Get-Acl "$rc\Haupt\Urlaub"; $deny.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule ([Security.Principal.WindowsIdentity]::GetCurrent().User), 'ListDirectory', 'Deny'))
+    if (Test-Path "$rc\Haupt\__ToDelete\RAW") { [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Tree) -eq $before } }
+    Set-Acl "$rc\Haupt\Urlaub" $deny; Invoke-Clean; $msg = $w.FindName('ToastText').Text; Set-Acl "$rc\Haupt\Urlaub" $acl
+    Assert-That 'RAW cleanup: an unreadable folder stops it' ($msg -like '*Urlaub*nicht gelesen*' -and (Get-Tree) -eq $before)
+    $w.OpenRoot("$rc\Haupt\_RAW"); $w.MarkBase("$rc\Haupt\_RAW"); Wait-Ui 300; Assert-That 'RAW cleanup: off if only _RAW is open' (-not $w.FindName('CleanRaw').IsEnabled)
+
     # duplicates: only exactly the same content counts, the oldest creation date stays
     $dup = Join-Path $root 'dup'; New-Item -ItemType Directory "$dup\Unter" -Force | Out-Null
     New-Blocks "$dup\neu.jpg" 1 1; Copy-Item "$dup\neu.jpg" "$dup\alt.jpg"; Copy-Item "$dup\neu.jpg" "$dup\a.jpg"; Copy-Item "$dup\neu.jpg" "$dup\Unter\gleich.jpg"; New-Blocks "$dup\aehnlich.jpg" 1 2
@@ -556,7 +633,7 @@ try {
     @{ 'Unter\t1.txt' = '2022-01-01'; 'Unter\Tief\t2.txt' = '2021-01-01'; '_BestOf\t3.txt' = '2018-01-01'; 'Unter\__ToDelete\t4.txt' = '2018-01-01' }.GetEnumerator() | ForEach-Object { (Get-Item "$dup\$($_.Key)").CreationTime = $_.Value }
     New-Item -ItemType Directory "$dup\Unter\_ToDelete" | Out-Null; [IO.File]::WriteAllText("$dup\Unter\_ToDelete\t5.txt", 'text in Unterordnern'); (Get-Item "$dup\Unter\_ToDelete\t5.txt").CreationTime = '2017-01-01'
     cmd /c mklink /J "$dup\Unter\Link" "$dup\Unter\Tief" | Out-Null
-    $w.OpenRoot($dup); Wait-For { $grid.Items.Count -eq 9 }; $find = $w.FindName('FindDuplicates'); $pressFind = { $find.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
+    $w.OpenRoot($dup); $w.MarkBase($dup); Wait-For { $grid.Items.Count -eq 9 }; $find = $w.FindName('FindDuplicates'); $pressFind = { $find.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
     Assert-That 'Duplicate button is on' $find.IsEnabled; & $pressFind
     Assert-That 'Duplicates: progress is shown' ($w.FindName('WorkPanel').Visibility -eq 'Visible' -and -not $find.IsEnabled)
     Wait-For { $grid.Items.Count -eq 6 }; Wait-Ui 200; Save-Shot $w '33-duplicates.png'
@@ -573,6 +650,35 @@ try {
     & $pressFind; Wait-For { $w.FindName('ToastText').Text -like 'Keine Doubletten*' }; Assert-That 'No more duplicates' ($w.FindName('ToastText').Text -like 'Keine Doubletten*')
     [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 9 }; Assert-That 'Undo duplicates, also into subfolders, both new folders are gone' (-not (Test-Path "$dup\__ToDelete") -and @(Get-ChildItem $dup -File).Count -eq 9 -and $grid.Items.Count -eq 9 -and (Test-Path "$dup\Unter\gleich.jpg") -and (Test-Path "$dup\Unter\t1.txt"))
     & $pressFind; $w.GetType().GetMethod('CancelSearch', $flags).Invoke($w, $null); Wait-Ui 500; Assert-That 'Cancelled duplicate search moves nothing' (@(Get-ChildItem $dup -File).Count -eq 9 -and $find.IsEnabled)
+
+    # duplicates in a reference folder, outside and inside the open tree. Nothing in the reference changes, not even if it is newer.
+    $refMain = Join-Path $root 'refMain'; $refOut = Join-Path $root 'refOut'; New-Item -ItemType Directory "$refMain\Sub", "$refMain\Archiv\Alt", "$refMain\_BestOf", "$refOut\Tief", "$refOut\__ToDelete" | Out-Null
+    @{ "$refMain\x.txt" = 'eins'; "$refMain\Sub\y.txt" = 'eins'; "$refMain\Sub\z.txt" = 'zwei'; "$refMain\p1.txt" = 'paar'; "$refMain\p2.txt" = 'paar'; "$refMain\neu.txt" = 'neu!'; "$refMain\weg.txt" = 'aussortiert'; "$refMain\_BestOf\x.txt" = 'eins'; "$refMain\leer.txt" = ''
+       "$refMain\Archiv\Alt\p.txt" = 'paar'; "$refMain\Archiv\p.txt" = 'paar'; "$refOut\a.txt" = 'eins'; "$refOut\b.txt" = 'eins'; "$refOut\Tief\c.txt" = 'zwei'; "$refOut\__ToDelete\d.txt" = 'aussortiert'; "$refOut\leer.txt" = '' }.GetEnumerator() | ForEach-Object { [IO.File]::WriteAllText($_.Key, $_.Value) }
+    Get-ChildItem $refMain -Recurse -File | ForEach-Object { $_.CreationTime = '2015-01-01' }
+    function Get-State($Dir) { (Get-ChildItem $Dir -Recurse -File | Sort-Object FullName | ForEach-Object { $_.FullName + '|' + $_.Length + '|' + $_.LastWriteTimeUtc.Ticks }) -join "`n" }
+    function Invoke-Reference($Dir) { $script:task = $w.SearchReference($Dir); Wait-For { $script:task.IsCompleted }; Wait-Ui 300 }
+    function Get-Moved { (Get-ChildItem "$refMain\__ToDelete\Doublets" -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object Name) -join ',' }
+    $w.OpenRoot($refMain); $w.MarkBase($refMain); Wait-For { $grid.Items.Count -eq 6 }; $outBefore = Get-State $refOut; $mainBefore = Get-State $refMain
+    Assert-That 'Reference: button is on' $w.FindName('FindInReference').IsEnabled
+    $script:task = $w.SearchReference($refOut); (Get-Node 'Sub').IsSelected = $true; Wait-For { $script:task.IsCompleted }; Wait-Ui 300
+    Assert-That 'Reference outside: only what is there too is moved, also after opening another folder' ((Get-Moved) -eq 'x.txt,y.txt,z.txt' -and (Test-Path "$refMain\p1.txt") -and (Test-Path "$refMain\p2.txt") -and (Test-Path "$refMain\weg.txt") -and (Test-Path "$refMain\leer.txt") -and (Test-Path "$refMain\_BestOf\x.txt"))
+    Assert-That 'Reference outside: untouched' ((Get-State $refOut) -eq $outBefore)
+    (Get-Node 'Doublets').IsSelected = $true; Wait-For { $link.Content -like "$refOut\*" }; Assert-That 'Reference: link to the file outside' ($link.Content -like "$refOut\?.txt" -and $link.ToolTip -like '*Explorer*')
+    Invoke-Reference $refOut; Assert-That 'Reference: nothing left to find' ($w.FindName('ToastText').Text -like 'Keine Datei im Hauptordner*')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-State $refMain) -eq $mainBefore }; Assert-That 'Reference: undo' ((Get-State $refMain) -eq $mainBefore)
+    Invoke-Reference "$refMain\Archiv"; Assert-That 'Reference inside: its own files stay, also doublets there' ((Get-Moved) -eq 'p1.txt,p2.txt' -and (Test-Path "$refMain\Archiv\p.txt") -and (Test-Path "$refMain\Archiv\Alt\p.txt"))
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-State $refMain) -eq $mainBefore }
+    cmd /c mklink /J "$root\refLink" "$refMain\Sub" | Out-Null
+    Invoke-Reference "$root\refLink"; Assert-That 'Reference: a link into the main folder never moves its own files' ((Get-Moved) -eq 'x.txt' -and (Test-Path "$refMain\Sub\y.txt") -and (Test-Path "$refMain\Sub\z.txt"))
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-State $refMain) -eq $mainBefore }; cmd /c rmdir "$root\refLink"
+    foreach ($bad in $refMain, $root, "$refOut\__ToDelete", "$refOut\fehlt") { Invoke-Reference $bad }; Assert-That 'Reference: main folder, folder around it, sorted out and missing folders are refused' ((Get-State $refMain) -eq $mainBefore)
+    $rf = [PhotoSorter.Dialogs.ReferenceDialog]::FoldersFor($refMain, $refMain); $rq = New-Object PhotoSorter.Dialogs.ReferenceDialog $refMain, $refMain, $rf, $null; Show-Hidden $rq; Wait-Ui 200
+    Assert-That 'Reference dialog: folders of the tree' ((($rq.FindName('Folders').Items | ForEach-Object Content) -join ',') -eq 'Archiv,Archiv\Alt,Sub' -and $rq.FindName('Inside').IsChecked -and -not $rq.FindName('Ok').IsEnabled)
+    $rq.FindName('Folders').SelectedIndex = 1; Wait-Ui 200; Assert-That 'Reference dialog: folder inside chosen' ($rq.Chosen -eq "$refMain\Archiv\Alt" -and $rq.FindName('Ok').IsEnabled); Save-Shot $rq '35-reference-inside.png'
+    $rq.ChooseOutside($root); Wait-Ui 200; Assert-That 'Reference dialog: folder around the main folder refused' (-not $rq.FindName('Ok').IsEnabled -and $rq.FindName('Problem').Text); Save-Shot $rq '36-reference-refused.png'
+    $rq.ChooseOutside($refOut); Assert-That 'Reference dialog: folder outside chosen' ($rq.Chosen -eq $refOut -and $rq.FindName('Ok').IsEnabled -and -not $rq.FindName('Problem').Text); $rq.Close()
+    $rq = New-Object PhotoSorter.Dialogs.ReferenceDialog $refMain, $refMain, $rf, $refOut; Assert-That 'Reference dialog: last choice is offered again' ($rq.Chosen -eq $refOut); $rq.Close()
     $w.OpenRoot($sim); Wait-Ui 200
 
     # 6.jpg says "turn right", 7.jpg needs nothing, v.mp4 cannot be turned
@@ -593,7 +699,7 @@ try {
     'IMG_1001.JPG', 'IMG_E1001.JPG', 'IMG_1002.JPG', 'IMG_1003.JPG', 'IMG_E1004.JPG', 'IMG_1005.JPG', 'IMG_E1005.JPG', 'IMG_1006.PNG', 'IMG_E1006.JPG', 'Unter\IMG_E1003.JPG' | ForEach-Object { Copy-Item "$ip\t.jpg" "$ip\$_" }
     Save-Oriented "$ip\t.jpg" "$ip\IMG_1005.JPG" 1; $b5 = [IO.File]::ReadAllBytes("$ip\IMG_1005.JPG"); $txt = [Text.Encoding]::GetEncoding(28591).GetString($b5).Replace('2023:07:08', '2021:07:08'); [IO.File]::WriteAllBytes("$ip\IMG_E1005.JPG", [Text.Encoding]::GetEncoding(28591).GetBytes($txt))
     'IMG_1001.MOV', 'IMG_E1001.MOV', 'IMG_1007.MOV', 'IMG_E1007.MOV' | ForEach-Object { [IO.File]::WriteAllText("$ip\$_", $_) }; New-Picture "$ip\IMG_E1001.JPG" 300 200 6; Remove-Item "$ip\t.jpg"
-    $w.OpenRoot($ip); $sortE = $w.FindName('SortUnedited'); Wait-For { $grid.Items.Count -eq 13 -and $sortE.IsEnabled }; Assert-That 'Button for iPhone originals is on' $sortE.IsEnabled
+    $w.OpenRoot($ip); $w.MarkBase($ip); $sortE = $w.FindName('SortUnedited'); Wait-For { $grid.Items.Count -eq 13 -and $sortE.IsEnabled }; Assert-That 'Button for iPhone originals is on' $sortE.IsEnabled
     $sortE.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-For { $grid.Items.Count -eq 11 }; $un = "$ip\__ToDelete\iPhone-Originale"
     Assert-That 'Only originals with a fitting edited picture move' (((Get-ChildItem $un | Sort-Object Name | ForEach-Object Name) -join ',') -eq 'IMG_1001.JPG,IMG_1006.PNG' -and @(Get-ChildItem $ip -File).Count -eq 11)
     Assert-That 'Different capture time is explained' ($w.FindName('ToastText').Text -like '2 Originale*1 Bild bleibt*')
@@ -634,6 +740,9 @@ try {
     [void]$w.HandleKey('Escape', $none); Wait-Ui 200; Assert-That 'First Esc: grid, still full screen' ($grid.Visibility -eq 'Visible' -and $w.WindowStyle -eq 'None')
     [void]$w.HandleKey('Escape', $none); Wait-Ui 300
     Assert-That 'Esc restores window and grid' ($w.WindowStyle -eq 'SingleBorderWindow' -and $w.WindowState -eq $state -and $w.ActualWidth -eq $size -and $grid.Visibility -eq 'Visible' -and $w.FindName('LeftPanel').ActualWidth -gt 200 -and $w.FindName('RightPanel').ActualWidth -gt 250)
+    $w.SelectIndex(0); [void]$w.HandleKey('Space', $none); Wait-Ui 500; $shown = $big.Source; [void]$w.HandleKey('Escape', $none); Wait-Ui 100; $w.SelectIndex(1); $w.FindName('ViewSingle').IsChecked = $true
+    Assert-That 'Single view starts with the thumbnail of the chosen picture, not with the last one' ($shown -and [object]::ReferenceEquals($big.Source, $grid.Items[1].Thumb) -and -not [object]::ReferenceEquals($big.Source, $shown)); Wait-Ui 400
+    Assert-That 'Single view: the sharp picture follows' ($big.Source -and -not [object]::ReferenceEquals($big.Source, $grid.Items[1].Thumb)); [void]$w.HandleKey('Escape', $none); Wait-Ui 200
 
     # real videos: -VideoFolder with h264.mov (playable) and hevc.mov (needs an extension)
     if ($VideoFolder) {
@@ -652,7 +761,7 @@ try {
         [void]$w.HandleKey('Delete', $none); Wait-For { Test-Path (Join-Path $vd '__ToDelete\hevc.mov') }; Assert-That 'Video can be moved after playing' (Test-Path (Join-Path $vd '__ToDelete\hevc.mov'))
         [void]$w.HandleKey('Escape', $none)
     }
-    $w.OpenRoot($photos); Wait-For { $grid.Items.Count -eq 40 }
+    $w.OpenRoot($photos); $w.MarkBase($photos); Wait-For { $grid.Items.Count -eq 40 }
 
     # every spot of a folder row (icon, name, count, key, gap) belongs to the folder and opens its menu
     function Get-Item($Node, $Parent = $tree) {
@@ -708,15 +817,51 @@ try {
     Invoke-Button 'TidyVideos'; Wait-For { (Get-Tidy 'TidyVideos') -eq '0' }
     Assert-That 'Same name becomes _2' ([IO.File]::ReadAllText((Join-Path $photos '_Videos\clip_2.mp4')) -eq 'handy' -and [IO.File]::ReadAllText((Join-Path $photos '_Videos\clip.mp4')) -eq 'clip.mp4')
 
+    # --- everything back into the main folder, while a subfolder is open
+    [IO.File]::WriteAllText((Join-Path $photos 'Familie\tief.txt'), 'tief'); (Get-Node 'Familie').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }
+    $total = Get-Count $photos; $keys = Get-Keys; $dirs = @(Get-ChildItem $photos -Recurse -Directory).Count
+    Assert-That 'Flatten is offered' $w.FindName('FlattenAll').IsEnabled
+    Invoke-Button 'FlattenAll'; Wait-For { $grid.Items.Count -eq $total }
+    Assert-That 'Flatten shows all files in the main folder' ($grid.Items.Count -eq $total -and @(Get-ChildItem $photos -File).Count -eq $total -and @(Get-ChildItem $photos -Directory).Count -eq 0 -and -not $w.FindName('FlattenAll').IsEnabled)
+    Save-Shot $w '12-flatten.png'
+    [void]$w.HandleKey('Z', [Windows.Input.ModifierKeys]::Control); Wait-For { (Get-Keys) -eq $keys -and $grid.Items.Count -eq 42 }
+    Assert-That 'Undo flatten brings back folders and keys' ((Get-Keys) -eq $keys -and @(Get-ChildItem $photos -Recurse -Directory).Count -eq $dirs -and (Get-Count $photos) -eq $total -and (Test-Path (Join-Path $photos 'Familie\tief.txt')))
+
+    # --- several functions in one go
+    'IMG_7777.jpg', 'IMG_E7777.jpg' | ForEach-Object { [IO.File]::WriteAllText((Join-Path $photos "Familie\$_"), $_) }
+    New-Item -ItemType Directory (Join-Path $photos '_RAW\Leer') | Out-Null
+    function Get-Files { try { (Get-ChildItem $photos -Recurse -Force | Sort-Object FullName | ForEach-Object { $_.FullName + '|' + $(if (-not $_.PSIsContainer) { [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($_.FullName))) }) }) -join "`n" } catch { "moving" } }
+    $q = New-Object PhotoSorter.Dialogs.InitializeDialog $photos; Show-Hidden $q; Wait-Ui 200; Save-Shot $q '17-initialize.png'
+    Assert-That 'Initialize: everything is ticked at first' ("$($q.Chosen)" -eq 'All' -and $q.FindName('Ok').IsEnabled)
+    $boxes = 'Flatten', 'Videos', 'Raw', 'Other', 'Duplicates', 'Unedited'
+    foreach ($b in $boxes) { $q.FindName($b).IsChecked = $false; $q.FindName($b).RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
+    Assert-That 'Initialize: nothing ticked, nothing to run' ("$($q.Chosen)" -eq 'None' -and -not $q.FindName('Ok').IsEnabled); $q.Close()
+    $before = Get-Files; $total = Get-Count $photos; $handyNode = Get-Node 'Handy'; $handyNode.IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }
+    function Invoke-Init($Steps) { $script:task = $w.Initialize([PhotoSorter.Dialogs.InitSteps]$Steps); Wait-For { $script:task.IsCompleted }; Wait-Ui 300 }
+    Invoke-Init 'Other'
+    Assert-That 'Initialize: only the ticked function runs, in the main folder' ((Get-Count (Join-Path $photos '__ToDelete\Sonstiges')) -eq 2 -and (Test-Path (Join-Path $photos 'Familie\tief.txt')) -and (Test-Path (Join-Path $handy 'clip.mp4')))
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Files) -eq $before }; Assert-That 'Initialize: undo of one function' ((Get-Files) -eq $before)
+    Invoke-Init 'All'; Save-Shot $w '18-initialized.png'
+    $left = @(Get-ChildItem $photos -File)
+    Assert-That 'Initialize: only the function folders are left' (((Get-ChildItem $photos -Directory | Sort-Object Name).Name -join ',') -eq '__ToDelete,_RAW,_Videos' -and (Get-Count $photos) -eq $total)
+    Assert-That 'Initialize: videos, RAW and others are sorted' (@($left | Where-Object { $_.Extension -ne '.jpg' }).Count -eq 0 -and (Get-Count (Join-Path $photos '_RAW')) -eq 2 -and (Get-Count (Join-Path $photos '__ToDelete\Sonstiges')) -eq 3)
+    Assert-That 'Initialize: doublets are gone' (@(Get-ChildItem $photos -Recurse -File | Where-Object { $_.FullName -notlike "*\__ToDelete\*" } | Get-FileHash | Group-Object Hash | Where-Object { $_.Count -gt 1 }).Count -eq 0 -and (Get-Count (Join-Path $photos '_Videos')) -eq 3 -and (Get-Count (Join-Path $photos '__ToDelete\Doublets')) -gt 0)
+    Assert-That 'Initialize: iPhone original is sorted out' ((Test-Path (Join-Path $photos '__ToDelete\iPhone-Originale\IMG_7777.jpg')) -and (Test-Path (Join-Path $photos 'IMG_E7777.jpg')))
+    Assert-That 'Initialize: main folder is shown' ($grid.Items.Count -eq $left.Count -and $w.FindName('Initializer').IsEnabled -and $w.FindName('WorkPanel').Visibility -eq 'Collapsed')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Files) -eq $before }; Wait-For { (Get-Keys) -eq $keys }
+    Assert-That 'Initialize: one undo restores everything' ((Get-Files) -eq $before -and (Get-Keys) -eq $keys)
+
     $items = New-Object 'Collections.Generic.List[PhotoSorter.Core.PhotoItem]'; $grid.Items | Select-Object -First 5 | ForEach-Object { $items.Add($_) }
     $r = New-Object PhotoSorter.Dialogs.RenameDialog (,$items); Show-Hidden $r; Wait-Ui 200; Save-Shot $r '5-rename.png'; $r.Close()
     $z = New-Object PhotoSorter.Dialogs.NewFolderDialog $photos, ([string[]]@('Familie')), 3; Show-Hidden $z; $z.FindName('Input').Text = 'familie'
     Assert-That 'New folder: duplicate rejected' (-not $z.FindName('Ok').IsEnabled); $z.FindName('Input').Text = 'Wandern'
     Assert-That 'New folder: valid name accepted' ($z.FindName('Ok').IsEnabled); Wait-Ui 200; Save-Shot $z '6-newfolder.png'; $z.Close()
+    $mh = $w.FindName('MainHead'); $mh.IsChecked = $false; $mh.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
     $w.Close()
     $again = [PhotoSorter.Core.Settings]::Load()
     Assert-That 'Folders are remembered per picture folder' (@($again.TargetsOf($photos) | Where-Object { $_.Number -gt 0 }).Count -eq 6 -and $again.TargetsOf($handy).Count -eq 0)
     $w = New-Object PhotoSorter.MainWindow; Show-Hidden $w; Wait-Ui 500
+    Assert-That 'A closed section stays closed after a restart' (-not $w.FindName('MainHead').IsChecked -and $w.FindName('GroupsHead').IsChecked -and -not $w.FindName('TidyVideos').IsVisible)
     Assert-That 'Keys are shown after a restart' ((Get-Keys) -eq ($names -join ',')); $w.Close()
     Assert-That 'Settings saved' (Test-Path (Join-Path $root 'data\settings.json'))
     Assert-That 'Log written' (@(Get-ChildItem (Join-Path $root 'data\Logs')).Count -eq 1)

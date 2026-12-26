@@ -59,7 +59,7 @@ namespace PhotoSorter
         string RejectPath { get { return Below(FunctionRoot, RejectName); } }
         static readonly List<Target> NoFolder = new List<Target>();
         // All are below __ToDelete.
-        const string DoubletName = "Doublets", OtherName = "Sonstiges", UneditedName = "iPhone-Originale";
+        const string DoubletName = "Doublets", OtherName = "Sonstiges", UneditedName = "iPhone-Originale", OldRawName = "RAW";
         string UneditedPath { get { return Path.Combine(RejectPath, UneditedName); } }
         static bool IsUneditedFolder(string path) { return FileOps.Same(Path.GetFileName(path), UneditedName) && FolderNode.IsSortedOutName(Path.GetFileName(Path.GetDirectoryName(path) ?? "")); }
         string DoubletPath { get { return Path.Combine(RejectPath, DoubletName); } }
@@ -112,6 +112,7 @@ namespace PhotoSorter
 
             toastTimer.Tick += delegate { toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
             playTimer.Tick += delegate { ShowPlayTime(); };
+            foreach (System.Windows.Controls.Primitives.ToggleButton s in Sections) s.IsChecked = !settings.ClosedSections.Contains(s.Name);
             Big.Zoomed += OnZoomed;
             // The large picture can be dragged, too. While zoomed in, dragging pans.
             Big.PreviewMouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { pressed = Big.IsZoomed || e.ClickCount > 1 ? null : current; dragStart = e.GetPosition(this); selectOnUp = false; };
@@ -136,6 +137,7 @@ namespace PhotoSorter
         public void OpenRoot(string path)
         {
             path = Path.GetFullPath(path);
+            if (!FileOps.Same(mainFolder ?? "", path)) CancelSearch();
             settings.LastFolder = path;
             mainFolder = path;
             settings.RecentFolders.RemoveAll(p => FileOps.Same(p, path));
@@ -151,7 +153,7 @@ namespace PhotoSorter
 
         async void LoadFolder(string path)
         {
-            if (!FileOps.Same(folder ?? "", path)) { cameraFilter = null; CancelSearch(); }
+            if (!FileOps.Same(folder ?? "", path)) { cameraFilter = null; if (!searchesMain) CancelSearch(); }
             folder = path;
             Favorites.Folder = Below(FunctionRoot, FavoriteName);
             home = HomeOf(path);
@@ -614,6 +616,7 @@ namespace PhotoSorter
             if (version != previewVersion) return;
             OriginalText.Text = path == null ? "Nicht gefunden" : "";
             OriginalLink.Content = OriginalLink.Tag = path;
+            if (path != null && !FileOps.IsInside(path, root)) OriginalLink.ToolTip = "Original im Windows-Explorer zeigen";
             OriginalLink.Visibility = path == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
@@ -621,6 +624,8 @@ namespace PhotoSorter
         {
             string path = (string)OriginalLink.Tag;
             if (!File.Exists(path)) { ShowToast("Die Datei liegt nicht mehr dort.", false); return; }
+            // The reference folder of a duplicate search may be anywhere.
+            if (!FileOps.IsInside(path, mainFolder)) { Process.Start("explorer.exe", "/select,\"" + path + "\""); return; }
             // Nothing may hide the file.
             Search.Text = "";
             FilterAll.IsChecked = true;
@@ -657,7 +662,7 @@ namespace PhotoSorter
             bool any = s.Count > 0;
             RotateLeft.IsEnabled = RotateRight.IsEnabled = s.Any(p => ImageTools.CanRotate(p.FilePath));
             RenameButton.IsEnabled = ExternalButton.IsEnabled = any;
-            GroupSimilar.IsEnabled = current != null && current.Kind == MediaKind.Photo;
+            GroupSimilar.IsEnabled = BaseFolder != null && current != null && current.Kind == MediaKind.Photo;
             UndoButton.IsEnabled = history.Count > 0;
             if (folder == null) { Status.Text = "Kein Ordner geöffnet"; return; }
             string t = view.Count == 1 ? "1 Datei" : view.Count + " Dateien";
@@ -748,9 +753,27 @@ namespace PhotoSorter
             }
         }
 
+        /// <summary>A finished folder that gets new files is not finished any more. Only files directly in it count, not renamed ones.</summary>
+        void ReopenFolders(Operation op)
+        {
+            if (settings.DoneFolders.Count == 0) return;
+            HashSet<string> done = new HashSet<string>(settings.DoneFolders, StringComparer.OrdinalIgnoreCase);
+            foreach (Step s in op.Steps.Where(s => !s.IsFolder && s.Turns == 0))
+            {
+                string to = Path.GetDirectoryName(s.To);
+                // With several functions in one go a file may already be somewhere else again.
+                if (!done.Contains(to) || FileOps.Same(to, Path.GetDirectoryName(s.From)) || !File.Exists(s.To)) continue;
+                done.Remove(to);
+                op.Reopened.Add(to);
+            }
+            if (op.Reopened.Count == 0) return;
+            settings.DoneFolders.RemoveAll(p => !done.Contains(p));
+            SaveSettings();
+        }
+
         void Finish(Operation op, bool undoable)
         {
-            if (undoable && op.Steps.Count > 0) history.Push(op);
+            if (undoable && op.Steps.Count > 0) { ReopenFolders(op); history.Push(op); }
             Favorites.Refresh();
             foreach (PhotoItem p in all) p.FavoriteChanged();
             SyncTree();
@@ -881,7 +904,8 @@ namespace PhotoSorter
         {
             List<string> paths = all.Select(p => p.FilePath).ToList();
             UpdateSearchButtons();
-            SortUnedited.IsEnabled = folder != null && !IsSortedOut(folder) && EditedPairs.In(paths).Count > 0;
+            UpdateFlatten();
+            SortUnedited.IsEnabled = BaseFolder != null && folder != null && !IsSortedOut(folder) && EditedPairs.In(paths).Count > 0;
             ShowTidy(TidyVideos, "_Videos", paths);
             ShowTidy(TidyRaw, "_RAW", paths);
             ShowTidy(TidyOther, OtherName, paths);
@@ -892,32 +916,94 @@ namespace PhotoSorter
             string target = folder == null ? null : TidyFolder(name);
             int n = folder == null ? 0 : TidyFiles(name, target, FileOps.Same(target, folder), paths).Count;
             button.Tag = name;
-            button.IsEnabled = n > 0;
-            button.ToolTip = folder == null ? null : (n == 1 ? "1 Datei" : n + " Dateien") + " nach " + target + " verschieben";
+            button.IsEnabled = n > 0 && BaseFolder != null;
+            button.ToolTip = folder == null || BaseFolder == null ? null : (n == 1 ? "1 Datei" : n + " Dateien") + " nach " + target + " verschieben";
         }
 
         // ---------------------------------------------------------------- similar pictures
 
         CancellationTokenSource searching;
+        /// <summary>The search is about the main folder, so it goes on when another folder is opened.</summary>
+        bool searchesMain;
 
         void CancelSearch() { if (searching != null) searching.Cancel(); }
         void OnCancelWork(object sender, RoutedEventArgs e)
         {
             CancelSearch();
+            if (initializing != null) initializing.Cancel();
+            PhotoGrid.Focus();
+        }
+
+        System.Windows.Controls.Primitives.ToggleButton[] Sections { get { return new[] { GroupsHead, MainHead, ReferenceHead }; } }
+
+        void OnSection(object sender, RoutedEventArgs e)
+        {
+            settings.ClosedSections = Sections.Where(s => s.IsChecked != true).Select(s => s.Name).ToList();
+            SaveSettings();
             PhotoGrid.Focus();
         }
 
         void UpdateSearchButtons()
         {
-            FindDuplicates.IsEnabled = searching == null && folder != null && (all.Count > 1 || FolderNode.SubFolders(folder).Any()) && !IsSortedOut(folder);
+            // No function works without a marked main folder.
+            string root = BaseFolder;
+            BaseHint.Visibility = mainFolder != null && root == null ? Visibility.Visible : Visibility.Collapsed;
+            Initializer.IsEnabled = FindInReference.IsEnabled = searching == null && initializing == null && root != null;
+            string raw = root == null ? null : TidyFolder("_RAW");
+            // With _RAW as the main folder no picture could be found.
+            CleanRaw.IsEnabled = Initializer.IsEnabled && !FileOps.Same(raw, root) && Directory.Exists(raw);
+            FindDuplicates.IsEnabled = Initializer.IsEnabled && folder != null && (all.Count > 1 || FolderNode.SubFolders(folder).Any()) && !IsSortedOut(folder);
         }
 
         /// <summary>Searches the open folder and everything below. Keeps the oldest of all files with exactly the same content, the others go to Doublets.</summary>
         async void OnFindDuplicates(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
-            if (folder == null || searching != null) return;
-            string root = folder, target = DoubletPath;
+            if (folder == null || BaseFolder == null || searching != null || initializing != null) return;
+            string root = folder;
+            await SearchDuplicates(stop => new DuplicateSearch(DuplicateSearch.FilesBelow(root, stop), stop), () => FileOps.Same(folder, root), "Keine Doubletten gefunden.");
+        }
+
+        async void OnFindInReference(object sender, RoutedEventArgs e)
+        {
+            PhotoGrid.Focus();
+            string root = BaseFolder, top = mainFolder;
+            if (root == null || searching != null || initializing != null) return;
+            StopVideo();
+            FindInReference.IsEnabled = false; // no second click while the folders are being read
+            List<string> folders = await Task.Run(() => ReferenceDialog.FoldersFor(top, root));
+            UpdateSearchButtons();
+            if (!FileOps.Same(root, BaseFolder) || !FileOps.Same(top, mainFolder)) return;
+            ReferenceDialog dlg = new ReferenceDialog(top, root, folders, settings.ReferenceFolder) { Owner = this };
+            bool ok = dlg.ShowDialog() == true;
+            PhotoGrid.Focus();
+            if (!ok) return;
+            settings.ReferenceFolder = dlg.Chosen;
+            SaveSettings();
+            await SearchReference(dlg.Chosen);
+        }
+
+        /// <summary>Moves all files of the main folder to Doublets that also exist in the reference folder. The reference folder is only read.</summary>
+        public async Task SearchReference(string reference)
+        {
+            string root = BaseFolder;
+            if (root == null || searching != null || initializing != null) return;
+            string problem = DuplicateSearch.ReferenceProblem(reference, root);
+            if (problem != null) { ShowToast(problem, false); return; }
+            searchesMain = true;
+            try
+            {
+                await SearchDuplicates(
+                    stop => new DuplicateSearch(DuplicateSearch.FilesBelow(root, stop).Where(f => !FileOps.IsInside(f, reference)), DuplicateSearch.FilesBelow(reference, stop, true), stop),
+                    () => FileOps.Same(BaseFolder, root), "Keine Datei im Hauptordner kommt im Referenzordner vor.");
+            }
+            finally { searchesMain = false; }
+        }
+
+        /// <summary>Shows the progress and moves what was found, unless the search was cancelled or is no longer wanted.</summary>
+        async Task SearchDuplicates(Func<Func<bool>, DuplicateSearch> prepare, Func<bool> stillWanted, string nothing)
+        {
+            string target = DoubletPath;
             CancellationTokenSource cancel = searching = new CancellationTokenSource();
             UpdateSearchButtons();
             DuplicateSearch search = null;
@@ -938,7 +1024,7 @@ namespace PhotoSorter
             {
                 await Task.Run(delegate
                 {
-                    DuplicateSearch s = new DuplicateSearch(DuplicateSearch.FilesBelow(root, () => cancel.IsCancellationRequested), () => cancel.IsCancellationRequested);
+                    DuplicateSearch s = prepare(() => cancel.IsCancellationRequested);
                     search = s;
                     s.Run();
                 });
@@ -950,65 +1036,270 @@ namespace PhotoSorter
                 WorkPanel.Visibility = Visibility.Collapsed;
                 UpdateSearchButtons();
             }
-            if (cancel.IsCancellationRequested || !FileOps.Same(folder, root)) return;
+            if (cancel.IsCancellationRequested || !stillWanted()) return;
             string unread = search.Unreadable > 0 ? "\n" + search.Unreadable + (search.Unreadable == 1 ? " Datei konnte" : " Dateien konnten") + " nicht gelesen werden." : "";
             if (search.Groups == 0)
             {
-                ShowToast("Keine Doubletten gefunden." + unread, false);
+                ShowToast(nothing + unread, false);
                 return;
             }
             int version = scanVersion;
             StopVideo();
             Operation op = await Run(delegate
             {
-                Dictionary<string, string> kept = search.Superfluous();
-                Operation done = FileOps.MoveTo(kept.Keys.ToList(), target, "");
-                done.Label = (done.Steps.Count == 1 ? "1 Doublette" : done.Steps.Count + " Doubletten") + " nach „" + Path.Combine(RejectName, DoubletName) + "“ verschoben" + unread;
-                // Without the list the original is found by its content.
-                try { Originals.Add(done.Steps.Select(s => new KeyValuePair<string, string>(s.To, kept[s.From]))); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                Operation done = MoveDuplicates(search, target);
+                done.Label += unread;
                 return done;
             });
             Finish(op, true);
             AfterTidy(op, version);
+        }
+
+        static Operation MoveDuplicates(DuplicateSearch search, string target)
+        {
+            Dictionary<string, string> kept = search.Superfluous();
+            Operation done = FileOps.MoveTo(kept.Keys.ToList(), target, "");
+            done.Label = (done.Steps.Count == 1 ? "1 Doublette" : done.Steps.Count + " Doubletten") + " nach „" + Path.Combine(RejectName, DoubletName) + "“ verschoben";
+            // Without the list the original is found by its content.
+            try { Originals.Add(done.Steps.Select(s => new KeyValuePair<string, string>(s.To, kept[s.From]))); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return done;
         }
 
         /// <summary>Moves IMG_1234 away if the edited IMG_E1234 is in the same folder.</summary>
         async void OnSortUnedited(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
+            if (folder == null || BaseFolder == null) return;
             string root = folder, target = UneditedPath;
-            if (root == null) return;
             int version = scanVersion;
             StopVideo();
+            Operation op = await Run(() => SortUneditedIn(root, target));
+            Finish(op, true);
+            if (op.Steps.Count == 0 && op.Errors.Count == 0) ShowToast(op.Label, false);
+            AfterTidy(op, version);
+        }
+
+        static Operation SortUneditedIn(string root, string target)
+        {
+            // Read the folder again: files may have been added or moved since it was opened.
+            List<KeyValuePair<string, string>> pairs;
+            Operation failed = new Operation { Label = UneditedName };
+            try { pairs = EditedPairs.In(Scan(root).Select(p => p.FilePath)); }
+            catch (Exception ex) { failed.Errors.Add(ex.Message); return failed; }
+            Dictionary<string, string> edited = pairs.Where(p => EditedPairs.Fits(p.Key, p.Value)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
+            Operation done = FileOps.MoveTo(edited.Keys.ToList(), target, "");
+            int skipped = pairs.Count - edited.Count;
+            done.Label = (done.Steps.Count == 0 ? "Kein Original verschoben." : (done.Steps.Count == 1 ? "1 Original" : done.Steps.Count + " Originale") + " nach „" + Path.Combine(RejectName, UneditedName) + "“ verschoben")
+                + (skipped == 0 ? "" : "\n" + skipped + (skipped == 1 ? " Bild bleibt" : " Bilder bleiben") + ": Die bearbeitete Datei passt nicht dazu (andere Aufnahmezeit oder leer).");
+            // Without the list the edited version is found by its name.
+            try { Originals.Add(done.Steps.Select(s => new KeyValuePair<string, string>(s.To, edited[s.From]))); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return done;
+        }
+
+        async void OnCleanRaw(object sender, RoutedEventArgs e) { PhotoGrid.Focus(); await CleanUpRaw(); }
+
+        /// <summary>Moves the RAW files in _RAW away whose picture is nowhere in the main folder any more, whatever folder is open.</summary>
+        public async Task CleanUpRaw()
+        {
+            if (BaseFolder == null || searching != null || initializing != null) return;
+            string raw = TidyFolder("_RAW"), top = BaseFolder, target = Path.Combine(RejectPath, OldRawName);
+            if (FileOps.Same(raw, top) || !Directory.Exists(raw)) return;
+            CancellationTokenSource cancel = searching = new CancellationTokenSource();
+            Func<bool> stop = () => cancel.IsCancellationRequested;
+            searchesMain = true;
+            UpdateSearchButtons();
+            StopVideo();
+            int version = scanVersion;
+            RawCleanup search = new RawCleanup(stop);
+            WorkText.Text = "RAW-Dateien werden geprüft …";
+            WorkBar.Maximum = 1;
+            WorkBar.Value = 0;
+            WorkPanel.Visibility = Visibility.Visible;
+            DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            timer.Tick += delegate
+            {
+                if (search.Count == 0) return;
+                WorkBar.Value = (double)search.Done / search.Count;
+                WorkText.Text = "Umbenannte Bilder werden gesucht: " + search.Done + " von " + search.Count;
+            };
+            timer.Start();
+            Operation op;
+            try
+            {
+                // Search and move in one step, so that no other move comes in between.
+                op = await Run(delegate
+                {
+                    List<string> orphans;
+                    Operation failed = new Operation { Label = "" };
+                    try { orphans = search.Orphans(raw, top); }
+                    catch (IOException ex) { failed.Errors.Add(ex.Message); return failed; }
+                    catch (UnauthorizedAccessException ex) { failed.Errors.Add(ex.Message); return failed; }
+                    if (stop()) return failed;
+                    Operation done = FileOps.MoveTo(orphans, target, "");
+                    int n = done.Steps.Count;
+                    done.Label = search.Checked == 0 ? "Keine RAW-Dateien in „_RAW“." : orphans.Count == 0 ? "Zu jeder RAW-Datei in „_RAW“ gibt es noch ein Bild."
+                        : n + " von " + search.Checked + " RAW-Dateien ohne Bild nach „" + Path.Combine(RejectName, OldRawName) + "“ verschoben";
+                    return done;
+                });
+            }
+            finally
+            {
+                timer.Stop();
+                searching = null;
+                searchesMain = false;
+                WorkPanel.Visibility = Visibility.Collapsed;
+                UpdateSearchButtons();
+            }
+            if (op.Steps.Count == 0 && op.Errors.Count == 0)
+            {
+                if (op.Label.Length > 0) ShowToast(op.Label, false);
+                return;
+            }
+            Finish(op, true);
+            AfterTidy(op, version);
+        }
+
+        // ---------------------------------------------------------------- several functions in one go
+
+        CancellationTokenSource initializing;
+
+        async void OnInitialize(object sender, RoutedEventArgs e)
+        {
+            PhotoGrid.Focus();
+            string root = BaseFolder;
+            if (root == null || searching != null || initializing != null) return;
+            StopVideo();
+            InitializeDialog dlg = new InitializeDialog(root) { Owner = this };
+            bool ok = dlg.ShowDialog() == true;
+            PhotoGrid.Focus();
+            if (ok) await Initialize(dlg.Chosen);
+        }
+
+        /// <summary>Runs the chosen functions on the main folder, whatever folder is open. One undo reverts all of them.</summary>
+        public async Task Initialize(InitSteps steps)
+        {
+            string root = BaseFolder;
+            if (root == null || searching != null || initializing != null) return;
+            if ((steps & InitSteps.Flatten) != 0 && IsAroundWindows(root)) return;
+            string videos = TidyFolder("_Videos"), raw = TidyFolder("_RAW"), other = TidyFolder(OtherName), doublets = DoubletPath, unedited = UneditedPath;
+            List<KeyValuePair<string, int>> numbered = settings.NumberedInside(root).Where(p => !FileOps.Same(p.Key, root)).ToList();
+            CancellationTokenSource cancel = initializing = new CancellationTokenSource();
+            Func<bool> stop = () => cancel.IsCancellationRequested;
+            UpdateSearchButtons();
+            StopVideo();
+            ThumbnailLoader.Clear();
+            string doing = "Initialisieren …";
+            DuplicateSearch search = null;
+            WorkText.Text = doing;
+            WorkBar.Maximum = 1;
+            WorkBar.Value = 0;
+            WorkPanel.Visibility = Visibility.Visible;
+            DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            timer.Tick += delegate
+            {
+                DuplicateSearch s = Volatile.Read(ref search);
+                WorkText.Text = Volatile.Read(ref doing) + (s == null ? "" : ": " + s.Done + " von " + s.Count + " Dateien mit gleicher Größe verglichen");
+                WorkBar.Value = s == null ? 0 : s.Progress;
+            };
+            timer.Start();
+            Operation op;
+            try
+            {
+                op = await Run(delegate
+                {
+                    Operation total = new Operation();
+                    List<string> lines = new List<string>();
+                    Action<InitSteps, string, Func<Operation>> step = delegate(InitSteps which, string text, Func<Operation> work)
+                    {
+                        if ((steps & which) == 0 || stop()) return;
+                        Volatile.Write(ref doing, text + " …");
+                        Operation done = work();
+                        FileOps.Append(total, done);
+                        if (done.Steps.Count > 0) lines.Add(done.Label);
+                    };
+                    step(InitSteps.Flatten, "Alles kommt in den Hauptordner", delegate { Operation done = FileOps.Flatten(root); done.Numbered = numbered; return done; });
+                    step(InitSteps.Videos, "Videos werden verschoben", () => TidyIn("_Videos", root, videos));
+                    step(InitSteps.Raw, "RAW-Dateien werden verschoben", () => TidyIn("_RAW", root, raw));
+                    step(InitSteps.Other, "Sonstiges wird verschoben", () => TidyIn(OtherName, root, other));
+                    step(InitSteps.Duplicates, "Doubletten werden gesucht", delegate
+                    {
+                        DuplicateSearch s = new DuplicateSearch(DuplicateSearch.FilesBelow(root, stop), stop);
+                        Volatile.Write(ref search, s);
+                        s.Run();
+                        Volatile.Write(ref search, null);
+                        if (s.Unreadable > 0) lines.Add(s.Unreadable + (s.Unreadable == 1 ? " Datei konnte" : " Dateien konnten") + " nicht gelesen werden.");
+                        return stop() ? new Operation() : MoveDuplicates(s, doublets);
+                    });
+                    step(InitSteps.Unedited, "iPhone-Originale werden aussortiert", () => SortUneditedIn(root, unedited));
+                    if (total.Steps.Count == 0) lines.Insert(0, "Nichts zu tun, alles liegt schon richtig.");
+                    if (stop()) { if (total.Steps.Count == 0) lines.Clear(); lines.Add("Abgebrochen." + (total.Steps.Count == 0 ? "" : " Was schon verschoben ist, macht Strg+Z rückgängig.")); }
+                    total.Label = string.Join("\n", lines);
+                    return total;
+                });
+            }
+            finally
+            {
+                timer.Stop();
+                initializing = null;
+                WorkPanel.Visibility = Visibility.Collapsed;
+                UpdateSearchButtons();
+            }
+            Finish(op, true);
+            if (op.Steps.Count == 0 && op.Errors.Count == 0) ShowToast(op.Label, false);
+            // Another folder may have been opened meanwhile.
+            if (!FileOps.IsInside(root, mainFolder)) { LoadFolder(folder); return; }
+            OpenFolder(root);
+            LoadFolder(root);
+        }
+
+        void UpdateFlatten()
+        {
+            string root = BaseFolder;
+            FlattenAll.IsEnabled = root != null && FolderNode.SubFolders(root).Any();
+            FlattenAll.ToolTip = root == null ? null : "Verschiebt alle Dateien aus allen Unterordnern direkt nach „" + root + "“ und löst die Ordner auf, auch „" + RejectName + "“ und „" + FavoriteName + "“. Strg+Z macht es rückgängig.";
+        }
+
+        /// <summary>Moving everything out of the folders there would tear apart all installed programs.</summary>
+        bool IsAroundWindows(string root)
+        {
+            if (!FileOps.IsInside(Environment.GetFolderPath(Environment.SpecialFolder.Windows), root)) return false;
+            ShowToast("Das geht nicht mit dem ganzen Windows-Laufwerk. Markiere zuerst einen Hauptordner (H).", false);
+            return true;
+        }
+
+        /// <summary>Moves everything below the main folder directly into it, whatever folder is open.</summary>
+        async void OnFlatten(object sender, RoutedEventArgs e)
+        {
+            PhotoGrid.Focus();
+            string root = BaseFolder;
+            if (root == null) return;
+            if (IsAroundWindows(root)) return;
+            CancelSearch();
+            StopVideo();
+            ThumbnailLoader.Clear();
+            List<KeyValuePair<string, int>> numbered = settings.NumberedInside(root).Where(p => !FileOps.Same(p.Key, root)).ToList();
             Operation op = await Run(delegate
             {
-                // Read the folder again: files may have been added or moved since it was opened.
-                List<KeyValuePair<string, string>> pairs;
-                Operation failed = new Operation { Label = UneditedName };
-                try { pairs = EditedPairs.In(Scan(root).Select(p => p.FilePath)); }
-                catch (Exception ex) { failed.Errors.Add(ex.Message); return failed; }
-                Dictionary<string, string> edited = pairs.Where(p => EditedPairs.Fits(p.Key, p.Value)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
-                Operation done = FileOps.MoveTo(edited.Keys.ToList(), target, "");
-                int skipped = pairs.Count - edited.Count;
-                done.Label = (done.Steps.Count == 0 ? "Kein Original verschoben." : (done.Steps.Count == 1 ? "1 Original" : done.Steps.Count + " Originale") + " nach „" + Path.Combine(RejectName, UneditedName) + "“ verschoben")
-                    + (skipped == 0 ? "" : "\n" + skipped + (skipped == 1 ? " Bild bleibt" : " Bilder bleiben") + ": Die bearbeitete Datei passt nicht dazu (andere Aufnahmezeit oder leer).");
-                // Without the list the edited version is found by its name.
-                try { Originals.Add(done.Steps.Select(s => new KeyValuePair<string, string>(s.To, edited[s.From]))); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                Operation done = FileOps.Flatten(root);
+                done.Numbered = numbered;
                 return done;
             });
             Finish(op, true);
             if (op.Steps.Count == 0 && op.Errors.Count == 0) ShowToast(op.Label, false);
-            AfterTidy(op, version);
+            // The open folder is probably gone, and all files are here now.
+            OpenFolder(root);
+            LoadFolder(root);
         }
 
         /// <summary>Shows pictures similar to the current one and moves them into a new folder.</summary>
         async void OnGroupSimilar(object sender, RoutedEventArgs e)
         {
             PhotoItem start = current;
+            if (folder != null && BaseFolder == null) { ShowToast("Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken.", false); return; }
             if (folder == null || start == null || start.Kind != MediaKind.Photo) { ShowToast("Wähle zuerst ein Bild aus.", false); return; }
             string parent = folder;
             StopVideo();
@@ -1025,24 +1316,26 @@ namespace PhotoSorter
         {
             string name = (string)((Button)sender).Tag, root = folder;
             PhotoGrid.Focus();
-            if (root == null) return;
+            if (root == null || BaseFolder == null) return;
             string target = TidyFolder(name);
             int version = scanVersion;
             StopVideo();
-            Operation op = await Run(delegate
-            {
-                // Read the folder again: files may have been added or moved since it was opened.
-                List<PhotoItem> media;
-                Operation failed = new Operation { Label = name };
-                try { media = Scan(root); }
-                catch (Exception ex) { failed.Errors.Add(ex.Message); return failed; }
-                List<string> files = TidyFiles(name, target, FileOps.Same(target, root), media.Select(p => p.FilePath));
-                Operation done = FileOps.MoveTo(files, target, "");
-                done.Label = (done.Steps.Count == 1 ? "1 Datei" : done.Steps.Count + " Dateien") + " nach „" + (name == OtherName ? Path.Combine(RejectName, name) : name) + "“ verschoben";
-                return done;
-            });
+            Operation op = await Run(() => TidyIn(name, root, target));
             Finish(op, true);
             AfterTidy(op, version);
+        }
+
+        static Operation TidyIn(string name, string root, string target)
+        {
+            // Read the folder again: files may have been added or moved since it was opened.
+            List<PhotoItem> media;
+            Operation failed = new Operation { Label = name };
+            try { media = Scan(root); }
+            catch (Exception ex) { failed.Errors.Add(ex.Message); return failed; }
+            List<string> files = TidyFiles(name, target, FileOps.Same(target, root), media.Select(p => p.FilePath));
+            Operation done = FileOps.MoveTo(files, target, "");
+            done.Label = (done.Steps.Count == 1 ? "1 Datei" : done.Steps.Count + " Dateien") + " nach „" + (name == OtherName ? Path.Combine(RejectName, name) : name) + "“ verschoben";
+            return done;
         }
 
         void AfterTidy(Operation op, int version)
@@ -1117,6 +1410,8 @@ namespace PhotoSorter
             op = await Run(() => FileOps.Undo(last));
             foreach (KeyValuePair<string, int> p in last.Numbered.Where(p => Directory.Exists(p.Key))) settings.AddNumber(p.Key, p.Value);
             string show = FollowFolders(op);
+            List<string> finished = last.Reopened.Where(p => Directory.Exists(p) && !settings.DoneFolders.Any(d => FileOps.Same(d, p))).ToList();
+            if (finished.Count > 0) { settings.DoneFolders.AddRange(finished); SaveSettings(); }
             Finish(op, false);
             if (op.Steps.Any(s => s.IsFolder)) { OpenFolder(show); LoadFolder(show); return; }
             if (folder != null && !Directory.Exists(folder)) { OpenFolder(home); return; }
@@ -1189,6 +1484,7 @@ namespace PhotoSorter
         void SyncTree()
         {
             foreach (FolderNode n in Tree.Items) n.Sync();
+            UpdateFlatten();
             ShowKeys();
             OpenTree();
         }
@@ -1258,6 +1554,7 @@ namespace PhotoSorter
                 {
                     string k;
                     n.IsBase = marked != null && FileOps.Same(n.FullPath, marked);
+                    n.IsDone = settings.DoneFolders.Any(p => FileOps.Same(p, n.FullPath));
                     n.IsOutside = marked != null && !FileOps.IsInside(n.FullPath, marked);
                     n.Key = n.IsBase ? "H" : n != root && keys.TryGetValue(n.FullPath, out k) ? k : null;
                 }
@@ -1294,6 +1591,8 @@ namespace PhotoSorter
         public bool AddTarget(string parent, string name)
         {
             string path = Path.Combine(parent, name);
+            // A deleted folder with this name may have been finished, the new one is not.
+            if (!Directory.Exists(path)) settings.DoneFolders.RemoveAll(p => FileOps.IsInside(p, path));
             try { Directory.CreateDirectory(path); }
             catch (Exception ex)
             {
@@ -1330,6 +1629,15 @@ namespace PhotoSorter
 
         // ---------------------------------------------------------------- folders in the tree
 
+        /// <summary>F2 takes the folder if it was clicked last or no file is selected, otherwise the files. Same idea as the delete key.</summary>
+        void RenameByKey()
+        {
+            if (folder == null) return;
+            if (!FileOps.Same(folder, clickedFolder ?? "") && Selected().Count > 0) { OnRename(null, null); return; }
+            if (FileOps.Same(folder, mainFolder)) ShowToast("Der oberste Ordner lässt sich hier nicht umbenennen. Für eine Datei klicke sie zuerst an.", false);
+            else RenameFolder(folder);
+        }
+
         void RenameFolder(string path)
         {
             NewFolderDialog dlg = NewFolderDialog.ForRename(path);
@@ -1360,6 +1668,7 @@ namespace PhotoSorter
             {
                 settings.FolderMoved(s.From, s.To);
                 if (FileOps.IsInside(show, s.From)) show = s.To + show.Substring(s.From.Length);
+                if (FileOps.IsInside(clickedFolder, s.From)) clickedFolder = s.To + clickedFolder.Substring(s.From.Length);
                 if (FileOps.IsInside(home, s.From)) home = s.To + home.Substring(s.From.Length);
             }
             RefreshTargets();
@@ -1440,10 +1749,11 @@ namespace PhotoSorter
             bool marked = BaseFolder != null && FileOps.Same(n.FullPath, BaseFolder);
             if (marked || !(IsSpecial(n.Name) || n.IsSortedOut))
                 AddMenu(m, marked ? "Hauptordner-Markierung entfernen" : "Als Hauptordner markieren", FileOps.Same(n.FullPath, folder ?? "") ? "H" : "", true, delegate { MarkBase(marked ? null : n.FullPath); });
+            AddMenu(m, n.IsDone ? "Erledigt-Markierung entfernen" : "Als erledigt markieren", FileOps.Same(n.FullPath, folder ?? "") ? "E" : "", true, delegate { ToggleDone(n.FullPath); });
             AddMenu(m, "Neuer Unterordner …", "", true, delegate { NewFolderIn(n.FullPath, false); });
             if (!FileOps.Same(n.FullPath, mainFolder))
             {
-                AddMenu(m, "Umbenennen …", "", true, delegate { RenameFolder(n.FullPath); });
+                AddMenu(m, "Umbenennen …", FileOps.Same(n.FullPath, folder ?? "") ? "F2" : "", true, delegate { RenameFolder(n.FullPath); });
                 AddMenu(m, "Ordner löschen", "", true, delegate { DeleteFolder(n.FullPath); });
             }
             string parent = Path.GetDirectoryName(n.FullPath.TrimEnd('\\'));
@@ -1462,6 +1772,17 @@ namespace PhotoSorter
                 });
             }
             AddMenu(m, "Im Windows-Explorer öffnen", "", true, delegate { Process.Start("explorer.exe", "\"" + n.FullPath + "\""); });
+        }
+
+        /// <summary>Marks a folder as finished or removes the mark. It is only a note for the user and changes nothing else.</summary>
+        public void ToggleDone(string path)
+        {
+            bool removed = settings.DoneFolders.RemoveAll(p => FileOps.Same(p, path)) > 0;
+            if (!removed) settings.DoneFolders.Add(path);
+            string name = Path.GetFileName(path.TrimEnd('\\'));
+            ShowToast((name.Length == 0 ? path : name) + (removed ? ": Erledigt-Markierung entfernt." : " ist als erledigt markiert."), false);
+            SaveSettings();
+            ShowKeys();
         }
 
         /// <summary>Only one folder of the open tree is marked. null removes the mark.</summary>
@@ -1504,6 +1825,7 @@ namespace PhotoSorter
 
         void OnGridMouseDown(object sender, MouseButtonEventArgs e)
         {
+            bandFrom = null;
             if (OnStarButton(e.OriginalSource))
             {
                 pressed = null;
@@ -1516,6 +1838,13 @@ namespace PhotoSorter
             pressed = ItemAt(e.OriginalSource);
             dragStart = e.GetPosition(this);
             selectOnUp = false;
+            // Between the pictures a rectangle starts. On a picture, a name or anything selected the files are dragged.
+            if (list == PhotoGrid && e.ClickCount == 1 && StartsBand(e.OriginalSource, pressed))
+            {
+                VirtualizingWrapPanel panel = FindChild<VirtualizingWrapPanel>(PhotoGrid);
+                if (panel != null) bandFrom = InContent(e.GetPosition(panel), panel);
+                bandBefore = Selected();
+            }
             if (pressed == null || Keyboard.Modifiers != ModifierKeys.None) return;
             anchor = view.IndexOf(pressed);
             // Keep a multiple selection while it may still become a drag.
@@ -1528,9 +1857,18 @@ namespace PhotoSorter
 
         void OnGridMouseMove(object sender, MouseEventArgs e)
         {
-            if (pressed == null || e.LeftButton != MouseButtonState.Pressed) return;
+            if ((pressed == null && bandFrom == null) || e.LeftButton != MouseButtonState.Pressed) return;
             Vector d = e.GetPosition(this) - dragStart;
             if (Math.Abs(d.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(d.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            if (bandFrom != null)
+            {
+                pressed = null;
+                e.Handled = true;
+                StartBand(bandFrom.Value, (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0);
+                // The layer takes the mouse, not the list: that would select and scroll by itself.
+                if (!BandLayer.CaptureMouse()) EndBand(false);
+                return;
+            }
             bool drag = PhotoGrid.SelectedItems.Contains(pressed);
             pressed = null;
             selectOnUp = false;
@@ -1542,8 +1880,120 @@ namespace PhotoSorter
         {
             if (selectOnUp && pressed != null) SelectIndex(view.IndexOf(pressed));
             pressed = null;
+            bandFrom = null;
             selectOnUp = false;
         }
+
+        // ---------------------------------------------------------------- rectangle that selects files
+
+        Point? bandFrom; // from the top of the first row, so it stays in place while scrolling
+        bool banding, bandAdds;
+        List<PhotoItem> bandBefore = new List<PhotoItem>();
+        DispatcherTimer bandTimer;
+
+        bool StartsBand(object source, PhotoItem item)
+        {
+            for (DependencyObject o = source as DependencyObject; o is Visual; o = VisualTreeHelper.GetParent(o))
+                if (o is System.Windows.Controls.Primitives.ScrollBar) return false;
+            return item == null || !(source is Image || source is TextBlock || PhotoGrid.SelectedItems.Contains(item));
+        }
+
+        static Point InContent(Point p, VirtualizingWrapPanel panel) { return new Point(p.X, p.Y + panel.VerticalOffset); }
+
+        /// <summary>add: what was selected before stays selected.</summary>
+        public void StartBand(Point from, bool add)
+        {
+            bandFrom = from;
+            bandAdds = add;
+            banding = true;
+            if (bandTimer == null)
+            {
+                bandTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+                bandTimer.Tick += delegate { ScrollBand(); };
+            }
+            bandTimer.Start();
+        }
+
+        /// <summary>Selects all files the rectangle touches. The preview follows at the end.</summary>
+        public void MoveBand(Point to)
+        {
+            VirtualizingWrapPanel panel = FindChild<VirtualizingWrapPanel>(PhotoGrid);
+            if (!banding || panel == null) return;
+            Rect area = new Rect(bandFrom.Value, to);
+            Point corner = panel.TranslatePoint(new Point(area.X, area.Y - panel.VerticalOffset), BandLayer);
+            Canvas.SetLeft(Band, corner.X);
+            Canvas.SetTop(Band, corner.Y);
+            Band.Width = area.Width;
+            Band.Height = area.Height;
+            Band.Visibility = Visibility.Visible;
+            HashSet<PhotoItem> want = new HashSet<PhotoItem>(panel.IndexesIn(area, view.Count).Select(i => view[i]));
+            if (bandAdds) want.UnionWith(bandBefore.Where(p => PhotoGrid.Items.Contains(p)));
+            ChangeSelection(want);
+        }
+
+        void ChangeSelection(HashSet<PhotoItem> want)
+        {
+            List<PhotoItem> now = PhotoGrid.SelectedItems.Cast<PhotoItem>().ToList();
+            if (want.SetEquals(now)) return;
+            syncing = true;
+            foreach (PhotoItem p in now.Where(p => !want.Contains(p))) PhotoGrid.SelectedItems.Remove(p);
+            want.ExceptWith(now);
+            foreach (PhotoItem p in want) PhotoGrid.SelectedItems.Add(p);
+            syncing = false;
+            UpdateInfo();
+        }
+
+        /// <summary>keep: false brings back what was selected before.</summary>
+        public void EndBand(bool keep)
+        {
+            if (!banding) return;
+            banding = false;
+            bandFrom = null;
+            bandTimer.Stop();
+            Band.Visibility = Visibility.Collapsed;
+            BandLayer.ReleaseMouseCapture();
+            if (!keep) ChangeSelection(new HashSet<PhotoItem>(bandBefore.Where(p => PhotoGrid.Items.Contains(p))));
+            HashSet<PhotoItem> selected = new HashSet<PhotoItem>(PhotoGrid.SelectedItems.Cast<PhotoItem>());
+            if (current == null || !selected.Contains(current)) current = view.FirstOrDefault(selected.Contains);
+            if (current != null) anchor = view.IndexOf(current);
+            AfterSelection();
+            PhotoGrid.Focus();
+        }
+
+        /// <summary>Goes on scrolling while the mouse is above or below the grid, faster with more distance.</summary>
+        void ScrollBand()
+        {
+            VirtualizingWrapPanel panel = FindChild<VirtualizingWrapPanel>(PhotoGrid);
+            if (!banding || panel == null || !BandLayer.IsMouseCaptured) return;
+            double y = Mouse.GetPosition(panel).Y, beyond = y < 0 ? y : Math.Max(0, y - panel.ViewportHeight);
+            if (beyond == 0) return;
+            panel.SetVerticalOffset(panel.VerticalOffset + Math.Max(-60, Math.Min(60, beyond / 2)));
+            FollowMouse(panel);
+        }
+
+        void FollowMouse(VirtualizingWrapPanel panel)
+        {
+            Point p = Mouse.GetPosition(panel);
+            MoveBand(InContent(new Point(p.X, Math.Max(0, Math.Min(panel.ViewportHeight, p.Y))), panel));
+        }
+
+        void OnBandMove(object sender, MouseEventArgs e)
+        {
+            VirtualizingWrapPanel panel = FindChild<VirtualizingWrapPanel>(PhotoGrid);
+            if (banding && panel != null) FollowMouse(panel);
+        }
+
+        void OnBandWheel(object sender, MouseWheelEventArgs e)
+        {
+            VirtualizingWrapPanel panel = FindChild<VirtualizingWrapPanel>(PhotoGrid);
+            if (!banding || panel == null) return;
+            if (e.Delta > 0) panel.MouseWheelUp(); else panel.MouseWheelDown();
+            FollowMouse(panel);
+            e.Handled = true;
+        }
+
+        void OnBandUp(object sender, MouseButtonEventArgs e) { EndBand(true); }
+        void OnBandLost(object sender, MouseEventArgs e) { EndBand(true); }
 
         static FolderNode NodeAt(object source)
         {
@@ -1653,7 +2103,7 @@ namespace PhotoSorter
             AddMenu(m, "Nach links drehen", "Strg+L", rotate, OnRotateLeft);
             AddMenu(m, "Nach rechts drehen", "Strg+R", rotate, OnRotateRight);
             AddMenu(m, "Umbenennen …", "F2", true, OnRename);
-            AddMenu(m, "Ähnliche Bilder …", "S", current != null && current.Kind == MediaKind.Photo, OnGroupSimilar);
+            AddMenu(m, "Ähnliche Bilder …", "S", BaseFolder != null && current != null && current.Kind == MediaKind.Photo, OnGroupSimilar);
             AddMenu(m, "Mit Standardprogramm öffnen", "", true, OnOpenExternal);
             AddMenu(m, "Im Windows-Explorer zeigen", "", true, delegate { Process.Start("explorer.exe", "/select,\"" + s[0].FilePath + "\""); });
             AddMenu(m, "Löschen (nach __ToDelete)", "Entf", true, OnReject);
@@ -1732,6 +2182,8 @@ namespace PhotoSorter
             if (!ready) return;
             bool single = IsSingle;
             if (single && PhotoGrid.SelectedItems.Count != 1) SelectIndex(current == null ? 0 : view.IndexOf(current));
+            // Before the pane appears: otherwise the picture shown there last is visible until the new one is loaded.
+            Big.Show(single && current != null ? current.Thumb : null);
             PhotoGrid.Visibility = single ? Visibility.Hidden : Visibility.Visible;
             SinglePane.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
             StripToggle.IsEnabled = single;
@@ -1801,9 +2253,11 @@ namespace PhotoSorter
         /// <summary>Returns true if the key was used.</summary>
         public bool HandleKey(Key key, ModifierKeys mod)
         {
+            // While the rectangle is drawn the selection is not final. Only Esc works, it cancels.
+            if (banding) { if (key == Key.Escape) EndBand(false); return true; }
             bool shift = mod == ModifierKeys.Shift;
             // Any other key than these is about files, so the delete key is as well from then on.
-            if (key != Key.Delete && key != Key.H && key != Key.F5 && (key < Key.LeftShift || key > Key.RightAlt) && key != Key.System) SetClickedFolder(null);
+            if (key != Key.Delete && key != Key.H && key != Key.E && key != Key.F2 && key != Key.F5 && (key < Key.LeftShift || key > Key.RightAlt) && key != Key.System) SetClickedFolder(null);
             if (mod == ModifierKeys.Control)
             {
                 switch (key)
@@ -1818,7 +2272,7 @@ namespace PhotoSorter
                 return false;
             }
             if (key == Key.F5) { SyncTree(); if (folder != null) LoadFolder(folder); return true; }
-            if (key == Key.F2) { OnRename(null, null); return true; }
+            if (key == Key.F2) { RenameByKey(); return true; }
             if (key == Key.Escape && fullscreen && !IsSingle) { SetFullscreen(false); return true; }
             if (key == Key.Escape) { ViewGrid.IsChecked = true; return true; }
 
@@ -1866,6 +2320,7 @@ namespace PhotoSorter
                 return true;
             }
             if (mod != ModifierKeys.None) return false;
+            if (key == Key.E && folder != null) { ToggleDone(folder); return true; }
             if (key == Key.S) { OnGroupSimilar(null, null); return true; }
             if (key == Key.N) { OnNewFolder(null, null); return true; }
             if (key == Key.Delete) { DeleteSelection(); return true; }
@@ -1877,7 +2332,8 @@ namespace PhotoSorter
 
         void ShowToast(string text, bool undo)
         {
-            ToastText.Text = text;
+            ToastText.Text = text.Replace("\n", " · ");
+            Toast.ToolTip = text;
             ToastUndo.Visibility = undo ? Visibility.Visible : Visibility.Collapsed;
             Toast.Visibility = Visibility.Visible;
             toastTimer.Stop();
@@ -1897,6 +2353,8 @@ namespace PhotoSorter
             {
                 e.Cancel = true;
                 closeWhenDone = true;
+                if (initializing != null) initializing.Cancel();
+                CancelSearch();
                 ShowToast("Das Programm schließt, sobald alle Dateien verschoben sind.", false);
                 return;
             }
