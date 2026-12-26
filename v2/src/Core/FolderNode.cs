@@ -74,6 +74,14 @@ namespace PhotoSorter.Core
         /// <summary>Folders the user makes inside such a folder have its colour.</summary>
         bool insideSystem;
 
+        bool isPicked;
+        /// <summary>One of several folders the user chose with Ctrl or Shift.</summary>
+        public bool IsPicked
+        {
+            get { return isPicked; }
+            set { if (isPicked == value) return; isPicked = value; Raise("IsPicked"); }
+        }
+
         bool isBase;
         /// <summary>Marked by the user as the folder all functions work with.</summary>
         public bool IsBase

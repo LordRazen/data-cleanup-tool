@@ -44,6 +44,7 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 - **Pfeil hoch/runter** nach einem Klick auf einen Ordner oder Esc im Raster öffnet den nächsten sichtbaren Ordner im Baum, wie ein Klick (`StepFolder`, gilt solange `clickedFolder` gesetzt ist). Links/rechts oder ein Klick auf ein Bild: die Pfeile gelten wieder für Dateien.
 - **E** markiert den angezeigten Ordner als erledigt, nochmal E hebt es auf (auch im Kontextmenü). Beim Markieren mit E geht die Ansicht ins Raster und der Fokus auf die Ordner, wie nach Esc (`LeaveFiles`), beim Aufheben nicht. Das Ordnersymbol bekommt einen kleinen grünen Kreis mit Haken (`FolderNode.IsDone`), sonst ändert sich nichts. Bleibt gespeichert (`Settings.DoneFolders`), auch beim Verschieben und Umbenennen. Kommen neue Dateien direkt in den Ordner, verliert er die Markierung von selbst (`ReopenFolders`), Rückgängig stellt sie wieder her.
 - **Überwachung:** Der ganze geöffnete Baum wird beobachtet (`FolderWatch`, `FoldersChanged`). Außerhalb angelegte, gelöschte oder umbenannte Ordner erscheinen von selbst, auch die Anzahlen. Verschwindet der angezeigte Ordner, öffnet sich der nächste vorhandene darüber. Während eigener Änderungen und offener Dialoge wartet es. Die Dateiliste in der Mitte liest nur F5 neu.
+- **Mehrere Ordner:** Strg+Klick und Umschalt+Klick (auch Umschalt+Pfeil hoch/runter) wählen Ordner aus, ohne sie zu öffnen (`picked`, `FolderNode.IsPicked`). Der geöffnete zählt ab dem ersten Strg+Klick mit, außer der andere liegt in ihm. Der oberste ist nie dabei. X, Entf, E, N, Ziffern, Ziehen und Kontextmenü gelten dann für alle (`PickedKey`), mit **einem** Rückgängig (`ChangePicked`). Ziffern verschieben die Ordner, statt eine Taste zu vergeben. N legt den neuen Ordner neben dem ersten an. H, R und F2 brauchen einen einzelnen Ordner. Darf einer nicht aufgelöst werden, passiert nichts. Esc, ein normaler Klick und jede Taste für Dateien heben die Auswahl auf (`ClearPicks`).
 - Hinter jedem Ordnernamen steht die Anzahl der Dateien in Klammern.
 - Standardmäßig wird kein Ordner angelegt. Eigene Ordner erstellt der Nutzer per Button (N).
 - Ordner per Drag and Drop verschieben. Kontextmenü auf der ganzen Zeile: neuer Unterordner, umbenennen, auflösen, löschen, Zifferntaste, im Explorer öffnen. Die Zifferntaste steht direkt unter „Als erledigt markieren“. Eine Linie steht nach diesem Block (Haupt, Referenz, Erledigt, Zifferntaste) und vor der Explorer-Zeile. Die Taste steht nur beim gewählten Ordner dabei.
@@ -249,6 +250,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | Ordner öffnen, laden, wechseln | `OpenRoot`, `LoadFolder`, `OpenFolder`, `ShowFolder`, `StepFolder` |
 | Baum: Aufbau, Zahlen, Maus, Menü | `OpenTree`, `SyncTree`, `UpdateCounts`, `OnTreeMouseDown`, `OnTreeDrop`, `OnTreeMenu` |
 | Zifferntasten | `CanHaveKey`, `AssignKey`, `HomeOf`, `RefreshTargets`, `ShowKeys` |
+| Mehrere Ordner | `PickFolder`, `PickRange`, `PickedKey`, `ChangePicked` |
 | Markierungen | `MarkBase`, `MarkReference`, `ToggleDone`, `ReopenFolders` |
 | Ordner ändern | `AddTarget`, `NewFolderIn`, `RenameFolder`, `DissolveFolder`, `DeleteFolder`, `DeleteForever` |
 | Dateien ändern | `Run`, `Finish`, `MoveItems`, `DeleteSelection`, `UndoLast`, `ToggleFavorite` |
@@ -273,7 +275,7 @@ Eine neue Funktion links braucht: Button in `MainWindow.xaml` mit `Tip`, an/aus 
 | `Folders` | Ordner-Dialoge, F2, N, Pfeile, Esc, Entf, Ordner mit Funktion |
 | `Keys` | Zifferntasten, Hauptordner, H, Suche |
 | `Similar` | Farben im Baum, Zoom, Bereiche links, Tooltips, Rechteck, Ähnliche Bilder |
-| `Dissolve` | RAW-Vorschau, Erledigt bei neuen Dateien, X, Nach Datum gruppieren, Internetbilder |
+| `Dissolve` | RAW-Vorschau, Erledigt bei neuen Dateien, X, mehrere Ordner, Nach Datum gruppieren, Internetbilder |
 | `Cleanup` | RAW-Cleanup, Dialoge I und F, Doubletten, endgültig löschen, JPG-Videos |
 | `Reference` | Referenzordner |
 | `View` | Drehangabe, iPhone, Kamera, Einzelbild, Vollbild, Video, Ausrichten, Hilfe |

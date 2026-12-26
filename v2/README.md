@@ -19,6 +19,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 
 - **Klick** zeigt nur die Dateien in diesem Ordner, immer als Raster.
 - **Ziehen** verschiebt einen Ordner in einen anderen.
+- **Mehrere Ordner auf einmal:** Mit Strg+Klick nimmst du Ordner dazu oder wieder heraus, mit Umschalt+Klick (oder Umschalt+Pfeil hoch / runter) alle dazwischen. Der gerade geöffnete Ordner ist gleich mit dabei, außer die anderen liegen in ihm. Ausgewählte Ordner sind orange hinterlegt. Dann gelten für alle zusammen: **X** auflösen, **Entf** löschen, **E** erledigt, **1 bis 9** in den Ordner mit dieser Taste verschieben, **N** in einen neuen Ordner verschieben, dazu Ziehen und Rechtsklick. Strg+Z macht alles auf einmal rückgängig (außer der Erledigt-Markierung, dafür nochmal E). Esc oder ein einfacher Klick hebt die Auswahl auf.
 - Die Zahl in Klammern ist die Anzahl der Dateien direkt im Ordner.
 - **Löschen:** Leere Ordner werden gelöscht, Ordner mit Dateien kommen nach `__ToDelete`. Klickst du links auf einen Ordner und drückst Entf, wird der **Ordner** gelöscht, auch wenn Bilder darin sind. Sobald du ein Bild anklickst oder mit den Tasten arbeitest, gilt Entf wieder für die Bilder.
 - **`__ToDelete` leeren:** Ordner links anklicken und Entf drücken (oder Rechtsklick, „Ordner löschen“). Nach der Rückfrage mit „Ja“ ist er mit allem darin **endgültig** gelöscht, ohne Papierkorb und ohne Strg+Z.

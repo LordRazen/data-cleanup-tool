@@ -18,13 +18,13 @@ namespace PhotoSorter.Dialogs
         public string FolderName { get { return Input.Text.Trim(); } }
         public bool MoveSelection { get; private set; }
 
-        public NewFolderDialog(IEnumerable<string> taken, int selected)
+        public NewFolderDialog(IEnumerable<string> taken, int selected, bool folders = false)
         {
             this.taken = taken.ToList();
-            moveByDefault = selected > 1;
+            moveByDefault = folders || selected > 1;
             InitializeComponent();
             ShellInterop.UseDarkTitleBar(this);
-            if (moveByDefault) Ok.Content = MoveText(selected);
+            if (moveByDefault) Ok.Content = folders ? "Erstellen und " + selected + " Ordner verschieben" : MoveText(selected);
             MoveButton.Content = moveByDefault ? "Nur erstellen" : MoveText(1);
             MoveButton.Visibility = selected > 0 ? Visibility.Visible : Visibility.Collapsed;
             Ok.IsEnabled = MoveButton.IsEnabled = false;

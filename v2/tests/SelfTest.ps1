@@ -786,6 +786,34 @@ try {
     Assert-That 'New file: folder is not finished any more, the one it came from still is' (-not (Get-Node 'Ziel').IsDone -and (Get-Node 'Quelle').IsDone -and [PhotoSorter.Core.Settings]::Load().DoneFolders -notcontains "$fin\Ziel")
     [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$fin\Quelle\b.txt" }; Wait-Ui 300; Assert-That 'Undo: both folders are finished again' ((Get-Node 'Ziel').IsDone -and (Get-Node 'Quelle').IsDone)
 
+    # several folders at once
+    $pk = Join-Path $root 'mehrere'; 'A', 'A\Tief', 'B', 'C', 'D', 'Ziel' | ForEach-Object { New-Item -ItemType Directory "$pk\$_" -Force | Out-Null; [IO.File]::WriteAllText("$pk\$_\$($_.Replace('\', '-')).txt", $_) }
+    function Get-Pk { try { (Get-ChildItem $pk -Recurse | ForEach-Object { $_.FullName.Substring($pk.Length + 1) } | Sort-Object) -join ',' } catch { 'moving' } }
+    function Get-Picks { (@($w.FindName('Tree').Items[0].Loaded() | Where-Object IsPicked | ForEach-Object Name) | Sort-Object) -join ',' }
+    $pkAll = Get-Pk; $w.OpenRoot($pk); Wait-For { (Get-Node 'Tief') -and (Get-Node 'Ziel') }; $w.AssignKey("$pk\Ziel", 4); (Get-Node 'A').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }
+    $w.PickFolder("$pk\B"); $p1 = Get-Picks; $w.PickFolder("$pk\C"); $w.PickFolder("$pk\B"); $p2 = Get-Picks; $w.PickFolder($pk); $p3 = Get-Picks; $w.PickFolder("$pk\B"); Wait-Ui 100; Save-Shot $w '70-folders.png'
+    Assert-That "Ctrl adds and removes folders: $p1 | $p2" ($p1 -eq 'A,B' -and $p2 -eq 'A,C' -and $p3 -eq $p2)
+    [void]$w.HandleKey('X', $none); Wait-For { -not (Test-Path "$pk\A") -and -not (Test-Path "$pk\B") -and -not (Test-Path "$pk\C") }; Wait-For { (Get-Pk) -ne 'moving' -and $grid.Items.Count -eq 3 }
+    Assert-That "X dissolves all of them: $(Get-Pk)" ((Get-Pk) -eq ((('A.txt', 'B.txt', 'C.txt', 'D', 'D\D.txt', 'Tief', 'Tief\A-Tief.txt', 'Ziel', 'Ziel\Ziel.txt') | Sort-Object) -join ',') -and (Get-Picks) -eq '' -and $w.FindName('ToastText').Text -eq '3 Ordner aufgelöst')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pk) -eq $pkAll }; Wait-Ui 300; Assert-That 'One undo restores all dissolved folders' ((Get-Pk) -eq $pkAll)
+    $w.OpenRoot($pk); Wait-For { Get-Node 'Tief' }; $w.PickFolder("$pk\A"); $w.PickFolder("$pk\A\Tief"); [void]$w.HandleKey('X', $none); Wait-For { -not (Test-Path "$pk\A") }; Wait-Ui 300
+    Assert-That "A folder and one inside it are dissolved: $(Get-Pk)" ((Test-Path "$pk\A-Tief.txt") -and (Test-Path "$pk\A.txt") -and -not (Test-Path "$pk\Tief")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pk) -eq $pkAll }; Wait-Ui 300
+    $w.OpenRoot($pk); Wait-For { Get-Node 'Tief' }; (Get-Node 'B').IsSelected = $true; Wait-Ui 200; $w.PickRange("$pk\D"); $r1 = Get-Picks; $w.PickRange("$pk\A"); $r2 = Get-Picks
+    Assert-That "Shift takes all between: $r1 | $r2" ($r1 -eq 'B,C,D' -and $r2 -eq 'A,B,Tief')
+    $w.PickRange("$pk\C"); [void]$w.HandleKey('Down', [Windows.Input.ModifierKeys]::Shift); Assert-That 'Shift and down adds the next one' ((Get-Picks) -eq 'B,C,D')
+    [void]$w.HandleKey('D4', $none); Wait-For { (Test-Path "$pk\Ziel\D\D.txt") -and (Get-Picks) -eq '' }; Wait-Ui 300
+    Assert-That 'A digit moves the folders, the open one is followed' ((Test-Path "$pk\Ziel\B\B.txt") -and (Test-Path "$pk\Ziel\C\C.txt") -and -not (Test-Path "$pk\B") -and $w.FindName('Tree').SelectedItem.FullPath -eq "$pk\Ziel\B")
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pk) -eq $pkAll }; Wait-Ui 300; Assert-That 'One undo moves them back, the key stays' ((Get-Pk) -eq $pkAll -and (Get-Node 'Ziel').Key -eq '4')
+    $w.OpenRoot($pk); Wait-For { Get-Node 'Tief' }; $w.PickFolder("$pk\C"); $w.PickFolder("$pk\D"); [void]$w.HandleKey('E', $none); $e1 = (Get-Node 'C').IsDone -and (Get-Node 'D').IsDone; [void]$w.HandleKey('E', $none)
+    Assert-That 'E marks all and takes it back' ($e1 -and -not (Get-Node 'C').IsDone -and -not (Get-Node 'D').IsDone -and (Get-Picks) -eq 'C,D')
+    [void]$w.HandleKey('F2', $none); Assert-That 'F2 needs a single folder' ($w.FindName('ToastText').Text -like '*einzelnen Ordner*')
+    [void]$w.HandleKey('Delete', $none); Wait-For { (Test-Path "$pk\__ToDelete\C\C.txt") -and (Test-Path "$pk\__ToDelete\D\D.txt") }; Wait-Ui 300; Assert-That 'Delete takes all of them' (-not (Test-Path "$pk\C") -and -not (Test-Path "$pk\D") -and (Test-Path "$pk\B"))
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pk) -eq $pkAll }; Wait-Ui 300; $w.OpenRoot($pk); Wait-For { Get-Node 'Tief' }
+    $w.PickFolder("$pk\C"); $w.PickFolder("$pk\D"); Use-Dialog 'Beide' { [void]$w.HandleKey('N', $none) }; Wait-For { Test-Path "$pk\Beide\D\D.txt" }; Assert-That 'N puts the folders into a new one' ((Test-Path "$pk\Beide\C\C.txt") -and (Test-Path "$pk\Beide\D\D.txt"))
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pk) -eq $pkAll }; Wait-Ui 300; Assert-That "Undo removes the new folder: $(Get-Pk)" ((Get-Pk) -eq $pkAll)
+    Invoke-Handler 'OnTreeDrop' $tree (New-Drop 'PhotoSorterFolder' "$pk\C|$pk\D" (Get-Visual (Get-Node 'B'))); Wait-For { Test-Path "$pk\B\D\D.txt" }; Wait-Ui 300; Assert-That 'Dragging takes all of them' ((Test-Path "$pk\B\C\C.txt") -and (Test-Path "$pk\B\D\D.txt")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pk) -eq $pkAll }; Wait-Ui 300
+    $w.PickFolder("$pk\C"); $w.PickFolder("$pk\D"); [void]$w.HandleKey('Escape', $none); Assert-That 'Esc ends the choice' ((Get-Picks) -eq '' -and (Get-Pk) -eq $pkAll)
+
     # X: content goes one level up, the folder is removed, nothing is overwritten
     $dis = Join-Path $root 'aufloesen'; New-Item -ItemType Directory "$dis\Weg\Sub\Tief", "$dis\Sub", "$dis\_BestOf" | Out-Null; 'a.txt', 'Weg\a.txt', 'Weg\b.txt', 'Weg\Sub\c.txt', 'Weg\Sub\Tief\d.txt', '_BestOf\f.txt' | ForEach-Object { [IO.File]::WriteAllText("$dis\$_", "inhalt $_") }
     function Get-Dis { try { (Get-ChildItem $dis -Recurse | ForEach-Object { $_.FullName.Substring($dis.Length) + $(if (-not $_.PSIsContainer) { '=' + (Read-Shared $_.FullName) }) } | Sort-Object) -join '|' } catch { 'moving' } }

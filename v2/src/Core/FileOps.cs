@@ -34,8 +34,8 @@ namespace PhotoSorter.Core
         public List<KeyValuePair<string, int>> Numbered = new List<KeyValuePair<string, int>>();
         /// <summary>Folders that lost their "finished" mark because files came in. Undo gives it back.</summary>
         public List<string> Reopened = new List<string>();
-        /// <summary>The folder whose content went one level up.</summary>
-        public string Dissolved;
+        /// <summary>The folders whose content went one level up.</summary>
+        public List<string> Dissolved = new List<string>();
         public List<Step> Steps = new List<Step>();
         public List<string> Errors = new List<string>();
     }
@@ -194,6 +194,7 @@ namespace PhotoSorter.Core
             // The innermost folders come first, and later ones may be inside earlier ones.
             op.CreatedFolders.InsertRange(0, later.CreatedFolders.Where(f => !before.Contains(f)));
             op.Numbered.AddRange(later.Numbered);
+            op.Dissolved.AddRange(later.Dissolved);
             op.Steps.AddRange(later.Steps);
             op.Errors.AddRange(later.Errors);
         }
@@ -220,7 +221,8 @@ namespace PhotoSorter.Core
         public static Operation DissolveFolder(string path)
         {
             string parent = Path.GetDirectoryName(path), name = Path.GetFileName(path);
-            Operation op = new Operation { Dissolved = path };
+            Operation op = new Operation();
+            op.Dissolved.Add(path);
             Try(op, path, delegate
             {
                 DirectoryInfo dir = new DirectoryInfo(path);

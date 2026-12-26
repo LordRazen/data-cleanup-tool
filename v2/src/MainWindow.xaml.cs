@@ -237,6 +237,7 @@ namespace PhotoSorter
 
         void SetClickedFolder(string path)
         {
+            ClearPicks();
             if (clickedFolder == path) return;
             clickedFolder = path;
             UpdateInfo();
@@ -847,12 +848,12 @@ namespace PhotoSorter
             if (settings.DoneFolders.Count == 0) return;
             HashSet<string> done = new HashSet<string>(settings.DoneFolders, StringComparer.OrdinalIgnoreCase);
             // A dissolved folder: the one above stays finished only if both were, whatever was inside.
-            string above = op.Dissolved == null ? null : Path.GetDirectoryName(op.Dissolved);
-            if (above != null && !done.Contains(op.Dissolved) && done.Remove(above)) op.Reopened.Add(above);
+            HashSet<string> above = new HashSet<string>(op.Dissolved.Select(p => Path.GetDirectoryName(p)), StringComparer.OrdinalIgnoreCase);
+            foreach (string p in op.Dissolved) if (!done.Contains(p) && done.Remove(Path.GetDirectoryName(p))) op.Reopened.Add(Path.GetDirectoryName(p));
             foreach (Step s in op.Steps.Where(s => !s.IsFolder && !s.IsView))
             {
                 string to = Path.GetDirectoryName(s.To);
-                if (above != null && FileOps.Same(to, above)) continue;
+                if (above.Contains(to)) continue;
                 // With several functions in one go a file may already be somewhere else again.
                 if (!done.Contains(to) || FileOps.Same(to, Path.GetDirectoryName(s.From)) || !File.Exists(s.To)) continue;
                 done.Remove(to);
@@ -1942,6 +1943,7 @@ namespace PhotoSorter
                 foreach (FolderNode n in root.Loaded())
                 {
                     string k;
+                    n.IsPicked = picked.Exists(p => FileOps.Same(p, n.FullPath));
                     n.IsBase = marked != null && FileOps.Same(n.FullPath, marked);
                     n.IsReference = !n.IsBase && IsReference(n.FullPath);
                     n.IsDone = settings.DoneFolders.Any(p => FileOps.Same(p, n.FullPath));
@@ -2108,8 +2110,7 @@ namespace PhotoSorter
             if (FileOps.Same(path, mainFolder)) return;
             if (FileOps.Same(Path.GetFileName(path), RejectName)) { AskAndDeleteForever(path); return; }
             if (FileOps.IsInside(folder, path)) OpenFolder(Path.GetDirectoryName(path));
-            // The marked folder and the folders around it cannot go into the __ToDelete inside them.
-            string target = !FileOps.Same(path, RejectPath) && FileOps.IsInside(RejectPath, path) ? Below(mainFolder, RejectName) : RejectPath;
+            string target = RejectTarget(path);
             List<KeyValuePair<string, int>> numbered = settings.NumberedInside(path);
             ChangeFolder(delegate
             {
@@ -2120,13 +2121,22 @@ namespace PhotoSorter
             });
         }
 
-        /// <summary>Moves everything in the folder one level up and removes the folder. The view goes to the parent folder.</summary>
-        public void DissolveFolder(string path)
+        /// <summary>The marked folder and the folders around it cannot go into the __ToDelete inside them.</summary>
+        string RejectTarget(string path) { return !FileOps.Same(path, RejectPath) && FileOps.IsInside(RejectPath, path) ? Below(mainFolder, RejectName) : RejectPath; }
+
+        /// <summary>Null if the folder can be dissolved.</summary>
+        string DissolveProblem(string path)
         {
-            string problem = FileOps.Same(path, mainFolder) ? "Der oberste Ordner lässt sich nicht auflösen."
+            return FileOps.Same(path, mainFolder) ? "Der oberste Ordner lässt sich nicht auflösen."
                 : BaseFolder != null && FileOps.Same(path, BaseFolder) ? "Der Hauptordner lässt sich nicht auflösen. Hebe zuerst die Markierung auf (H)."
                 : IsReference(path) ? "Der Referenzordner lässt sich nicht auflösen. Hebe zuerst die Markierung auf (R)."
                 : IsSpecial(Path.GetFileName(path)) ? "Dieser Ordner gehört zu einer Funktion und lässt sich nicht auflösen." : null;
+        }
+
+        /// <summary>Moves everything in the folder one level up and removes the folder. The view goes to the parent folder.</summary>
+        public void DissolveFolder(string path)
+        {
+            string problem = DissolveProblem(path);
             if (problem != null) { ShowToast(problem, false); return; }
             if (FileOps.IsInside(folder, path))
             {
@@ -2141,6 +2151,195 @@ namespace PhotoSorter
                 op.Numbered = numbered;
                 return op;
             });
+        }
+
+        // ---------------------------------------------------------------- several folders
+
+        /// <summary>Folders chosen with Ctrl or Shift. Not empty: the keys, dragging and the menu are about all of them.</summary>
+        readonly List<string> picked = new List<string>();
+        string pickFrom, pickTo;
+
+        void ClearPicks()
+        {
+            pickFrom = pickTo = null;
+            if (picked.Count == 0) return;
+            picked.Clear();
+            ShowPicks();
+        }
+
+        void ShowPicks()
+        {
+            foreach (FolderNode root in Tree.Items)
+                foreach (FolderNode n in root.Loaded()) n.IsPicked = picked.Exists(p => FileOps.Same(p, n.FullPath));
+        }
+
+        /// <summary>Ctrl: adds the folder or takes it out. The open folder is chosen already, unless the other one is inside it.</summary>
+        public void PickFolder(string path)
+        {
+            if (FileOps.Same(path, mainFolder)) { ShowToast("Der oberste Ordner lässt sich nicht mit auswählen.", false); return; }
+            if (picked.Count == 0 && folder != null && !FileOps.IsInside(path, folder) && !FileOps.Same(folder, mainFolder)) picked.Add(folder);
+            if (picked.RemoveAll(p => FileOps.Same(p, path)) == 0) picked.Add(path);
+            pickFrom = pickTo = path;
+            AfterPick();
+        }
+
+        /// <summary>Shift: all visible folders from the last clicked one to this one.</summary>
+        public void PickRange(string path)
+        {
+            List<FolderNode> nodes = Tree.Items.Cast<FolderNode>().SelectMany(n => n.Visible()).ToList();
+            string from = pickFrom ?? folder;
+            int a = nodes.FindIndex(n => FileOps.Same(n.FullPath, from)), b = nodes.FindIndex(n => FileOps.Same(n.FullPath, path));
+            if (b < 0) return;
+            if (a < 0) a = b;
+            pickFrom = nodes[a].FullPath;
+            pickTo = path;
+            picked.Clear();
+            picked.AddRange(nodes.Skip(Math.Min(a, b)).Take(Math.Abs(a - b) + 1).Select(n => n.FullPath).Where(p => !FileOps.Same(p, mainFolder)));
+            AfterPick();
+            ScrollToFolder(path);
+        }
+
+        void StepPick(int step)
+        {
+            List<FolderNode> nodes = Tree.Items.Cast<FolderNode>().SelectMany(n => n.Visible()).ToList();
+            int i = nodes.FindIndex(n => FileOps.Same(n.FullPath, pickTo ?? folder)) + step;
+            if (i >= 0 && i < nodes.Count) PickRange(nodes[i].FullPath);
+        }
+
+        void AfterPick()
+        {
+            ViewGrid.IsChecked = true;
+            PhotoGrid.UnselectAll();
+            PhotoGrid.Focus();
+            clickedFolder = folder;
+            ShowPicks();
+            UpdateInfo();
+            ShowToast(picked.Count == 0 ? "Kein Ordner ausgewählt." : FoldersText(picked.Count) + " ausgewählt", false);
+        }
+
+        static string FoldersText(int n) { return n == 1 ? "1 Ordner" : n + " Ordner"; }
+
+        /// <summary>The chosen folders that still exist. A folder inside another chosen one moves with it.</summary>
+        List<string> OuterPicks() { return picked.Where(p => Directory.Exists(p) && !picked.Exists(o => !FileOps.Same(o, p) && FileOps.IsInside(p, o))).ToList(); }
+
+        /// <summary>Keys while folders are chosen. False: the key is about something else.</summary>
+        bool PickedKey(Key key)
+        {
+            int number = DigitOf(key);
+            if (number > 0)
+            {
+                Target t = Targets.Find(x => x.Number == number);
+                if (t == null) ShowToast("Die Taste " + number + " gehört zu keinem Ordner.", false);
+                else MovePicked(OuterPicks(), t.FullPath);
+                return true;
+            }
+            switch (key)
+            {
+                case Key.X: DissolvePicked(); return true;
+                case Key.Delete: DeletePicked(); return true;
+                case Key.E: FinishPicked(); return true;
+                case Key.N: GroupPicked(); return true;
+                case Key.H:
+                case Key.R:
+                case Key.F2: ShowToast("Das geht nur mit einem einzelnen Ordner. Esc hebt die Auswahl auf.", false); return true;
+                case Key.Escape: LeaveFiles(); return true;
+            }
+            return false;
+        }
+
+        /// <summary>Does the same with several folders, as one step for undo. leaves: the folders are gone afterwards.</summary>
+        void ChangePicked(List<string> paths, bool leaves, Func<string, Operation> one, Func<int, string> label)
+        {
+            if (paths.Count == 0) { ClearPicks(); return; }
+            string show = folder;
+            while (leaves && show != null && paths.Exists(p => FileOps.IsInside(show, p))) show = Path.GetDirectoryName(show);
+            ClearPicks();
+            if (!FileOps.Same(show, folder)) ShowFolder(show); else SetClickedFolder(folder);
+            Dictionary<string, KeyValuePair<string, int>> numbered = new Dictionary<string, KeyValuePair<string, int>>(StringComparer.OrdinalIgnoreCase);
+            foreach (string p in paths) foreach (KeyValuePair<string, int> n in settings.NumberedInside(p)) numbered[n.Key] = n;
+            ChangeFolder(delegate
+            {
+                Operation total = new Operation();
+                int done = 0;
+                foreach (string p in paths)
+                {
+                    Operation op = one(p);
+                    if (op.Steps.Count > 0) done++;
+                    FileOps.Append(total, op);
+                }
+                total.Numbered = numbered.Values.ToList();
+                total.Label = label(done);
+                return total;
+            });
+        }
+
+        void MovePicked(List<string> paths, string target)
+        {
+            if (paths.Exists(p => FileOps.IsInside(target, p) && !FileOps.Same(target, p))) { ShowToast("Der Zielordner liegt in einem der ausgewählten Ordner.", false); return; }
+            paths = paths.Where(p => !FileOps.Same(p, target) && !FileOps.Same(Path.GetDirectoryName(p), target.TrimEnd('\\'))).ToList();
+            string name = Path.GetFileName(target.TrimEnd('\\'));
+            if (paths.Count == 0) { ShowToast("Liegt schon in „" + name + "“.", false); return; }
+            ChangePicked(paths, false, p => FileOps.MoveFolder(p, target), n => FoldersText(n) + " nach „" + name + "“ verschoben");
+        }
+
+        void DeletePicked()
+        {
+            List<string> paths = OuterPicks();
+            if (paths.Exists(p => FileOps.Same(Path.GetFileName(p), RejectName))) { ShowToast("„" + RejectName + "“ lässt sich nur einzeln löschen.", false); return; }
+            Dictionary<string, string> targets = paths.ToDictionary(p => p, p => RejectTarget(p));
+            ChangePicked(paths, true, delegate(string p)
+            {
+                Operation op = FileOps.DeleteFolder(p, targets[p]);
+                FileOps.RemoveFavorites(op, targets[p], new string[0]);
+                return op;
+            }, n => FoldersText(n) + " gelöscht");
+        }
+
+        void DissolvePicked()
+        {
+            // The innermost first: its files then go up with the folder around it.
+            List<string> paths = picked.Where(p => Directory.Exists(p)).OrderByDescending(p => p.Length).ToList();
+            foreach (string p in paths)
+            {
+                string problem = DissolveProblem(p);
+                if (problem != null) { ShowToast("„" + Path.GetFileName(p) + "“: " + problem, false); return; }
+            }
+            ChangePicked(paths, true, p => FileOps.DissolveFolder(p), n => FoldersText(n) + " aufgelöst");
+        }
+
+        /// <summary>Marks all as finished, or removes the marks if all have one.</summary>
+        void FinishPicked()
+        {
+            bool remove = picked.TrueForAll(p => settings.DoneFolders.Exists(d => FileOps.Same(d, p)));
+            settings.DoneFolders.RemoveAll(d => picked.Exists(p => FileOps.Same(d, p)));
+            if (!remove) settings.DoneFolders.AddRange(picked);
+            SaveSettings();
+            ShowKeys();
+            ShowToast(FoldersText(picked.Count) + (remove ? ": Erledigt-Markierung entfernt." : " als erledigt markiert."), false);
+        }
+
+        /// <summary>A new folder beside the first one that takes all of them.</summary>
+        void GroupPicked()
+        {
+            List<string> paths = OuterPicks();
+            if (paths.Count == 0) return;
+            string parent = Path.GetDirectoryName(paths[0]);
+            NewFolderDialog dlg = new NewFolderDialog(NamesIn(parent), paths.Count, true) { Owner = this };
+            bool ok = dlg.ShowDialog() == true;
+            PhotoGrid.Focus();
+            if (!ok) return;
+            if (dlg.MoveSelection) MovePicked(paths, Path.Combine(parent, dlg.FolderName)); else AddTarget(parent, dlg.FolderName);
+        }
+
+        void PickedMenu(ContextMenu m)
+        {
+            string n = FoldersText(picked.Count);
+            bool done = picked.TrueForAll(p => settings.DoneFolders.Exists(d => FileOps.Same(d, p)));
+            AddMenu(m, done ? n + ": Erledigt-Markierung entfernen" : n + " als erledigt markieren", "E", true, delegate { FinishPicked(); });
+            m.Items.Add(new Separator());
+            AddMenu(m, n + " in neuen Ordner …", "N", true, delegate { GroupPicked(); });
+            AddMenu(m, n + " auflösen", "X", true, delegate { DissolvePicked(); });
+            AddMenu(m, n + " löschen", "Entf", true, delegate { DeletePicked(); });
         }
 
         FolderNode pressedNode;
@@ -2172,7 +2371,9 @@ namespace PhotoSorter
             string path = pressedNode.FullPath;
             pressedNode = null;
             if (FileOps.Same(path, mainFolder)) return;
-            DragDrop.DoDragDrop(Tree, new DataObject(FolderFormat, path), DragDropEffects.Move);
+            // All chosen folders, unless another one is dragged.
+            string moving = picked.Exists(p => FileOps.Same(p, path)) ? string.Join("|", OuterPicks()) : path;
+            DragDrop.DoDragDrop(Tree, new DataObject(FolderFormat, moving), DragDropEffects.Move);
             MarkDrop(null);
         }
 
@@ -2181,7 +2382,9 @@ namespace PhotoSorter
             FolderNode n = pressedNode;
             pressedNode = null;
             if (n == null) return;
-            ShowFolder(n.FullPath);
+            if (Keyboard.Modifiers == ModifierKeys.Control) PickFolder(n.FullPath);
+            else if (Keyboard.Modifiers == ModifierKeys.Shift) PickRange(n.FullPath);
+            else ShowFolder(n.FullPath);
         }
 
         /// <summary>Opens the folder above or below in the visible tree, as if it was clicked. Stops at both ends.</summary>
@@ -2217,13 +2420,17 @@ namespace PhotoSorter
 
         static bool CanDropFolder(string path, FolderNode target)
         {
-            return path != null && target != null && !FileOps.IsInside(target.FullPath, path) && !FileOps.Same(Path.GetDirectoryName(path), target.FullPath.TrimEnd('\\'));
+            if (path == null || target == null) return false;
+            string[] paths = path.Split('|');
+            return !paths.Any(p => FileOps.IsInside(target.FullPath, p)) && paths.Any(p => !FileOps.Same(Path.GetDirectoryName(p), target.FullPath.TrimEnd('\\')));
         }
 
         void OnTreeMenu(object sender, ContextMenuEventArgs e)
         {
             FolderNode n = NodeAt(e.OriginalSource);
             if (n == null) { e.Handled = true; return; }
+            if (picked.Count > 1 && picked.Exists(p => FileOps.Same(p, n.FullPath))) { Tree.ContextMenu.Items.Clear(); PickedMenu(Tree.ContextMenu); return; }
+            ClearPicks();
             // The keys in the menu are about this folder from now on, also the delete key.
             if (FileOps.Same(n.FullPath, folder ?? "")) SetClickedFolder(n.FullPath);
             ContextMenu m = Tree.ContextMenu;
@@ -2568,7 +2775,8 @@ namespace PhotoSorter
             if (moving != null)
             {
                 e.Handled = true;
-                if (CanDropFolder(moving, n))
+                if (CanDropFolder(moving, n) && moving.Contains("|")) MovePicked(moving.Split('|').ToList(), n.FullPath);
+                else if (CanDropFolder(moving, n))
                 {
                     List<KeyValuePair<string, int>> numbered = settings.NumberedInside(moving);
                     ChangeFolder(delegate
@@ -2829,6 +3037,8 @@ namespace PhotoSorter
             // While the rectangle is drawn the selection is not final. Only Esc works, it cancels.
             if (banding) { if (key == Key.Escape) EndBand(false); return true; }
             bool shift = mod == ModifierKeys.Shift;
+            if (shift && (key == Key.Up || key == Key.Down) && folder != null && (picked.Count > 0 || FileOps.Same(folder, clickedFolder ?? ""))) { StepPick(key == Key.Down ? 1 : -1); return true; }
+            if (mod == ModifierKeys.None && picked.Count > 0 && PickedKey(key)) return true;
             if (mod == ModifierKeys.None && (key == Key.Up || key == Key.Down) && folder != null && (Tree.IsKeyboardFocusWithin || FileOps.Same(folder, clickedFolder ?? "")))
             {
                 StepFolder(key == Key.Down ? 1 : -1);

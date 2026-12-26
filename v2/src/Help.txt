@@ -43,6 +43,10 @@ In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RA
 |E| als erledigt markieren (grüner Haken)
 |Pfeil hoch / runter| nächster Ordner
 F2, Entf und die Pfeile gelten für den Ordner, wenn du ihn gerade angeklickt hast, und sonst für die Dateien. Alles steht auch im Rechtsklick-Menü. Ordner ziehst du mit der Maus in andere. Änderungen im Explorer erscheinen von selbst.
+## Mehrere Ordner auf einmal
+|Strg+Klick| Ordner dazunehmen oder wieder herausnehmen
+|Umschalt+Klick| alle Ordner dazwischen, auch mit Umschalt und Pfeil hoch / runter
+Danach gelten |X|, |Entf|, |E|, |N| und die Zifferntasten für alle zusammen: |1| bis |9| verschieben sie in den Ordner mit dieser Taste, |N| in einen neuen Ordner. Du kannst sie auch zusammen ziehen. |Esc| oder ein einfacher Klick hebt die Auswahl auf.
 ## Farben im Ordnerbaum
 - **Grün:** Hauptordner. **Violett:** Referenzordner.
 - **Blau:** Ordner der Funktionen, zum Beispiel `_Videos`.
