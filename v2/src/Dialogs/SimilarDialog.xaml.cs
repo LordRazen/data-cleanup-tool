@@ -36,7 +36,7 @@ namespace PhotoSorter.Dialogs
         /// <summary>Files to move, empty if only the folder is wanted.</summary>
         public List<PhotoItem> Chosen { get; private set; }
 
-        public SimilarDialog(PhotoItem start, IEnumerable<PhotoItem> photos, string parent, IEnumerable<string> taken)
+        public SimilarDialog(PhotoItem start, IEnumerable<PhotoItem> photos, IEnumerable<string> taken)
         {
             this.start = start;
             this.photos = photos.Where(p => p != start).ToList();
@@ -48,21 +48,11 @@ namespace PhotoSorter.Dialogs
             Heading.Text = "Ähnlich wie „" + start.Name + "“";
             Found.ItemsSource = shown;
             Bar.Maximum = Math.Max(1, this.photos.Count);
-            Input.Text = Suggestion(parent);
+            Input.Text = NewFolderDialog.Suggestion(this.taken);
             timer.Tick += delegate { Refresh(); };
             Loaded += delegate { Input.Focus(); Input.SelectAll(); Search(); };
             Closed += delegate { closed = true; timer.Stop(); };
             Refresh();
-        }
-
-        /// <summary>"Gruppe-01", or the number after the highest one in use.</summary>
-        static string Suggestion(string parent)
-        {
-            const string prefix = "Gruppe-";
-            int highest = 0, n;
-            foreach (string d in FolderNode.SubFolders(parent).Select(p => Path.GetFileName(p)))
-                if (d.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && int.TryParse(d.Substring(prefix.Length), out n) && n < int.MaxValue) highest = Math.Max(highest, n);
-            return prefix + (highest + 1).ToString("00");
         }
 
         async void Search()

@@ -196,6 +196,8 @@ try {
     $set = $w.GetType().GetField('settings', [Reflection.BindingFlags]'NonPublic,Instance').GetValue($w)
     [void]$w.HandleKey('D1', $none); Wait-Ui 200; Assert-That 'Key 1 without target does nothing' ($grid.Items.Count -eq 40)
     # --- shared by all sections
+    # the delete key would take the open folder, not files
+    function Test-FolderKeys { $w.GetType().GetProperty('CanDeleteOpenFolder', [Reflection.BindingFlags]'Instance,NonPublic,Public').GetValue($w) }
     $ctrl = [Windows.Input.ModifierKeys]::Control
     $link = $w.FindName('OriginalLink'); $pressLink = { $link.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
     $flags = [Reflection.BindingFlags]'Instance,NonPublic'
@@ -233,7 +235,7 @@ try {
         $timer.add_Tick({
             $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.NewFolderDialog] -and $_.IsLoaded } | Select-Object -First 1
             if (-not $d) { return }
-            $timer.Stop(); $d.FindName('Input').Text = $Text; $ok = $d.FindName('Ok'); $state.Ok = $ok.IsEnabled
+            $timer.Stop(); $in = $d.FindName('Input'); $ok = $d.FindName('Ok'); $state.Marked = $in.SelectedText; $state.Enter = $ok.IsDefault; if ($Text) { $in.Text = $Text } else { Save-Shot $d '52-group-name.png' } $state.Ok = $ok.IsEnabled
             if ($state.Ok) { $ok.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } else { $d.Close() }
         })
         $timer.Start(); & $Open; Wait-Ui 300
@@ -409,8 +411,12 @@ try {
     Use-Dialog 'Neu' { [void]$w.HandleKey('N', $none) }; Wait-For { @(Get-ChildItem (Join-Path $many 'Neu') -File).Count -eq 3 }
     Assert-That 'N moves all selected files into the new folder' (@(Get-ChildItem (Join-Path $many 'Neu') -File).Count -eq 3 -and $grid.Items.Count -eq 1)
     [void]$w.HandleKey('Z', [Windows.Input.ModifierKeys]::Control); Wait-For { $grid.Items.Count -eq 4 }; Assert-That 'Undo brings them back' (@(Get-ChildItem $many -File).Count -eq 4)
+    # Enter at once: the name counts up. An empty text leaves the suggestion.
+    foreach ($g in 'Gruppe-01', 'Gruppe-02') { $grid.UnselectAll(); 0..1 | ForEach-Object { [void]$grid.SelectedItems.Add($grid.Items[$_]) }; Use-Dialog '' { [void]$w.HandleKey('N', $none) }; Wait-For { @(Get-ChildItem "$many\$g" -File -EA SilentlyContinue).Count -eq 2 }
+        Assert-That "N and Enter with several files: $g" ($state.Marked -eq $g -and $state.Enter -and @(Get-ChildItem "$many\$g" -File -EA SilentlyContinue).Count -eq 2) }
+    1..2 | ForEach-Object { [void]$w.HandleKey('Z', $ctrl) }; Wait-For { $grid.Items.Count -eq 4 }
     $grid.UnselectAll(); $grid.SelectedIndex = 0; Use-Dialog 'Einzeln' { [void]$w.HandleKey('N', $none) }
-    Assert-That 'N with one selected file only creates' ((Test-Path (Join-Path $many 'Einzeln')) -and @(Get-ChildItem $many -File).Count -eq 4)
+    Assert-That 'N with one selected file only creates' (-not $state.Marked -and (Test-Path (Join-Path $many 'Einzeln')) -and @(Get-ChildItem $many -File).Count -eq 4)
 
     # new folders are always made inside the open one
     New-Item -ItemType Directory (Join-Path $many 'Tag\x1\x2\x3') -Force | Out-Null; 1..3 | ForEach-Object { New-Picture (Join-Path $many "Neben$_.jpg") 300 200 $_; }
@@ -432,19 +438,19 @@ try {
     (Get-Node 'A').IsExpanded = $false; [void]$w.HandleKey('Up', $none); $walk += Get-Open
     Assert-That 'Up and down walk through the visible folders' (($walk -join ',') -eq 'schritt,A,A1,B,C,C,B,A')
     [void]$w.HandleKey('Down', $none); Wait-For { $grid.Items.Count -eq 3 }; [void]$w.HandleKey('Right', $none); $s0 = $grid.SelectedIndex; [void]$w.HandleKey('Up', $none); Wait-Ui 100
-    Assert-That 'After left or right the arrows are about files again' ((Get-Open) -eq 'B' -and $s0 -eq 1 -and $w.FindName('Status').Text -notlike '*Entf*')
+    Assert-That 'After left or right the arrows are about files again' ((Get-Open) -eq 'B' -and $s0 -eq 1 -and -not (Test-FolderKeys))
     # Esc: single view, grid, folder
-    [void]$w.HandleKey('Space', $none); [void]$w.HandleKey('Escape', $none); Wait-Ui 100; $e1 = $w.FindName('ViewGrid').IsChecked -and $grid.SelectedItems.Count -eq 1 -and $w.FindName('Status').Text -notlike '*Entf*'
-    [void]$w.HandleKey('Escape', $none); Wait-Ui 100; $e2 = $grid.SelectedItems.Count -eq 0 -and $w.FindName('Status').Text -like '*Entf*'; [void]$w.HandleKey('Right', $none); $e3 = $grid.SelectedIndex -eq 0
+    [void]$w.HandleKey('Space', $none); [void]$w.HandleKey('Escape', $none); Wait-Ui 100; $e1 = $w.FindName('ViewGrid').IsChecked -and $grid.SelectedItems.Count -eq 1 -and -not (Test-FolderKeys)
+    [void]$w.HandleKey('Escape', $none); Wait-Ui 100; $e2 = $grid.SelectedItems.Count -eq 0 -and (Test-FolderKeys); [void]$w.HandleKey('Right', $none); $e3 = $grid.SelectedIndex -eq 0
     [void]$w.HandleKey('Escape', $none); [void]$w.HandleKey('Down', $none); Assert-That 'Esc in the grid goes to the open folder, right goes back to the files' ($e1 -and $e2 -and $e3 -and (Get-Open) -eq 'C')
     $w.OpenRoot($many); Wait-For { Get-Node 'Tag' }
     Push-Folder 'Tag'; Wait-Ui 200; New-Item -ItemType Directory (Join-Path $many 'Voller') | Out-Null; 1..2 | ForEach-Object { New-Picture (Join-Path $many "Voller\v$_.jpg") 300 200 $_ }; [void]$w.HandleKey('F5', $none); Wait-For { Get-Node 'Voller' }
-    Push-Folder 'Voller'; Wait-For { $grid.Items.Count -eq 2 }; Assert-That 'Status says that the folder goes' ($w.FindName('Status').Text -like '*Entf löscht den Ordner*')
-    [void]$w.HandleKey('Right', $none); Assert-That 'After an arrow key it is about files' ($w.FindName('Status').Text -notlike '*Entf*')
+    Push-Folder 'Voller'; Wait-For { $grid.Items.Count -eq 2 }; Assert-That 'After a click on a folder the delete key is about it' ((Test-FolderKeys))
+    [void]$w.HandleKey('Right', $none); Assert-That 'After an arrow key it is about files' (-not (Test-FolderKeys))
     [void]$w.HandleKey('Delete', $none); Wait-For { $grid.Items.Count -eq 1 }; Assert-That 'Delete takes the picture' ((Test-Path (Join-Path $many 'Voller\v1.jpg')) -and (Test-Path (Join-Path $many '__ToDelete\v2.jpg')))
     Push-Folder 'Voller'; Wait-Ui 100; [void]$w.HandleKey('Delete', $none); Wait-For { Test-Path (Join-Path $many '__ToDelete\Voller\v1.jpg') }; Wait-Ui 200
     Assert-That 'Delete after a click takes the folder with its pictures' ((Test-Path (Join-Path $many '__ToDelete\Voller\v1.jpg')) -and -not (Test-Path (Join-Path $many 'Voller')))
-    Push-Folder 'many'; Wait-Ui 200; Assert-That 'The top folder is never offered' ($w.FindName('Status').Text -notlike '*Entf*')
+    Push-Folder 'many'; Wait-Ui 200; Assert-That 'The top folder is never offered' (-not (Test-FolderKeys))
 
     # deleting folders: empty ones vanish, others go to __ToDelete
     $w.OpenRoot($dlgDir); Wait-For { $grid.Items.Count -eq 1 }
@@ -457,7 +463,7 @@ try {
     [void]$w.HandleKey('Delete', $none); Wait-Ui 200
     Assert-That 'Nothing selected: honest message, main folder stays' ($w.FindName('ToastText').Text -eq 'Keine Datei ausgewählt.' -and (Test-Path $dlgDir))
     [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 1 }
-    (Get-Node 'Zwei').IsSelected = $true; Wait-For { $grid.Items.Count -eq 0 -and $w.FindName('Status').Text -like '*Entf löscht den Ordner*' }; Save-Shot $w '15-empty.png'
+    (Get-Node 'Zwei').IsSelected = $true; Wait-For { $grid.Items.Count -eq 0 -and (Test-FolderKeys) }; Save-Shot $w '15-empty.png'
     [void]$w.HandleKey('Delete', $none); Wait-For { $grid.Items.Count -eq 1 }
     Assert-That 'Delete key removes an open empty folder with empty subfolders' (-not (Test-Path (Join-Path $dlgDir 'Zwei')) -and -not (Test-Path (Join-Path $dlgDir '__ToDelete')))
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Node 'Zwei').Key -eq '1' }
@@ -542,7 +548,7 @@ try {
 
     # a digit after a click on a folder gives it the key and moves no file
     [IO.File]::WriteAllText("$kt\H\D\d.txt", 'd'); Push-Folder 'D'; [void]$w.HandleKey('F5', $none); Wait-For { $grid.Items.Count -eq 1 }; [void]$w.HandleKey('D1', $none); Wait-Ui 200
-    Assert-That 'Keys: click and digit gives the key, also if another folder had it' ((Get-Node 'D').Key -eq '1' -and -not (Get-Node 'C').Key -and (Test-Path "$kt\H\D\d.txt") -and $w.FindName('Status').Text -like '*1 bis 9*')
+    Assert-That 'Keys: click and digit gives the key, also if another folder had it' ((Get-Node 'D').Key -eq '1' -and -not (Get-Node 'C').Key -and (Test-Path "$kt\H\D\d.txt"))
     [void]$w.HandleKey('NumPad4', $none); $n4 = (Get-Node 'D').Key; [void]$w.HandleKey('D4', $none); Assert-That 'Keys: another digit changes it, the same one takes it away' ($n4 -eq '4' -and -not (Get-Node 'D').Key)
     $w.AssignKey("$kt\H\A\B\C", 5); [void]$w.HandleKey('Right', $none); [void]$w.HandleKey('D5', $none); Wait-For { Test-Path "$kt\H\A\B\C\d.txt" }; Assert-That 'Keys: at the files a digit moves them' (Test-Path "$kt\H\A\B\C\d.txt")
     Push-Folder 'H'; Wait-For { $grid.Items.Count -eq 2 }; [void]$w.HandleKey('D5', $none); Wait-For { @(Get-ChildItem "$kt\H" -File).Count -eq 1 }; Assert-That 'Keys: at the main folder a digit moves files' (@(Get-ChildItem "$kt\H" -File).Count -eq 1)
@@ -1028,7 +1034,7 @@ try {
     # groups in the menu, and the key N only for the open folder
     function Get-Menu($Name) { [void](Test-Row $Name); ($tree.ContextMenu.Items | ForEach-Object { if ($_ -is [Windows.Controls.Separator]) { '-' } else { $_.Header.Text + '|' + $_.InputGestureText } }) -join "`n" }
     (Get-Node 'Handy').IsSelected = $true; Wait-Ui 300; $m1 = Get-Menu 'Urlaub'; $m2 = Get-Menu 'Handy'
-    Assert-That 'Context menu: lines after the marks and before the Explorer, N at the open folder' ($m1 -match 'erledigt markieren\|\nZifferntaste\|\d?\n-\nNeuer Unterordner …\|\n' -and $m2 -match 'erledigt markieren\|E\nZifferntaste\|\d?\n-\nNeuer Unterordner …\|N\n' -and $m1 -match 'Ordner löschen\|\n' -and $m2 -match 'Ordner löschen\|Entf\n' -and $w.FindName('Status').Text -like '*Entf löscht den Ordner*' -and $m2 -match '\n-\nIm Windows-Explorer öffnen\|$')
+    Assert-That 'Context menu: lines after the marks and before the Explorer, N at the open folder' ($m1 -match 'erledigt markieren\|\nZifferntaste\|\d?\n-\nNeuer Unterordner …\|\n' -and $m2 -match 'erledigt markieren\|E\nZifferntaste\|\d?\n-\nNeuer Unterordner …\|N\n' -and $m1 -match 'Ordner löschen\|\n' -and $m2 -match 'Ordner löschen\|Entf\n' -and (Test-FolderKeys) -and $m2 -match '\n-\nIm Windows-Explorer öffnen\|$')
     $cm = $tree.ContextMenu; $cm.IsOpen = $true; Wait-Ui 300; Save-Shot ([pscustomobject]@{ Content = [Windows.Media.VisualTreeHelper]::GetChild($cm, 0); Background = $w.Background }) '47-menu.png'; $cm.IsOpen = $false
     (Get-Node 'Fotos').IsSelected = $true; Wait-Ui 300
 

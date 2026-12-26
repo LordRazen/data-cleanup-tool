@@ -716,7 +716,6 @@ namespace PhotoSorter
             if (view.Count != all.Count) t += " von " + all.Count;
             if (s.Count > 1) t += "  ·  " + s.Count + " ausgewählt (" + FormatSize(s.Sum(p => p.Size)) + ")";
             else if (s.Count == 1 && IsSingle) t = "Bild " + (view.IndexOf(s[0]) + 1) + " von " + view.Count;
-            if (CanDeleteOpenFolder) t += "  ·  Entf löscht den Ordner" + (CanAssignByKey ? ", 1 bis 9 gibt ihm die Taste" : "");
             if (running > 0) t += "  ·  Wird ausgeführt …";
             Status.Text = t;
         }
@@ -1572,7 +1571,7 @@ namespace PhotoSorter
             if (folder == null || start == null || start.Kind != MediaKind.Photo) { ShowToast("Wähle zuerst ein Bild aus.", false); return; }
             string parent = folder;
             StopVideo();
-            SimilarDialog dlg = new SimilarDialog(start, all.Where(p => p.Kind == MediaKind.Photo), parent, NamesIn(parent)) { Owner = this };
+            SimilarDialog dlg = new SimilarDialog(start, all.Where(p => p.Kind == MediaKind.Photo), NamesIn(parent)) { Owner = this };
             bool ok = dlg.ShowDialog() == true;
             PhotoGrid.Focus();
             if (!ok || !AddTarget(parent, dlg.FolderName) || dlg.Chosen.Count == 0) return;

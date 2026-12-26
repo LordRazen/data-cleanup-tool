@@ -18,7 +18,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 - **Klick** zeigt nur die Dateien in diesem Ordner, immer als Raster.
 - **Ziehen** verschiebt einen Ordner in einen anderen.
 - Die Zahl in Klammern ist die Anzahl der Dateien direkt im Ordner.
-- **Löschen:** Leere Ordner werden gelöscht, Ordner mit Dateien kommen nach `__ToDelete`. Klickst du links auf einen Ordner und drückst Entf, wird der **Ordner** gelöscht, auch wenn Bilder darin sind. Sobald du ein Bild anklickst oder mit den Tasten arbeitest, gilt Entf wieder für die Bilder. Unten in der Statuszeile steht „Entf löscht den Ordner“, solange der Ordner gemeint ist.
+- **Löschen:** Leere Ordner werden gelöscht, Ordner mit Dateien kommen nach `__ToDelete`. Klickst du links auf einen Ordner und drückst Entf, wird der **Ordner** gelöscht, auch wenn Bilder darin sind. Sobald du ein Bild anklickst oder mit den Tasten arbeitest, gilt Entf wieder für die Bilder.
 - **`__ToDelete` leeren:** Ordner links anklicken und Entf drücken (oder Rechtsklick, „Ordner löschen“). Nach der Rückfrage mit „Ja“ ist er mit allem darin **endgültig** gelöscht, ohne Papierkorb und ohne Strg+Z.
 - **Hauptordner:** Rechtsklick auf einen Ordner, „Als Hauptordner markieren“. Seine Zeile ist grün hinterlegt und trägt das Zeichen „Haupt“. Alle Ordner darüber und daneben werden grau, die daneben klappen zu. Du kannst sie jederzeit wieder aufklappen. Die Zifferntasten 1 bis 9 kannst du dann allen Ordnern darin geben, auch tiefer liegenden (nicht den blauen und grauen), und sie gelten überall, und `_BestOf`, `_Videos`, `_RAW` (im Baum blau) und `__ToDelete` (grau, mit allen Ordnern darin, auch `Doublets` und `Sonstiges`) entstehen in ihm, egal welchen Ordner du gerade ansiehst. Ohne Markierung ist der oberste geöffnete Ordner der Hauptordner.
 - **Neuer Unterordner** (N oder Rechtsklick) legt den neuen Ordner immer im gerade gewählten Ordner an.
@@ -31,7 +31,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | H | gewählten Ordner als Hauptordner festlegen, nochmal H hebt es auf. Umschalt+H öffnet den Hauptordner |
 | R | gewählten Ordner als Referenzordner festlegen, nochmal R hebt es auf |
 | E | gewählten Ordner als erledigt markieren, nochmal E hebt es auf. Beim Markieren öffnet sich das Raster, und du bist bei den Ordnern: Pfeil runter öffnet gleich den nächsten. Das Ordnersymbol bekommt einen kleinen grünen Haken. Kommen neue Dateien in den Ordner, verschwindet er von selbst |
-| N | neuen Ordner im gewählten Ordner erstellen. Sind mehrere Dateien markiert, werden sie gleich dorthin verschoben |
+| N | neuen Ordner im gewählten Ordner erstellen. Sind mehrere Dateien markiert, werden sie gleich dorthin verschoben. Als Name ist dann `Gruppe-01`, `Gruppe-02` usw. eingetragen: Enter übernimmt ihn, Tippen ersetzt ihn |
 | X | gewählten Ordner auflösen: Inhalt in den Ordner darüber verschieben, Ordner löschen |
 | I | Initialisierung starten (Auswahl der Funktionen öffnet sich) |
 | F | Finalisierung starten (Auswahl der Funktionen öffnet sich) |

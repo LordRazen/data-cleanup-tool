@@ -25,10 +25,22 @@ namespace PhotoSorter.Dialogs
             MoveButton.Content = moveByDefault ? "Nur erstellen" : MoveText(1);
             MoveButton.Visibility = selected > 0 ? Visibility.Visible : Visibility.Collapsed;
             Ok.IsEnabled = MoveButton.IsEnabled = false;
-            Loaded += delegate { Input.Focus(); };
+            // Several files are a group: Enter is enough, typing replaces the name.
+            if (moveByDefault) Input.Text = Suggestion(this.taken);
+            Loaded += delegate { Input.Focus(); Input.SelectAll(); };
         }
 
         internal static string MoveText(int files) { return files == 1 ? "Erstellen und Datei verschieben" : "Erstellen und " + files + " Dateien verschieben"; }
+
+        /// <summary>"Gruppe-01", or the number after the highest one in use.</summary>
+        internal static string Suggestion(List<string> taken)
+        {
+            const string prefix = "Gruppe-";
+            int highest = 0, n;
+            foreach (string name in taken)
+                if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && int.TryParse(name.Substring(prefix.Length), out n) && n < int.MaxValue) highest = Math.Max(highest, n);
+            return prefix + (highest + 1).ToString("00");
+        }
 
         /// <summary>Null if a folder with this name can be created.</summary>
         internal static string Check(string name, List<string> taken)
@@ -45,7 +57,6 @@ namespace PhotoSorter.Dialogs
             d.Title = d.Heading.Text = "Ordner umbenennen";
             d.Ok.Content = "Umbenennen";
             d.Input.Text = name;
-            d.Loaded += delegate { d.Input.SelectAll(); };
             return d;
         }
 
