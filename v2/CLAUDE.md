@@ -11,6 +11,14 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 - **Entscheidungsspielraum:** Framework und Gestaltung entscheidet Claude, sinnvolle Ergänzungen sind willkommen.
 - **Nie mit echten Fotos des Nutzers testen.** Das offene Programm des Nutzers nie beenden.
 
+### Ablauf je Änderung
+
+1. Stelle über 3.9 oder `grep` finden, nur diesen Ausschnitt lesen. `MainWindow.xaml.cs` und `SelfTest.ps1` nie ganz lesen.
+2. Alle Wünsche einer Nachricht zusammen umsetzen, samt Tests, dann erst bauen.
+3. Während der Arbeit nur die betroffenen Teile testen: `Check.ps1 Keys,Tidy`.
+4. Zum Schluss einmal `Check.ps1` ohne Angabe und nur die Screenshots der geänderten Stellen ansehen.
+5. `README.md` und diese Datei nur dort anpassen, wo sich etwas geändert hat.
+
 ## 2. Anforderungen
 
 ### 2.1 Aufteilung
@@ -216,17 +224,51 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | `src/Controls/`, `src/Dialogs/` | Raster, Zoom-Bild, Tooltip, Dialoge |
 | `data/` | `settings.json`, `views.txt`, `doublets.txt`, `Logs/` (nicht in Git) |
 
+### 3.9 Wo was steht (`MainWindow.xaml.cs`, Methoden zum Suchen)
+
+| Thema | Einstieg |
+|---|---|
+| Tasten | `HandleKey`, `KeysBeside` (Kürzel im Kontextmenü) |
+| Ordner öffnen, laden, wechseln | `OpenRoot`, `LoadFolder`, `OpenFolder`, `ShowFolder`, `StepFolder` |
+| Baum: Aufbau, Zahlen, Maus, Menü | `OpenTree`, `SyncTree`, `UpdateCounts`, `OnTreeMouseDown`, `OnTreeDrop`, `OnTreeMenu` |
+| Zifferntasten | `CanHaveKey`, `AssignKey`, `HomeOf`, `RefreshTargets`, `ShowKeys` |
+| Markierungen | `MarkBase`, `MarkReference`, `ToggleDone`, `ReopenFolders` |
+| Ordner ändern | `AddTarget`, `NewFolderIn`, `RenameFolder`, `DissolveFolder`, `DeleteFolder`, `DeleteForever` |
+| Dateien ändern | `Run`, `Finish`, `MoveItems`, `DeleteSelection`, `UndoLast`, `ToggleFavorite` |
+| Funktionen links | `UpdateTidy`, `UpdateSearchButtons` (an/aus), `TidyIn`, `FixVideosIn`, `SortUneditedIn`, `CleanUpRaw`, `SearchDuplicates`, `SearchReference`, `Initialize`, `OnFinalize`, `OnGroupSimilar`, `OnGroupDate` |
+| Bereiche links auf/zu | `OnSection`, `Fold`, `FoldTree`, `ArrangeSections` |
+| Raster, Filter, Auswahl | `ApplyView`, `AfterSelection`, `SelectIndex`, `StartBand`, `ZoomGrid` |
+| Vorschau, Einzelbild, Video | `UpdatePreview`, `OnView`, `StartVideo`, `OnVideoClick`, `SetFullscreen` |
+| Meldungen | `ShowToast` |
+
+Eine neue Funktion links braucht: Button in `MainWindow.xaml` mit `Tip`, an/aus in `UpdateSearchButtons` oder `UpdateTidy`, Ablauf über `Run()`, Logik in `src/Core`, Namen in den Listen `$tips` und `$offAll` im Test, bei Bedarf Haken in `InitializeDialog`.
+
 ## 4. Bauen und testen
 
-- **Bauen:** `build.cmd`. Warnung MSB3644 ist normal. MSB3027 heißt: Das Programm ist beim Nutzer offen. Die neue Exe liegt dann in `obj\Release`, `Start.cmd` übernimmt sie beim nächsten Start.
-- **Testen:** beide Teile parallel starten, zusammen unter einer Minute. Bei offenem Programm mit `-Exe obj\Release\PhotoSorter.exe`.
-  `powershell -NoProfile -ExecutionPolicy Bypass -STA -File tests\SelfTest.ps1 -Part Core` und `-Part Ui`
-- `-ShotFolder <Ordner>` speichert Screenshots. Nach Änderungen an der Oberfläche ansehen.
-- `-VideoFolder <Ordner>` testet die Wiedergabe mit `h264.mov` und `hevc.mov` (mit ffmpeg aus dem ImageMagick-Ordner erzeugbar).
+- **Alles in einem:** `powershell -NoProfile -ExecutionPolicy Bypass -File tests\Check.ps1` baut (nur wenn nötig, 17 s) und testet alle Teile gleichzeitig (35 s). Die Ausgabe nennt nur Fehler und Dauer. Es klappt auch, wenn das Programm beim Nutzer offen ist.
+- **Nur einzelne Teile:** Namen anhängen, mit Komma: `Check.ps1 Keys,Tidy`.
+
+| Teil | Inhalt |
+|---|---|
+| `Core` | Logik ohne Fenster: Drehen, Verschieben, Rückgängig, Endungen, Videokopf |
+| `Basics` | Raster, Ziffern, Stern, Vorschauleiste, Ziehen, Ordner öffnen, Erledigt |
+| `Folders` | Ordner-Dialoge, F2, N, Pfeile, Esc, Entf, Ordner mit Funktion |
+| `Keys` | Zifferntasten, Hauptordner, H, Suche |
+| `Similar` | Farben im Baum, Zoom, Bereiche links, Tooltips, Rechteck, Ähnliche Bilder |
+| `Dissolve` | RAW-Vorschau, Erledigt bei neuen Dateien, X, Nach Datum gruppieren |
+| `Cleanup` | RAW-Cleanup, Dialoge I und F, Doubletten, endgültig löschen, JPG-Videos |
+| `Reference` | Referenzordner |
+| `View` | Drehangabe, iPhone, Kamera, Einzelbild, Vollbild, Video |
+| `Tidy` | Kontextmenü, Sammlungen, Alles in den Hauptordner, Initialisierung, Neustart |
+
+- **Neuer Test:** in den passenden Teil. Jeder Teil beginnt mit demselben Stand (40 Bilder, sechs Ordner mit Tasten) und darf keinen anderen voraussetzen. Gemeinsame Hilfen stehen unter `shared by all sections`. Auf Ergebnisse mit `Wait-For` warten, nicht mit fester Zeit. Dateien, die gerade verschoben werden, mit `Read-Shared` lesen.
+- Screenshots und volle Ausgaben: `%TEMP%\PhotoSorterCheck`. Testvideos: `tests\videos`.
+- `build.cmd` allein: Warnung MSB3644 ist normal. MSB3027 heißt, dass das Programm beim Nutzer offen ist. Die neue Exe liegt in `obj\Release`, `Start.cmd` übernimmt sie beim nächsten Start.
+- Im Test nie `PhotoSorter.App` erzeugen: Es öffnet ein zweites Fenster.
 - Beim Vollbildtest ist kurz ein Fenster zu sehen.
 
 ## 5. Offen
 
 - Nicht automatisch getestet: HEIC, Ziehen mit echter Maus, sehr große Ordner.
 - Der Test „Undo restores empty folders and number“ schlug einmal ohne erkennbare Ursache fehl.
-- Ideen: nach Aufnahmedatum gruppieren, Bildvergleich.
+- Idee: Bildvergleich.
