@@ -228,6 +228,13 @@
                             <TextBlock Text="Nach Datum gruppieren" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
+                    <Button x:Name="GroupCamera" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnGroupCamera">
+                        <Button.ToolTip><c:Tip Title="Nach Aufnahmegerät gruppieren" Text="Verschiebt die Bilder des gewählten Ordners in Unterordner nach dem Gerät, mit dem sie aufgenommen wurden (EXIF), zum Beispiel „iPhone 15 Pro“. Vorher siehst du, welche Ordner entstehen.&#10;Dateien ohne diese Angabe bleiben, wo sie sind.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xE8EA;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Nach Aufnahmegerät gruppieren" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
                     <TextBlock Style="{StaticResource ClusterHead}" Text="Reset" />
                     <Button x:Name="FlattenAll" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnFlatten">
                         <DockPanel>

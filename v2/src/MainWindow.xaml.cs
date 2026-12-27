@@ -768,7 +768,7 @@ namespace PhotoSorter
             RotateLeft.IsEnabled = RotateRight.IsEnabled = StraightenButton.IsEnabled = s.Any(p => ImageTools.CanRotate(p.FilePath));
             RenameButton.IsEnabled = ExternalButton.IsEnabled = any;
             GroupSimilar.IsEnabled = current != null && current.Kind == MediaKind.Photo;
-            GroupDate.IsEnabled = CanGroupByDate && all.Any(p => p.Kind == MediaKind.Photo);
+            GroupDate.IsEnabled = GroupCamera.IsEnabled = CanGroupByDate && all.Any(p => p.Kind == MediaKind.Photo);
             UndoButton.IsEnabled = history.Count > 0;
             int at = current == null ? -1 : view.IndexOf(current);
             PreviousButton.IsEnabled = at > 0;
@@ -1762,17 +1762,24 @@ namespace PhotoSorter
         bool CanGroupByDate { get { return folder != null && !IsSortedOut(folder) && !FileOps.IsInside(folder, Below(FunctionRoot, FavoriteName)); } }
 
         /// <summary>Moves the pictures of the open folder into subfolders named after the EXIF date. The date of the file is never used.</summary>
-        async void OnGroupDate(object sender, RoutedEventArgs e)
+        async void OnGroupDate(object sender, RoutedEventArgs e) { await GroupPhotos(false); }
+
+        /// <summary>The same with one subfolder for each camera model.</summary>
+        async void OnGroupCamera(object sender, RoutedEventArgs e) { await GroupPhotos(true); }
+
+        async Task GroupPhotos(bool byCamera)
         {
             PhotoGrid.Focus();
-            if (!await EnsureBase(GroupDate) || !CanGroupByDate) return;
+            if (!await EnsureBase(byCamera ? GroupCamera : GroupDate) || !CanGroupByDate) return;
             string root = folder;
             StopVideo();
             await ReadTakenDates();
             UpdateInfo();
             if (!FileOps.Same(folder, root)) return;
-            if (all.All(p => p.Taken == null)) { ShowToast("Kein Bild in diesem Ordner hat ein Aufnahmedatum (EXIF).", false); return; }
-            GroupDateDialog dlg = new GroupDateDialog(all) { Owner = this };
+            if (byCamera && all.All(p => GroupDateDialog.CameraFolder(p.Camera) == null)) { ShowToast("Kein Bild in diesem Ordner nennt sein Aufnahmegerät (EXIF).", false); return; }
+            if (!byCamera && all.All(p => p.Taken == null)) { ShowToast("Kein Bild in diesem Ordner hat ein Aufnahmedatum (EXIF).", false); return; }
+            GroupDateDialog dlg = byCamera ? GroupDateDialog.ForCamera(all) : new GroupDateDialog(all);
+            dlg.Owner = this;
             bool ok = dlg.ShowDialog() == true;
             PhotoGrid.Focus();
             if (!ok) return;
@@ -1783,7 +1790,7 @@ namespace PhotoSorter
                 Operation total = new Operation();
                 foreach (KeyValuePair<string, List<string>> g in groups) FileOps.Append(total, FileOps.MoveTo(g.Value, Path.Combine(root, g.Key), ""));
                 int folders = total.Steps.Select(s => Path.GetDirectoryName(s.To)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-                total.Label = (total.Steps.Count == 1 ? "1 Datei" : total.Steps.Count + " Dateien") + " nach Datum in " + folders + " Ordner verschoben";
+                total.Label = (total.Steps.Count == 1 ? "1 Datei" : total.Steps.Count + " Dateien") + " nach " + (byCamera ? "Aufnahmegerät" : "Datum") + " in " + folders + " Ordner verschoben";
                 return total;
             });
             Finish(op, true);

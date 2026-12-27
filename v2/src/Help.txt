@@ -66,8 +66,9 @@ Danach gelten |X|, |Entf|, |E|, |N| und die Zifferntasten für alle zusammen: |1
 Legt eine Kopie in `_BestOf`. Das Original bleibt, wo es ist. Nochmal nimmt die Kopie wieder weg. Löschst du das Original, verschwindet nach einer Rückfrage auch die Kopie.
 ## Ähnliche Bilder
 |S| zeigt Bilder, die dem ausgewählten ähneln, und verschiebt sie in einen neuen Ordner. Der Regler bestimmt, wie ähnlich. Ein Klick nimmt ein Bild aus.
-## Nach Datum
+## Nach Datum oder Gerät
 **Nach Datum gruppieren** links verschiebt die Bilder in einen Ordner pro Tag, Monat oder Jahr der Aufnahme.
+**Nach Aufnahmegerät gruppieren** macht dasselbe mit einem Ordner pro Kamera oder Handy. Bilder ohne diese Angabe und Videos bleiben.
 ## Löschen
 |Entf| verschiebt nach `__ToDelete`. Dort ist noch nichts verloren: Rechtsklick auf die Datei und **Wiederherstellen** bringt sie zurück in ihren alten Ordner.
 **Endgültig** gelöscht wird nur `__ToDelete` selbst: Ordner anklicken und |Entf|, oder mit der Finalisierung. Das geht nicht rückgängig.

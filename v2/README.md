@@ -167,6 +167,10 @@ Bild auswählen und **S** drücken, oder den Button links unten. Ein Fenster zei
 
 Der Button links unten verschiebt die Bilder des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum. Im Fenster wählst du einen Ordner pro Tag (`2024-07-15`), Monat (`2024-07`) oder Jahr (`2024`) und siehst vorher, welche Ordner entstehen. Es zählt nur das Datum, das die Kamera im Bild gespeichert hat (EXIF). Dateien ohne dieses Datum, auch Videos, bleiben im Ordner. Unterordner bleiben, wie sie sind. In `_BestOf` und `__ToDelete` ist die Funktion aus. Strg+Z macht es rückgängig.
 
+## Nach Aufnahmegerät gruppieren
+
+Der Button links unter „Gruppierungen“ verschiebt die Bilder des gewählten Ordners in Unterordner nach dem Gerät, mit dem sie aufgenommen wurden, zum Beispiel `iPhone 15 Pro` und `NIKON D750`. Das Fenster zeigt vorher, welche Ordner entstehen und wie viele Dateien hineinkommen. Es zählt das Kameramodell, das im Bild gespeichert ist (EXIF). Dateien ohne diese Angabe, auch Videos, bleiben im Ordner. Unterordner bleiben, wie sie sind. In `_BestOf` und `__ToDelete` ist die Funktion aus. Strg+Z macht es rückgängig.
+
 ## Einstellungen
 
 Das Zahnrad oben rechts öffnet die Einstellungen mit allen Tasten. Klicke auf eine Taste und drücke die neue, auch zusammen mit Strg oder Umschalt. Jede Funktion kann eine zweite Taste haben, das Kreuz entfernt eine. Gehört die gedrückte Taste schon zu einer anderen Funktion, wechselt sie, und unten steht ein Hinweis. Erst „Speichern“ übernimmt alles. „Auf Standard zurücksetzen“ stellt die Tasten aus dieser Anleitung wieder her. Fest ist nur Esc, Kombinationen mit Alt gehen nicht. Tooltips, Menüs und Hilfe nennen immer deine Tasten.

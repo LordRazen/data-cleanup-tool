@@ -761,7 +761,7 @@ try {
     $sim = Join-Path $root 'sim'; New-Item -ItemType Directory $sim | Out-Null
     1..6 | ForEach-Object { New-Blocks "$sim\a$_.jpg" 1 $_ }; 1..5 | ForEach-Object { New-Blocks "$sim\b$_.jpg" 2 $_ }; 1..4 | ForEach-Object { New-Blocks "$sim\c$_.jpg" 3 $_ }; 4..6 | ForEach-Object { New-Blocks "$sim\single$_.jpg" $_ 1 }
     [IO.File]::WriteAllText("$sim\broken.jpg", 'x'); $group = $w.FindName('GroupSimilar'); $w.OpenRoot($sim); Wait-For { $grid.Items.Count -eq 19 }; Wait-Ui 200
-    $onAll = -not ('Initializer', 'Finalizer', 'GroupSimilar', 'FindDuplicates', 'FixVideos', 'CleanRaw', 'FlattenAll', 'GroupDate', 'SplitForeign' | Where-Object { -not $w.FindName($_).IsEnabled }); $offAll = -not ('FindInReference', 'SortUnedited', 'TidyVideos', 'TidyRaw', 'TidyOther' | Where-Object { $w.FindName($_).IsEnabled }); Save-Shot $w '39-nobase.png'
+    $onAll = -not ('Initializer', 'Finalizer', 'GroupSimilar', 'FindDuplicates', 'FixVideos', 'CleanRaw', 'FlattenAll', 'GroupDate', 'GroupCamera', 'SplitForeign' | Where-Object { -not $w.FindName($_).IsEnabled }); $offAll = -not ('FindInReference', 'SortUnedited', 'TidyVideos', 'TidyRaw', 'TidyOther' | Where-Object { $w.FindName($_).IsEnabled }); Save-Shot $w '39-nobase.png'
     Assert-That 'Without a main folder functions with something to do are on, with a hint' ($onAll -and $offAll -and $w.FindName('BaseHint').Visibility -eq 'Visible')
     # a function without a main folder asks for one. $Button: Top, Open or empty to cancel. The dialog of the function itself is closed.
     $bq = @{}
@@ -817,7 +817,7 @@ try {
     Assert-That 'Closed headings have the same distance' ([Math]::Abs(($y[1] - $y[0]) - ($y[2] - $y[1])) -lt 0.01)
     Assert-That 'Folders close, the functions move up' ($w.FindName('FolderRow').ActualHeight -le 1 -and $w.FindName('Functions').ActualHeight -gt $sel -and [PhotoSorter.Core.Settings]::Load().ClosedSections -contains 'FolderHead')
     Switch-Head $fh; Assert-That 'Folders open again' ($tree.ActualHeight -gt 100)
-    $tips = 'FolderHead', 'MainHead', 'ReferenceHead', 'Initializer', 'Finalizer', 'TidyVideos', 'TidyRaw', 'TidyOther', 'FixVideos', 'CleanRaw', 'FindDuplicates', 'SortUnedited', 'GroupSimilar', 'GroupDate', 'FlattenAll', 'FindInReference' | Where-Object { $t = $w.FindName($_).ToolTip; -not ($t -is [PhotoSorter.Controls.Tip] -and $t.MaxWidth -eq 320 -and $t.Title -and $t.Children.Count -ge 2) }
+    $tips = 'FolderHead', 'MainHead', 'ReferenceHead', 'Initializer', 'Finalizer', 'TidyVideos', 'TidyRaw', 'TidyOther', 'FixVideos', 'CleanRaw', 'FindDuplicates', 'SortUnedited', 'GroupSimilar', 'GroupDate', 'GroupCamera', 'FlattenAll', 'FindInReference' | Where-Object { $t = $w.FindName($_).ToolTip; -not ($t -is [PhotoSorter.Controls.Tip] -and $t.MaxWidth -eq 320 -and $t.Title -and $t.Children.Count -ge 2) }
     Assert-That 'All functions have the same kind of tooltip' (-not $tips)
 
     # rectangle that selects files: cell size and columns from the panel, tiles are 3 smaller on each side
@@ -982,6 +982,23 @@ try {
     Use-GroupDate { param($d) $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }; Wait-For { $grid.Items.Count -eq 2 }
     Assert-That 'Pictures are in the folder of their day, others stay, nothing is overwritten' ((Get-Gd) -eq ((('2022-12-31\drei.jpg', '2023-07-08\eins.jpg', '2023-07-08\eins_2.jpg', '2023-07-08\iphone.heic', '2023-07-08\zwei.jpg', 'ohne.jpg', 'text.txt') | Sort-Object) -join ',') -and (Get-Node '2022-12-31') -and -not (Get-Node '2022-12-31').Key)
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gd) -eq $gdBefore }; Wait-Ui 200; Assert-That 'One undo brings all back and removes the new folder' ((Get-Gd) -eq $gdBefore -and -not (Test-Path "$gd\2022-12-31") -and (Test-Path "$gd\2023-07-08"))
+
+    # group by camera: one folder for each model, files without one stay
+    $gc = Join-Path $root 'geraete'; New-Item -ItemType Directory $gc | Out-Null; 'a', 'b', 'c' | ForEach-Object { Save-Oriented "$root\gd.jpg" "$gc\$_.jpg" 1 }; New-Picture "$gc\ohne.jpg" 60 40 2; [IO.File]::WriteAllText("$gc\film.mp4", 'x')
+    $l1 = [Text.Encoding]::GetEncoding(28591); [IO.File]::WriteAllBytes("$gc\c.jpg", $l1.GetBytes($l1.GetString([IO.File]::ReadAllBytes("$gc\c.jpg")).Replace('TestCam', 'X/Y:Cam')))
+    function Get-Gc { (Get-ChildItem $gc -Recurse -File | ForEach-Object { $_.FullName.Substring($gc.Length + 1) } | Sort-Object) -join ',' }
+    $gcAll = Get-Gc; $w.OpenRoot($gc); Wait-For { $grid.Items.Count -eq 5 }; $w.MarkBase($gc); Wait-For { $w.FindName('GroupCamera').IsEnabled }; $gcSeen = @{}
+    function Use-GroupCamera([bool]$Go) {
+        $ht = New-Object Windows.Threading.DispatcherTimer; $ht.Interval = [TimeSpan]::FromMilliseconds(50)
+        $ht.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.GroupDateDialog] -and $_.IsLoaded } | Select-Object -First 1; if (-not $d) { return }; $ht.Stop()
+            $gcSeen.List = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $gcSeen.Note = $d.FindName('Note').Text; $gcSeen.Title = $d.Title; $d.UpdateLayout(); Save-Shot $d '75-camera.png'
+            if ($Go) { $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } else { $d.Close() } }.GetNewClosure())
+        $ht.Start(); Invoke-Button 'GroupCamera'; Wait-Ui 600 }
+    Use-GroupCamera $false; Assert-That "Cameras are listed, cancel changes nothing: $($gcSeen.List)" ($gcSeen.List -eq 'TestCam=2,X-Y-Cam=1' -and $gcSeen.Note -like '2 Dateien ohne Aufnahmeger*' -and $gcSeen.Title -like 'Nach Aufnahmeger*' -and (Get-Gc) -eq $gcAll)
+    Use-GroupCamera $true; Wait-For { $grid.Items.Count -eq 2 }; Assert-That "Pictures are in the folder of their camera: $(Get-Gc)" ((Get-Gc) -eq 'film.mp4,ohne.jpg,TestCam\a.jpg,TestCam\b.jpg,X-Y-Cam\c.jpg'); Save-Shot $w '76-cameras.png'
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gc) -eq $gcAll }; Wait-Ui 200; Assert-That 'One undo brings them back and removes the folders' ((Get-Gc) -eq $gcAll -and -not (Test-Path "$gc\TestCam"))
+    $cf = [PhotoSorter.Dialogs.GroupDateDialog].GetMethod('CameraFolder', [Reflection.BindingFlags]'Static,NonPublic'); $cn = (@('CON', ' Cam. ', '...', '_RAW') | ForEach-Object { [string]$cf.Invoke($null, [object[]]@([string]$_)) }) -join '|'
+    Assert-That "Camera names become valid folder names: $cn" ($cn -eq 'Kamera CON|Cam||Kamera _RAW')
 
     # own photos and pictures from the internet
     $net = Join-Path $root 'netz'; New-Item -ItemType Directory $net | Out-Null; New-Picture "$net\web.jpg" 300 200 4; New-Picture "$net\p.jpg" 300 200 5; Save-Oriented "$net\p.jpg" "$net\eigen.jpg" 1; Remove-Item "$net\p.jpg"; [IO.File]::WriteAllText("$net\film.mp4", 'x')

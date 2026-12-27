@@ -23,7 +23,7 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 
 ### 2.1 Aufteilung
 
-- **Links:** drei Bereiche: „Ordner“ (nur der Baum, bewusst ohne Buttons: neuer Unterordner und Auflösen gehen über N, X und Kontextmenü; nur der Baum scrollt, nie die Überschrift) und zwei Bereiche mit Funktionen, die sich alle über ihre Überschrift (rechteckiger Balken mit Verlauf über die ganze Breite) auf- und zuklappen lassen (anfangs offen, gespeichert in `Settings.ClosedSections`; die Funktionen haben **keinen Scrollbalken**; nur wenn das Fenster zu niedrig ist, sind sie per Mausrad verschiebbar, damit der Baum sichtbar bleibt: `ArrangeSections`; das Auf- und Zuklappen ist animiert, 200 ms: `Fold`, `FoldTree`; zugeklappte Überschriften folgen alle im gleichen Abstand aufeinander): „Hauptordner-Funktionen“ und „Referenz-Ordner-Funktionen“ (Doubletten im Referenzordner). Im ersten gliedern kleine graue Zwischentitel ohne Klappfunktion (`ClusterHead`): Funktionsgruppen (Initialisierung mit Taste I, Finalisierung mit Taste F), Cleanup (JPG-Videos, RAW-Cleanup, Doubletten-Cleanup, iPhone-Original-Cleanup), Sammlungen (Videos, RAW, Sonstige Dateien, Internetbilder trennen), Gruppierungen (Ähnliche Bilder gruppieren, Nach Datum gruppieren), Reset (Alles in den Hauptordner, rotes Symbol). Es gibt nur diese eine Ordnerliste. Der Baum ist von Anfang an ganz aufgeklappt (höchstens 500 Ordner, `OpenTree`). Was der Nutzer zuklappt, bleibt zu. Ein Doppelklick auf einen Ordner klappt ihn auf oder zu wie der Pfeil (`OnTreeMouseUp`, erst beim Loslassen, damit Ziehen nichts umklappt).
+- **Links:** drei Bereiche: „Ordner“ (nur der Baum, bewusst ohne Buttons: neuer Unterordner und Auflösen gehen über N, X und Kontextmenü; nur der Baum scrollt, nie die Überschrift) und zwei Bereiche mit Funktionen, die sich alle über ihre Überschrift (rechteckiger Balken mit Verlauf über die ganze Breite) auf- und zuklappen lassen (anfangs offen, gespeichert in `Settings.ClosedSections`; die Funktionen haben **keinen Scrollbalken**; nur wenn das Fenster zu niedrig ist, sind sie per Mausrad verschiebbar, damit der Baum sichtbar bleibt: `ArrangeSections`; das Auf- und Zuklappen ist animiert, 200 ms: `Fold`, `FoldTree`; zugeklappte Überschriften folgen alle im gleichen Abstand aufeinander): „Hauptordner-Funktionen“ und „Referenz-Ordner-Funktionen“ (Doubletten im Referenzordner). Im ersten gliedern kleine graue Zwischentitel ohne Klappfunktion (`ClusterHead`): Funktionsgruppen (Initialisierung mit Taste I, Finalisierung mit Taste F), Cleanup (JPG-Videos, RAW-Cleanup, Doubletten-Cleanup, iPhone-Original-Cleanup), Sammlungen (Videos, RAW, Sonstige Dateien, Internetbilder trennen), Gruppierungen (Ähnliche Bilder gruppieren, Nach Datum gruppieren, Nach Aufnahmegerät gruppieren), Reset (Alles in den Hauptordner, rotes Symbol). Es gibt nur diese eine Ordnerliste. Der Baum ist von Anfang an ganz aufgeklappt (höchstens 500 Ordner, `OpenTree`). Was der Nutzer zuklappt, bleibt zu. Ein Doppelklick auf einen Ordner klappt ihn auf oder zu wie der Pfeil (`OnTreeMouseUp`, erst beim Loslassen, damit Ziehen nichts umklappt).
 - **Tooltips** aller Funktionen und Bereiche links sind gleich aufgebaut: Titel und Absätze, höchstens 320 breit (`Controls/Tip.cs`), auch bei ausgegrauten Buttons.
 - **Mitte:** Raster oder Einzelbild.
 - **Dialoge** zeigen keinen Ordnerpfad an.
@@ -109,6 +109,8 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 **Ähnliche Bilder gruppieren:** ein Bild auswählen, dann S oder Button. Dialog (`SimilarDialog`): oben die ähnlichen Bilder aus dem angezeigten Ordner, darunter ein Regler für das Maß an Ähnlichkeit, der die Bilder live ändert (kurz nacheinander aufgenommene Bilder gelten als ähnlicher, zeitlich weit entfernte als unähnlicher), unten dieselben Möglichkeiten wie bei N mit mehreren Bildern (Name, Abbrechen, Nur erstellen, Erstellen und verschieben). Als Name ist `Gruppe-01` vorgeschlagen (nächste freie Nummer), markiert zum Überschreiben. Klick nimmt ein Bild aus. Es gibt keine automatische Gruppierung nach Ähnlichkeit mehr.
 
 **Nach Datum gruppieren:** Bilder des angezeigten Ordners (ohne Unterordner) kommen in Unterordner nach dem EXIF-Aufnahmedatum. Dialog (`GroupDateDialog`): Tag (Standard, `2024-07-15`), Monat oder Jahr, mit Vorschau der Ordner. **Nur EXIF**, nie das Dateidatum: Dateien ohne Aufnahmedatum und Videos bleiben. Vorhandene Ordner gleichen Namens werden mitbenutzt. Nicht in `_BestOf` und `__ToDelete`. Ein Rückgängig für alles.
+
+**Nach Aufnahmegerät gruppieren:** wie „Nach Datum gruppieren“, aber ein Unterordner pro Kameramodell (EXIF, `PhotoItem.Camera`), gleicher Dialog ohne Auswahl (`GroupDateDialog.ForCamera`), gemeinsamer Ablauf `GroupPhotos`. In Ordnernamen unerlaubte Zeichen werden zu `-` (`CameraFolder`). Dateien ohne Modell und Videos bleiben.
 
 ### 2.6 Löschen
 
@@ -276,7 +278,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | Markierungen | `MarkBase`, `MarkReference`, `ToggleDone`, `ReopenFolders` |
 | Ordner ändern | `AddTarget`, `NewFolderIn`, `RenameFolder`, `DissolveFolder`, `DeleteFolder`, `DeleteForever` |
 | Dateien ändern | `Run`, `Finish`, `MoveItems`, `DeleteSelection`, `RestoreSelected`, `UndoLast`, `ToggleFavorite` |
-| Funktionen links | `UpdateTidy`, `UpdateSearchButtons` (an/aus), `TidyIn`, `FixVideosIn`, `SortUneditedIn`, `CleanUpRaw`, `SearchDuplicates`, `SearchReference`, `Initialize`, `OnFinalize`, `OnGroupSimilar`, `OnGroupDate`, `OnSplitForeign` |
+| Funktionen links | `UpdateTidy`, `UpdateSearchButtons` (an/aus), `TidyIn`, `FixVideosIn`, `SortUneditedIn`, `CleanUpRaw`, `SearchDuplicates`, `SearchReference`, `Initialize`, `OnFinalize`, `OnGroupSimilar`, `GroupPhotos` (Datum, Aufnahmegerät), `OnSplitForeign` |
 | Bereiche links auf/zu | `OnSection`, `Fold`, `FoldTree`, `ArrangeSections` |
 | Raster, Filter, Auswahl | `ApplyView`, `Filtered`, `AfterSelection`, `SelectIndex`, `StartBand`, `ZoomGrid` |
 | Vorschau, Einzelbild, Video | `UpdatePreview`, `OnView`, `StartVideo`, `OnVideoClick`, `SetFullscreen` |
@@ -297,7 +299,7 @@ Eine neue Funktion links braucht: Button in `MainWindow.xaml` mit `Tip`, an/aus 
 | `Folders` | Ordner-Dialoge, F2, N, Pfeile, Esc, Entf, Ordner mit Funktion |
 | `Keys` | Zifferntasten, Hauptordner, H, Suche |
 | `Similar` | Farben im Baum, Zoom, Bereiche links, Tooltips, Rechteck, Ähnliche Bilder |
-| `Dissolve` | RAW-Vorschau, Erledigt bei neuen Dateien, X, mehrere Ordner, Nach Datum gruppieren, Internetbilder |
+| `Dissolve` | RAW-Vorschau, Erledigt bei neuen Dateien, X, mehrere Ordner, Nach Datum und Aufnahmegerät gruppieren, Internetbilder |
 | `Cleanup` | RAW-Cleanup, Dialoge I und F, Doubletten, endgültig löschen, JPG-Videos |
 | `Reference` | Referenzordner |
 | `View` | Drehangabe, iPhone, Kamera, Einzelbild, Vollbild, Video, Ausrichten, Hilfe |
