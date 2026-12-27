@@ -299,6 +299,7 @@ namespace PhotoSorter
                 p.Taken = taken;
                 p.Camera = string.IsNullOrWhiteSpace(camera) ? null : camera.Trim();
             }
+            else if (p.Kind == MediaKind.Video) p.Taken = VideoFile.Recorded(p.FilePath);
             p.TakenRead = true;
         }
 
@@ -768,7 +769,8 @@ namespace PhotoSorter
             RotateLeft.IsEnabled = RotateRight.IsEnabled = StraightenButton.IsEnabled = s.Any(p => ImageTools.CanRotate(p.FilePath));
             RenameButton.IsEnabled = ExternalButton.IsEnabled = any;
             GroupSimilar.IsEnabled = current != null && current.Kind == MediaKind.Photo;
-            GroupDate.IsEnabled = GroupCamera.IsEnabled = CanGroupByDate && all.Any(p => p.Kind == MediaKind.Photo);
+            GroupCamera.IsEnabled = ShiftTime.IsEnabled = CanGroupByDate && all.Any(p => p.Kind == MediaKind.Photo);
+            GroupDate.IsEnabled = CanGroupByDate && (all.Any(p => p.Kind != MediaKind.Other) || FoldersIn(folder).Any(GroupDateDialog.IsDateFolder));
             UndoButton.IsEnabled = history.Count > 0;
             int at = current == null ? -1 : view.IndexOf(current);
             PreviousButton.IsEnabled = at > 0;
@@ -937,7 +939,7 @@ namespace PhotoSorter
             // A dissolved folder: the one above stays finished only if both were, whatever was inside.
             HashSet<string> above = new HashSet<string>(op.Dissolved.Select(p => Path.GetDirectoryName(p)), StringComparer.OrdinalIgnoreCase);
             foreach (string p in op.Dissolved) if (!done.Contains(p) && done.Remove(Path.GetDirectoryName(p))) op.Reopened.Add(Path.GetDirectoryName(p));
-            foreach (Step s in op.Steps.Where(s => !s.IsFolder && !s.IsView))
+            foreach (Step s in op.Steps.Where(s => !s.IsFolder && !s.StaysThere))
             {
                 string to = Path.GetDirectoryName(s.To);
                 if (above.Contains(to)) continue;
@@ -1205,6 +1207,16 @@ namespace PhotoSorter
             Tree.IsTabStop = open;
             KeyboardNavigation.SetTabNavigation(Tree, open ? KeyboardNavigationMode.Once : KeyboardNavigationMode.None);
             Functions.MaxHeight = Math.Max(120, LeftPanel.ActualHeight - FolderHead.Height - (open ? TreeMinimum : 0));
+            // With its heading the section takes at most half of the side, the list below the heading scrolls.
+            MainScroll.MaxHeight = Math.Max(80, Math.Floor(LeftPanel.ActualHeight / 2) - MainHead.Height);
+        }
+
+        /// <summary>At its end the list hands the wheel on, for a window so low that the functions as a whole have to scroll.</summary>
+        void OnMainWheel(object sender, MouseWheelEventArgs e)
+        {
+            if (e.Delta > 0 ? MainScroll.VerticalOffset > 0 : MainScroll.VerticalOffset < MainScroll.ScrollableHeight) return;
+            Functions.ScrollToVerticalOffset(Functions.VerticalOffset - e.Delta / 2.0);
+            e.Handled = true;
         }
 
         /// <summary>The functions leave at least this much to an open folder tree.</summary>
@@ -1221,6 +1233,8 @@ namespace PhotoSorter
             double from = section.IsVisible ? section.ActualHeight : 0, to = 0;
             section.BeginAnimation(HeightProperty, null);
             section.Visibility = Visibility.Visible;
+            // While it folds everything is too high, that is no reason for a scroll bar.
+            if (section == MainSection && MainScroll.ScrollableHeight == 0) MainScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
             if (open)
             {
                 section.Measure(new Size(LeftPanel.ActualWidth, double.PositiveInfinity));
@@ -1233,6 +1247,7 @@ namespace PhotoSorter
                 if (section.Tag != a) return;
                 section.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
                 section.BeginAnimation(HeightProperty, null); // back to the height of the content
+                if (section == MainSection) MainScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             };
             section.BeginAnimation(HeightProperty, a);
         }
@@ -1761,7 +1776,30 @@ namespace PhotoSorter
         /// <summary>Not where the program itself keeps order: copies in _BestOf must stay there to count as favourites.</summary>
         bool CanGroupByDate { get { return folder != null && !IsSortedOut(folder) && !FileOps.IsInside(folder, Below(FunctionRoot, FavoriteName)); } }
 
-        /// <summary>Moves the pictures of the open folder into subfolders named after the EXIF date. The date of the file is never used.</summary>
+        /// <summary>Names of the subfolders, without hidden ones.</summary>
+        static List<string> FoldersIn(string path)
+        {
+            try { return new DirectoryInfo(path).EnumerateDirectories().Where(d => (d.Attributes & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) == 0).Select(d => d.Name).ToList(); }
+            catch (IOException) { return new List<string>(); }
+            catch (UnauthorizedAccessException) { return new List<string>(); }
+        }
+
+        /// <summary>Files in the subfolders that are named after a date, with their capture time.</summary>
+        static List<PhotoItem> ReadSorted(string root)
+        {
+            List<PhotoItem> files = new List<PhotoItem>();
+            foreach (string name in FoldersIn(root).Where(GroupDateDialog.IsDateFolder))
+                try { files.AddRange(Scan(Path.Combine(root, name))); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = 4 }, ReadTaken);
+            return files;
+        }
+
+        /// <summary>
+        /// Moves the pictures and videos of the open folder into subfolders named after the capture date. The date of the file is never used.
+        /// Files in existing date folders move if their date does not fit. If a day folder itself is open, its files move to the folders beside it.
+        /// </summary>
         async void OnGroupDate(object sender, RoutedEventArgs e) { await GroupPhotos(false); }
 
         /// <summary>The same with one subfolder for each camera model.</summary>
@@ -1777,8 +1815,28 @@ namespace PhotoSorter
             UpdateInfo();
             if (!FileOps.Same(folder, root)) return;
             if (byCamera && all.All(p => GroupDateDialog.CameraFolder(p.Camera) == null)) { ShowToast("Kein Bild in diesem Ordner nennt sein Aufnahmegerät (EXIF).", false); return; }
-            if (!byCamera && all.All(p => p.Taken == null)) { ShowToast("Kein Bild in diesem Ordner hat ein Aufnahmedatum (EXIF).", false); return; }
-            GroupDateDialog dlg = byCamera ? GroupDateDialog.ForCamera(all) : new GroupDateDialog(all);
+            GroupDateDialog dlg;
+            if (byCamera) dlg = GroupDateDialog.ForCamera(all);
+            else
+            {
+                bool oneDay = GroupDateDialog.IsDayFolder(Path.GetFileName(folder)) && !FileOps.Same(folder, FunctionRoot);
+                List<PhotoItem> loose = oneDay ? new List<PhotoItem>() : all.ToList(), sorted = all.ToList();
+                if (oneDay) root = Path.GetDirectoryName(folder);
+                else
+                {
+                    Status.Text = "Vorhandene Datumsordner werden gelesen …";
+                    sorted = await Task.Run(() => ReadSorted(root));
+                    UpdateInfo();
+                    if (!FileOps.Same(folder, root)) return;
+                }
+                if (loose.Concat(sorted).All(p => p.Taken == null)) { ShowToast("Keine Datei in diesem Ordner hat ein Aufnahmedatum.", false); return; }
+                if (loose.All(p => p.Taken == null) && sorted.All(p => p.Taken == null || p.Taken.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).StartsWith(Path.GetFileName(Path.GetDirectoryName(p.FilePath)), StringComparison.Ordinal)))
+                {
+                    ShowToast("Alle Dateien mit Aufnahmedatum liegen schon im richtigen Ordner.", false);
+                    return;
+                }
+                dlg = new GroupDateDialog(loose, sorted, FoldersIn(root), oneDay);
+            }
             dlg.Owner = this;
             bool ok = dlg.ShowDialog() == true;
             PhotoGrid.Focus();
@@ -1795,6 +1853,43 @@ namespace PhotoSorter
             });
             Finish(op, true);
             AfterTidy(op, version);
+        }
+
+        /// <summary>Corrects the capture time in the files, for a camera whose clock was wrong.</summary>
+        async void OnShiftTime(object sender, RoutedEventArgs e)
+        {
+            PhotoGrid.Focus();
+            if (!await EnsureBase(ShiftTime) || !CanGroupByDate) return;
+            string root = folder;
+            await ReadTakenDates();
+            UpdateInfo();
+            if (!FileOps.Same(folder, root)) return;
+            List<PhotoItem> photos = view.Concat(all.Except(view)).Where(p => p.Kind == MediaKind.Photo).ToList();
+            if (photos.All(p => p.Taken == null)) { ShowToast("Kein Bild in diesem Ordner hat eine Aufnahmezeit (EXIF).", false); return; }
+            ShiftTimeDialog dlg = new ShiftTimeDialog(photos, Selected()) { Owner = this };
+            bool ok = dlg.ShowDialog() == true;
+            PhotoGrid.Focus();
+            if (!ok) return;
+            List<string> files = dlg.Files;
+            int minutes = dlg.Shift;
+            string top = FunctionRoot;
+            Operation op = await Run(() => FileOps.ShiftTime(files, minutes, top));
+            Finish(op, true);
+            await ReloadTimes(op);
+        }
+
+        /// <summary>Reads the capture time again after it was changed in the files.</summary>
+        async Task ReloadTimes(Operation op)
+        {
+            HashSet<string> set = new HashSet<string>(op.Steps.Where(s => s.IsTime).Select(s => s.To), StringComparer.OrdinalIgnoreCase);
+            List<PhotoItem> changed = all.Where(p => set.Contains(p.FilePath)).ToList();
+            if (changed.Count == 0) return;
+            foreach (PhotoItem p in changed) p.TakenRead = false;
+            await ReadTakenDates();
+            // The order can depend on it.
+            ReapplyView();
+            UpdateInfo();
+            UpdatePreview();
         }
 
         const string ForeignName = "_Internet";
@@ -1927,7 +2022,7 @@ namespace PhotoSorter
         /// <summary>Updates the list after files got new paths and selects them.</summary>
         void ApplySteps(Operation op)
         {
-            List<Step> moves = op.Steps.Where(s => !s.IsView && !s.IsCopy).ToList();
+            List<Step> moves = op.Steps.Where(s => !s.StaysThere && !s.IsCopy).ToList();
             // An undone copy disappears from the list if _BestOf is open.
             if (op.Steps.Any(s => s.IsCopy) && all.RemoveAll(p => op.Steps.Any(s => s.IsCopy && FileOps.Same(s.To, p.FilePath))) > 0)
                 ApplyView(null, current == null ? 0 : Math.Max(0, view.IndexOf(current)));
@@ -1977,13 +2072,14 @@ namespace PhotoSorter
                 LoadFolder(show);
                 return;
             }
-            List<Step> files = op.Steps.Where(s => !s.IsView).ToList();
+            List<Step> files = op.Steps.Where(s => !s.StaysThere).ToList();
             HashSet<string> gone = new HashSet<string>(files.Where(s => !s.IsCopy).Select(s => s.IsCopyRemoved ? s.To : s.From), StringComparer.OrdinalIgnoreCase);
             List<string> added = files.Where(s => !s.IsCopyRemoved).Select(s => s.To).ToList();
             int index = current == null ? 0 : Math.Max(0, view.IndexOf(current));
             bool changed = all.RemoveAll(p => gone.Contains(p.FilePath)) > 0;
             if (AddFiles(added) || changed) ApplyView(added, index);
             ReloadPictures(op);
+            await ReloadTimes(op);
         }
 
         async Task UndoStep()
@@ -2012,6 +2108,7 @@ namespace PhotoSorter
             List<string> sources = last.Steps.Where(s => s.Made != null).Select(s => s.From).ToList();
             if (all.Any(p => sources.Any(f => FileOps.Same(f, p.FilePath)))) ApplyView(sources, 0);
             ReloadPictures(op);
+            await ReloadTimes(op);
         }
 
         // ---------------------------------------------------------------- targets

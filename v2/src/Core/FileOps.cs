@@ -14,6 +14,11 @@ namespace PhotoSorter.Core
         public string To;
         public int Turns;
         public bool IsView { get { return Turns != 0; } }
+        /// <summary>The capture time inside From (= To) was moved by this many minutes.</summary>
+        public int Minutes;
+        public bool IsTime { get { return Minutes != 0; } }
+        /// <summary>The file is still at the same place.</summary>
+        public bool StaysThere { get { return IsView || IsTime; } }
         public bool IsFolder;
         /// <summary>The empty folder From (= To) was removed, undo creates it again.</summary>
         public bool IsRemoved;
@@ -327,7 +332,7 @@ namespace PhotoSorter.Core
                     }
                     bool lost = !alive.Any(p => IsInside(s.To, p)) && (IsInside(s.To, folder) || gone.Any(p => IsInside(s.To, p)));
                     if (lost) op.Steps.RemoveAt(i);
-                    if (s.IsView || s.IsRemoved) continue;
+                    if (s.StaysThere || s.IsRemoved) continue;
                     // Before this step nothing was at its destination.
                     gone.RemoveAll(p => Same(p, s.To));
                     alive.RemoveAll(p => Same(p, s.To));
@@ -582,6 +587,56 @@ namespace PhotoSorter.Core
             return op;
         }
 
+        /// <summary>
+        /// Moves the capture time in the pictures, e.g. because the clock of the camera was wrong. A copy in _BestOf changes with its
+        /// original: both have to stay the same. The RAW files of the pictures below root change as well.
+        /// </summary>
+        public static Operation ShiftTime(IList<string> files, int minutes, string root = null)
+        {
+            Operation op = new Operation();
+            HashSet<string> done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int count = 0, rawCount = 0;
+            // Before the first change: they are recognized by the same capture time.
+            Dictionary<string, List<string>> partners = RawCleanup.Partners(files, root);
+            HashSet<string> asked = new HashSet<string>(files, StringComparer.OrdinalIgnoreCase);
+            List<string> raws = new List<string>();
+            Favorites.Refresh();
+            // The list grows by the RAW files of the pictures that could be changed.
+            for (int i = 0; i < files.Count + raws.Count; i++)
+            {
+                bool isPartner = i >= files.Count;
+                string file = isPartner ? raws[i - files.Count] : files[i];
+                if (isPartner && done.Contains(file)) continue;
+                Try(op, file, delegate
+                {
+                    FileInfo info = new FileInfo(file);
+                    List<string> copies = Favorites.CopiesOf(info.Name, info.Length, info.LastWriteTime).Where(c => !Same(c, file) && !done.Contains(c) && SameContent(file, c)).ToList();
+                    ShiftOne(op, file, minutes);
+                    done.Add(file);
+                    if (isPartner) rawCount++; else count++;
+                    List<string> own;
+                    if (partners.TryGetValue(file, out own)) raws.AddRange(own.Where(r => !asked.Contains(r) && !raws.Contains(r, StringComparer.OrdinalIgnoreCase)));
+                    foreach (string c in copies)
+                    {
+                        string copy = c;
+                        done.Add(copy);
+                        Try(op, copy, delegate { ShiftOne(op, copy, minutes); });
+                    }
+                });
+            }
+            int m = Math.Abs(minutes);
+            op.Label = "Aufnahmezeit " + (count == 1 ? "von 1 Bild" : "von " + count + " Bildern") + (rawCount == 0 ? "" : rawCount == 1 ? " und 1 RAW-Datei" : " und " + rawCount + " RAW-Dateien") + " um " + (m >= 60 ? m / 60 + " h" : "") + (m >= 60 && m % 60 > 0 ? " " : "") + (m % 60 > 0 ? m % 60 + " min" : "")
+                + (minutes > 0 ? " vorgestellt" : " zurückgestellt");
+            return op;
+        }
+
+        static void ShiftOne(Operation op, string file, int minutes)
+        {
+            ExifTools.ShiftTaken(file, minutes);
+            op.Steps.Add(new Step { From = file, To = file, Minutes = minutes });
+            Log("TIME_SHIFTED", file, minutes + " min");
+        }
+
         const string RotatedMark = " (rotated)";
 
         /// <summary>
@@ -650,6 +705,12 @@ namespace PhotoSorter.Core
                         Log("VIEW_TURNED_BACK", s.To, "");
                         return;
                     }
+                    if (s.IsTime)
+                    {
+                        ShiftOne(op, s.To, -s.Minutes);
+                        s.Back = s.From;
+                        return;
+                    }
                     if (s.IsRemoved)
                     {
                         Directory.CreateDirectory(s.From);
@@ -713,6 +774,7 @@ namespace PhotoSorter.Core
                         Log("VIEW_TURNED", s.From, (s.Turns * 90).ToString());
                         return;
                     }
+                    if (s.IsTime) { ShiftOne(op, now(s.Back), s.Minutes); return; }
                     if (s.IsRemoved)
                     {
                         DirectoryInfo dir = new DirectoryInfo(now(s.Back));

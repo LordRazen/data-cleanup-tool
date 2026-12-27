@@ -79,6 +79,57 @@ namespace PhotoSorter.Core
             }).ToList();
         }
 
+        /// <summary>
+        /// The RAW files of these pictures, anywhere below root or beside the picture. Name and capture time have to agree: cameras
+        /// start again at 0001, and a RAW file that already has another time was corrected before. A renamed picture is found by capture
+        /// time and camera, as above. A RAW file with the same name whose time cannot be read is included, so that the user hears of it.
+        /// </summary>
+        public static Dictionary<string, List<string>> Partners(IList<string> pictures, string root)
+        {
+            HashSet<string> all = new HashSet<string>(root == null ? new List<string>() : DuplicateSearch.FilesBelow(root, () => false, true), StringComparer.OrdinalIgnoreCase);
+            foreach (string d in pictures.Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase))
+                try { all.UnionWith(Directory.GetFiles(d)); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            List<string> raws = all.Where(ImageTools.IsRaw).ToList();
+            Dictionary<string, List<string>> result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            if (raws.Count == 0) return result;
+            HashSet<string> rawNames = new HashSet<string>(raws.Select(Stem), StringComparer.OrdinalIgnoreCase);
+            HashSet<string> named = new HashSet<string>(all.Where(p => ImageTools.KindOf(p) == MediaKind.Photo && !ImageTools.IsRaw(p)).Select(PartnerName), StringComparer.OrdinalIgnoreCase);
+            ILookup<string, string> byName = raws.ToLookup(Stem, StringComparer.OrdinalIgnoreCase);
+            List<string> asked = pictures.Where(p => !ImageTools.IsRaw(p)).ToList();
+            Dictionary<string, KeyValuePair<DateTime, string>?> shots = new Dictionary<string, KeyValuePair<DateTime, string>?>(StringComparer.OrdinalIgnoreCase);
+            // Only a renamed picture needs the RAW files without a picture of their name.
+            bool renamed = asked.Any(p => !rawNames.Contains(PartnerName(p)));
+            HashSet<string> wanted = new HashSet<string>(asked.Select(PartnerName), StringComparer.OrdinalIgnoreCase);
+            List<string> lonely = renamed ? raws.Where(r => !named.Contains(Stem(r))).ToList() : new List<string>();
+            Parallel.ForEach(asked.Concat(raws.Where(r => wanted.Contains(Stem(r)))).Concat(lonely).Distinct(StringComparer.OrdinalIgnoreCase), new ParallelOptions { MaxDegreeOfParallelism = 4 }, delegate(string p)
+            {
+                KeyValuePair<DateTime, string>? shot = ShotOf(p);
+                lock (shots) shots[p] = shot;
+            });
+            ILookup<DateTime, string> byTime = lonely.Where(r => shots[r] != null).ToLookup(r => shots[r].Value.Key);
+            foreach (string p in asked)
+            {
+                KeyValuePair<DateTime, string>? shot = shots[p];
+                if (shot == null) continue;
+                string name = PartnerName(p), camera = shot.Value.Value;
+                List<string> own = rawNames.Contains(name)
+                    ? byName[name].Where(r => shots[r] == null ? FileOps.Same(Path.GetFileNameWithoutExtension(r), name) : shots[r].Value.Key == shot.Value.Key).ToList()
+                    : byTime[shot.Value.Key].Where(r => camera == null || shots[r].Value.Value == null || FileOps.Same(camera, shots[r].Value.Value)).ToList();
+                if (own.Count > 0) result[p] = own;
+            }
+            return result;
+        }
+
+        /// <summary>Name of the RAW file. The edited version of an iPhone picture belongs to that of the original.</summary>
+        static string PartnerName(string picture)
+        {
+            string stem = Stem(picture);
+            Match m = Edited.Match(stem);
+            return m.Success ? "IMG_" + m.Groups[1].Value : stem;
+        }
+
         static KeyValuePair<DateTime, string>? ShotOf(string path)
         {
             int orientation;

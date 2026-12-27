@@ -761,7 +761,7 @@ try {
     $sim = Join-Path $root 'sim'; New-Item -ItemType Directory $sim | Out-Null
     1..6 | ForEach-Object { New-Blocks "$sim\a$_.jpg" 1 $_ }; 1..5 | ForEach-Object { New-Blocks "$sim\b$_.jpg" 2 $_ }; 1..4 | ForEach-Object { New-Blocks "$sim\c$_.jpg" 3 $_ }; 4..6 | ForEach-Object { New-Blocks "$sim\single$_.jpg" $_ 1 }
     [IO.File]::WriteAllText("$sim\broken.jpg", 'x'); $group = $w.FindName('GroupSimilar'); $w.OpenRoot($sim); Wait-For { $grid.Items.Count -eq 19 }; Wait-Ui 200
-    $onAll = -not ('Initializer', 'Finalizer', 'GroupSimilar', 'FindDuplicates', 'FixVideos', 'CleanRaw', 'FlattenAll', 'GroupDate', 'GroupCamera', 'SplitForeign' | Where-Object { -not $w.FindName($_).IsEnabled }); $offAll = -not ('FindInReference', 'SortUnedited', 'TidyVideos', 'TidyRaw', 'TidyOther' | Where-Object { $w.FindName($_).IsEnabled }); Save-Shot $w '39-nobase.png'
+    $onAll = -not ('Initializer', 'Finalizer', 'GroupSimilar', 'FindDuplicates', 'FixVideos', 'CleanRaw', 'FlattenAll', 'GroupDate', 'GroupCamera', 'ShiftTime', 'SplitForeign' | Where-Object { -not $w.FindName($_).IsEnabled }); $offAll = -not ('FindInReference', 'SortUnedited', 'TidyVideos', 'TidyRaw', 'TidyOther' | Where-Object { $w.FindName($_).IsEnabled }); Save-Shot $w '39-nobase.png'
     Assert-That 'Without a main folder functions with something to do are on, with a hint' ($onAll -and $offAll -and $w.FindName('BaseHint').Visibility -eq 'Visible')
     # a function without a main folder asks for one. $Button: Top, Open or empty to cancel. The dialog of the function itself is closed.
     $bq = @{}
@@ -810,14 +810,20 @@ try {
     Switch-Head $heads[1]; $none3 = -not ($w.FindName('Initializer').IsVisible -or $w.FindName('FindInReference').IsVisible); $heads | ForEach-Object { Switch-Head $_ }
     Assert-That 'All sections close and open again' ($none3 -and $w.FindName('Initializer').IsVisible -and $w.FindName('TidyVideos').IsVisible -and [PhotoSorter.Core.Settings]::Load().ClosedSections.Count -eq 0)
 
-    Assert-That 'Functions have no scroll bar' ($w.FindName('Functions').ComputedVerticalScrollBarVisibility -ne 'Visible')
+    # the main functions take at most half of the side, only the list below the heading scrolls
+    $ms2 = $w.FindName('MainScroll'); $side = $w.FindName('LeftPanel'); $part = $w.FindName('MainSection').ActualHeight + $heads[0].ActualHeight; $headAt = { $heads[0].TranslatePoint((New-Object Windows.Point 0, 0), $side).Y }; $h1 = & $headAt
+    $ms2.ScrollToEnd(); Wait-Ui 150; $h2 = & $headAt; $lastY = $w.FindName('FlattenAll').TranslatePoint((New-Object Windows.Point 0, $w.FindName('FlattenAll').ActualHeight), $ms2).Y; Save-Shot $w '77-functions-end.png'
+    Assert-That "Main functions: half of the side at most, scrolled below the heading: $part of $($side.ActualHeight)" ($part -le $side.ActualHeight / 2 + 1 -and $part -gt $side.ActualHeight / 2 - 2 -and $ms2.ComputedVerticalScrollBarVisibility -eq 'Visible' -and $ms2.VerticalOffset -gt 0 -and $h1 -eq $h2 -and $lastY -le $ms2.ActualHeight -and $heads[0].ActualWidth -gt $ms2.ViewportWidth)
+    $ms2.ScrollToHome(); $many2 = @($ms2.Content.Children | Select-Object -Skip 6 | Where-Object Visibility -eq 'Visible'); $many2 | ForEach-Object { $_.Visibility = 'Collapsed' }; Wait-Ui 150; $few = $ms2.ComputedVerticalScrollBarVisibility; $fewH = $w.FindName('MainSection').ActualHeight; $many2 | ForEach-Object { $_.Visibility = 'Visible' }; Wait-Ui 150
+    Assert-That "Without need there is no scroll bar and no empty space: $fewH" ($few -ne 'Visible' -and $fewH -lt 300 -and $ms2.ComputedVerticalScrollBarVisibility -eq 'Visible')
+    Assert-That 'The functions as a whole have no scroll bar' ($w.FindName('Functions').ComputedVerticalScrollBarVisibility -ne 'Visible')
     Assert-That 'Folder heading is above the scrolled tree' ($tree.TranslatePoint((New-Object Windows.Point 0, 0), $w.FindName('LeftPanel')).Y -ge $fh.ActualHeight)
     $sel = $w.FindName('Functions').ActualHeight; Switch-Head $fh; Save-Shot $w '43-folders-closed.png'
     Switch-Head $heads[0]; $y = $fh, $heads[0], $heads[1] | ForEach-Object { $_.TranslatePoint((New-Object Windows.Point 0, 0), $w.FindName('LeftPanel')).Y }; Save-Shot $w '45-all-closed.png'; Switch-Head $heads[0]
     Assert-That 'Closed headings have the same distance' ([Math]::Abs(($y[1] - $y[0]) - ($y[2] - $y[1])) -lt 0.01)
-    Assert-That 'Folders close, the functions move up' ($w.FindName('FolderRow').ActualHeight -le 1 -and $w.FindName('Functions').ActualHeight -gt $sel -and [PhotoSorter.Core.Settings]::Load().ClosedSections -contains 'FolderHead')
+    Assert-That 'Folders close, the functions move up' ($w.FindName('FolderRow').ActualHeight -le 1 -and $heads[0].TranslatePoint((New-Object Windows.Point 0, 0), $side).Y -le $fh.ActualHeight + 1 -and [PhotoSorter.Core.Settings]::Load().ClosedSections -contains 'FolderHead')
     Switch-Head $fh; Assert-That 'Folders open again' ($tree.ActualHeight -gt 100)
-    $tips = 'FolderHead', 'MainHead', 'ReferenceHead', 'Initializer', 'Finalizer', 'TidyVideos', 'TidyRaw', 'TidyOther', 'FixVideos', 'CleanRaw', 'FindDuplicates', 'SortUnedited', 'GroupSimilar', 'GroupDate', 'GroupCamera', 'FlattenAll', 'FindInReference' | Where-Object { $t = $w.FindName($_).ToolTip; -not ($t -is [PhotoSorter.Controls.Tip] -and $t.MaxWidth -eq 320 -and $t.Title -and $t.Children.Count -ge 2) }
+    $tips = 'FolderHead', 'MainHead', 'ReferenceHead', 'Initializer', 'Finalizer', 'TidyVideos', 'TidyRaw', 'TidyOther', 'FixVideos', 'CleanRaw', 'FindDuplicates', 'SortUnedited', 'GroupSimilar', 'GroupDate', 'GroupCamera', 'ShiftTime', 'FlattenAll', 'FindInReference' | Where-Object { $t = $w.FindName($_).ToolTip; -not ($t -is [PhotoSorter.Controls.Tip] -and $t.MaxWidth -eq 320 -and $t.Title -and $t.Children.Count -ge 2) }
     Assert-That 'All functions have the same kind of tooltip' (-not $tips)
 
     # rectangle that selects files: cell size and columns from the panel, tiles are 3 smaller on each side
@@ -983,6 +989,24 @@ try {
     Assert-That 'Pictures are in the folder of their day, others stay, nothing is overwritten' ((Get-Gd) -eq ((('2022-12-31\drei.jpg', '2023-07-08\eins.jpg', '2023-07-08\eins_2.jpg', '2023-07-08\iphone.heic', '2023-07-08\zwei.jpg', 'ohne.jpg', 'text.txt') | Sort-Object) -join ',') -and (Get-Node '2022-12-31') -and -not (Get-Node '2022-12-31').Key)
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gd) -eq $gdBefore }; Wait-Ui 200; Assert-That 'One undo brings all back and removes the new folder' ((Get-Gd) -eq $gdBefore -and -not (Test-Path "$gd\2022-12-31") -and (Test-Path "$gd\2023-07-08"))
 
+    # sort again: existing folders, files in the wrong one, videos
+    $ga = Join-Path $root 'nach'; New-Item -ItemType Directory "$ga\2023-07-08 Fest", "$ga\2022-12-31", "$ga\2021-05-05 Mein", "$ga\2020" | Out-Null; $eins = "$gd\eins.jpg"
+    Copy-Item $eins "$ga\neu.jpg"; Copy-Item $eins "$ga\2022-12-31\falsch.jpg"; Copy-Item "$gd\drei.jpg" "$ga\2022-12-31\richtig.jpg"; Copy-Item $eins "$ga\2021-05-05 Mein\bleibt.jpg"; Copy-Item $eins "$ga\2020\jahr.jpg"
+    function New-Mp4($Path, [DateTime]$Utc) { $s = [uint32]($Utc - [DateTime]'1904-01-01').TotalSeconds; $sb = [BitConverter]::GetBytes($s); [Array]::Reverse($sb); $mv = [byte[]]((0, 0, 0, 0) + $sb + (New-Object byte[] 92)); $all1 = [byte[]]((0, 0, 0, 16) + [Text.Encoding]::ASCII.GetBytes('ftypisom') + (0, 0, 0, 0) + (0, 0, 0, 116) + [Text.Encoding]::ASCII.GetBytes('moov') + (0, 0, 0, 108) + [Text.Encoding]::ASCII.GetBytes('mvhd') + $mv); [IO.File]::WriteAllBytes($Path, $all1) }
+    New-Mp4 "$ga\film.mp4" ([DateTime]'2022-12-31 12:00'); New-Mp4 "$ga\VID_20230708_235900.mp4" ([DateTime]'2023-07-09 12:00'); [IO.File]::WriteAllText("$ga\alt.avi", 'x'); New-Mp4 "$ga\null.mp4" ([DateTime]'1904-01-01')
+    $rec = [PhotoSorter.Core.VideoFile]::Recorded("$ga\film.mp4"); Assert-That "Video: time of the header in local time: $rec" ($rec -eq ([DateTime]::SpecifyKind([DateTime]'2022-12-31 12:00', 'Utc')).ToLocalTime())
+    function Get-Ga { (Get-ChildItem $ga -Recurse -File | ForEach-Object { $_.FullName.Substring($ga.Length + 1) } | Sort-Object) -join ',' }
+    $okClick = { param($d) $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
+    $ga0 = Get-Ga; $w.OpenRoot($ga); Wait-For { $grid.Items.Count -eq 5 }; $w.MarkBase($ga); Wait-For { $w.FindName('GroupDate').IsEnabled }
+    Use-GroupDate { param($d) $gdSeen.Again = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $d.UpdateLayout(); Save-Shot $d '79-again.png'; $d.FindName('Again').IsChecked = $false; $gdSeen.Only = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $d.FindName('Year').IsChecked = $true; $d.FindName('Again').IsChecked = $true; $gdSeen.AgainYear = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ',' }
+    Assert-That "Sort again: $($gdSeen.Again) / $($gdSeen.Only) / $($gdSeen.AgainYear)" ($gdSeen.Again -eq '2022-12-31=1,2023-07-08 Fest=3' -and $gdSeen.Only -eq '2022-12-31=1,2023-07-08 Fest=2' -and $gdSeen.AgainYear -eq '2022=1,2023=3')
+    Use-GroupDate { param($d) & $okClick $d }; Wait-For { $grid.Items.Count -eq 2 }; Wait-Ui 300; $ga1 = Get-Ga
+    Assert-That "Existing folders are used, wrong files move, folders of the user stay: $ga1" ($ga1 -eq ((('2020\jahr.jpg', '2021-05-05 Mein\bleibt.jpg', '2022-12-31\film.mp4', '2022-12-31\richtig.jpg', '2023-07-08 Fest\falsch.jpg', '2023-07-08 Fest\neu.jpg', '2023-07-08 Fest\VID_20230708_235900.mp4', 'alt.avi', 'null.mp4') | Sort-Object) -join ','))
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Ga) -eq $ga0 }; Wait-Ui 300; Assert-That 'Undo of sorting again' ((Get-Ga) -eq $ga0)
+    (Get-Node '2022-12-31').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; Use-GroupDate { param($d) $gdSeen.One = $d.FindName('Units').Visibility; & $okClick $d }; Wait-For { $grid.Items.Count -eq 1 }; Wait-Ui 300
+    Assert-That 'From an open day folder files go to the folder beside it' ((Test-Path "$ga\2023-07-08 Fest\falsch.jpg") -and (Test-Path "$ga\2022-12-31\richtig.jpg") -and "$($gdSeen.One)" -eq 'Collapsed' -and $grid.Items.Count -eq 1)
+    Invoke-Button 'GroupDate'; Wait-Ui 400; Assert-That 'Nothing to correct: a message instead of the dialog' ($w.FindName('ToastText').Text -like 'Alle Dateien mit*')
+
     # group by camera: one folder for each model, files without one stay
     $gc = Join-Path $root 'geraete'; New-Item -ItemType Directory $gc | Out-Null; 'a', 'b', 'c' | ForEach-Object { Save-Oriented "$root\gd.jpg" "$gc\$_.jpg" 1 }; New-Picture "$gc\ohne.jpg" 60 40 2; [IO.File]::WriteAllText("$gc\film.mp4", 'x')
     $l1 = [Text.Encoding]::GetEncoding(28591); [IO.File]::WriteAllBytes("$gc\c.jpg", $l1.GetBytes($l1.GetString([IO.File]::ReadAllBytes("$gc\c.jpg")).Replace('TestCam', 'X/Y:Cam')))
@@ -999,6 +1023,47 @@ try {
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gc) -eq $gcAll }; Wait-Ui 200; Assert-That 'One undo brings them back and removes the folders' ((Get-Gc) -eq $gcAll -and -not (Test-Path "$gc\TestCam"))
     $cf = [PhotoSorter.Dialogs.GroupDateDialog].GetMethod('CameraFolder', [Reflection.BindingFlags]'Static,NonPublic'); $cn = (@('CON', ' Cam. ', '...', '_RAW') | ForEach-Object { [string]$cf.Invoke($null, [object[]]@([string]$_)) }) -join '|'
     Assert-That "Camera names become valid folder names: $cn" ($cn -eq 'Kamera CON|Cam||Kamera _RAW')
+
+    # shift the capture time: 09:10:11 on 2023-07-08 for all but one camera
+    $st = Join-Path $root 'zeit'; New-Item -ItemType Directory "$st\_BestOf" | Out-Null; 'a', 'b', 'c' | ForEach-Object { Save-Oriented "$root\gd.jpg" "$st\$_.jpg" 1 }; Copy-Item "$gd\iphone.heic" "$st\d.heic"; New-Picture "$st\ohne.jpg" 60 40 2
+    [IO.File]::WriteAllBytes("$st\c.jpg", $l1.GetBytes($l1.GetString([IO.File]::ReadAllBytes("$st\c.jpg")).Replace('TestCam', 'OtherCm'))); (Get-Item "$st\a.jpg").LastWriteTime = [DateTime]'2020-01-02'; Copy-Item "$st\a.jpg" "$st\_BestOf\a.jpg"; (Get-Item "$st\b.jpg").IsReadOnly = $true
+    function Get-St { try { (Get-ChildItem $st -Recurse -File | Sort-Object FullName | ForEach-Object { $_.FullName + '|' + $_.LastWriteTimeUtc.Ticks + '|' + $_.IsReadOnly + '|' + (Get-FileHash $_.FullName).Hash }) -join "`n" } catch { 'busy' } }
+    function Get-Time($File) { $o = 0; $t = $null; [PhotoSorter.Core.ExifTools]::Read("$st\$File", [ref]$o, [ref]$t); "{0:yyyy-MM-dd HH:mm:ss}" -f $t }
+    # RAW files made of the EXIF block of the JPEG: plain, Olympus, Fujifilm, Canon CR3
+    $jb = [IO.File]::ReadAllBytes("$st\a.jpg"); $at = $l1.GetString($jb).IndexOf("Exif`0`0") + 6; $tb = [byte[]]$jb[$at..($at + ($jb[$at - 8] * 256 + $jb[$at - 7]) - 9)]
+    New-Item -ItemType Directory "$st\_RAW\Tief" | Out-Null; [IO.File]::WriteAllBytes("$st\_RAW\a.ARW", $tb); [IO.File]::WriteAllBytes("$st\_RAW\b.ARW", $l1.GetBytes($l1.GetString($tb).Replace('2023:07:08', '2022:07:08')))
+    $rw = Join-Path $root 'zeitraw'; New-Item -ItemType Directory "$rw\Haupt\_RAW\Tief", "$rw\Haupt\__ToDelete" | Out-Null; 'o', 'f', 'k', 'Strand' | ForEach-Object { Copy-Item "$st\a.jpg" "$rw\Haupt\$_.jpg" }
+    $ob = [byte[]]$tb.Clone(); if ($ob[0] -eq 0x49) { $ob[2] = 0x52; $ob[3] = 0x4F } else { $ob[2] = 0x4F; $ob[3] = 0x52 }; [IO.File]::WriteAllBytes("$rw\Haupt\o.ORF", $ob); [IO.File]::WriteAllBytes("$rw\Haupt\__ToDelete\o.ORF", $ob)
+    $fh = New-Object byte[] 100; $l1.GetBytes('FUJIFILMCCD-RAW ').CopyTo($fh, 0); $fh[87] = 100; [IO.File]::WriteAllBytes("$rw\Haupt\_RAW\f.RAF", [byte[]]($fh + $jb))
+    $little = $tb[0] -eq 0x49; $pat = if ($little) { "i$([char]0x87)`4`0`1`0`0`0" } else { "$([char]0x87)i`0`4`0`0`0`1" }; $pat = $pat -replace '4', [string][char]4 -replace '1', [string][char]1; $pe = $l1.GetString($tb).IndexOf($pat, [StringComparison]::Ordinal); $c2 = [byte[]]$tb.Clone(); [Array]::Copy($tb, $pe + 8, $c2, 4, 4)
+    [IO.File]::WriteAllBytes("$rw\Haupt\_RAW\Tief\k.CR3", [byte[]]([byte[]](0, 0, 0, 24) + $l1.GetBytes('ftypcrx ') + (New-Object byte[] 20) + $l1.GetBytes('CMT1') + $tb + $l1.GetBytes('CMT2') + $c2 + (New-Object byte[] 40)))
+    [IO.File]::WriteAllBytes("$rw\Haupt\_RAW\DSC9.ARW", $tb); [IO.File]::WriteAllText("$rw\Haupt\_RAW\f.NEF", 'nichts')
+    function Get-Rw { (Get-ChildItem $rw -Recurse -File | Sort-Object FullName | ForEach-Object { (Get-FileHash $_.FullName).Hash }) -join ',' }
+    function Get-RwTimes { ('o.jpg', 'o.ORF', '_RAW\f.RAF', '_RAW\Tief\k.CR3', '_RAW\DSC9.ARW', '__ToDelete\o.ORF' | ForEach-Object { $o = 0; $t = $null; [PhotoSorter.Core.ExifTools]::Read("$rw\Haupt\$_", [ref]$o, [ref]$t); "{0:dd HH}" -f $t }) -join ',' }
+    $rw0 = Get-Rw; $rwt = Get-RwTimes; $rop = $ops::ShiftTime([string[]]('o', 'f', 'k' | ForEach-Object { "$rw\Haupt\$_.jpg" }), -600, "$rw\Haupt"); $rw1 = Get-RwTimes
+    Assert-That "RAW files change with their picture (ORF, RAF, CR3): $rwt -> $rw1, $($rop.Label)" ($rwt -eq '08 09,08 09,08 09,08 09,08 09,08 09' -and $rw1 -eq '07 23,07 23,07 23,07 23,08 09,08 09' -and $rop.Label -like '*3 Bildern und 3 RAW-Dateien*' -and $rop.Errors.Count -eq 1)
+    [void]$ops::Undo($rop); $rback = (Get-Rw) -eq $rw0; [void]$ops::ShiftTime([string[]]@("$rw\Haupt\Strand.jpg"), -600, "$rw\Haupt"); $rw2 = Get-RwTimes
+    Assert-That "Undo also for RAW files, a renamed picture finds its RAW file: $rw2" ($rback -and $rw2 -eq '08 09,08 09,08 09,08 09,07 23,08 09')
+
+    $st0 = Get-St; $w.OpenRoot($st); Wait-For { $grid.Items.Count -eq 5 }; $w.MarkBase($st); Wait-For { $w.FindName('ShiftTime').IsEnabled }; $stSeen = @{}
+    function Use-Shift([scriptblock]$Act) {
+        $zt = New-Object Windows.Threading.DispatcherTimer; $zt.Interval = [TimeSpan]::FromMilliseconds(50)
+        $zt.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.ShiftTimeDialog] -and $_.IsLoaded } | Select-Object -First 1; if (-not $d) { return }; $zt.Stop(); try { & $Act $d } catch { Write-Host "FAIL $_" } finally { if ($d.IsVisible) { $d.Close() } } }.GetNewClosure())
+        $zt.Start(); Invoke-Button 'ShiftTime'; Wait-Ui 600 }
+    Use-Shift { param($d) $stSeen.Scopes = ($d.FindName('Scope').Items | ForEach-Object Content) -join ','; $stSeen.At = $d.FindName('Scope').SelectedIndex; $stSeen.Shift = $d.Shift; $stSeen.Note = $d.FindName('Note').Text; $d.FindName('Hours').Text = 'x'; $stSeen.Bad = $d.FindName('Ok').IsEnabled; $d.FindName('Hours').Text = '99999999'; $d.FindName('Hours').Text = '900000'; $d.FindName('Back').IsChecked = $true; $d.FindName('Hours').Text = '999999'; $stSeen.Far = $d.Shift
+        $click = { param($n) $d.FindName($n).RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); $d.FindName('Hours').Text }; $d.FindName('Hours').Text = '1'; $stSeen.Spin = (& $click 'Less') + (& $click 'More') + (& $click 'More') + (& $click 'Less')
+        $d.FindName('Hours').Text = '9'; [void](& $click 'More'); $stSeen.Back = $d.Shift; $d.UpdateLayout(); Save-Shot $d '78-shift.png' }
+    Assert-That "Shift dialog: $($stSeen.Scopes) $($stSeen.Shift) $($stSeen.Back)" ($stSeen.Scopes -like '*(1),Alle Bilder im Ordner (5),*OtherCm (1)*TestCam (*' -and $stSeen.At -eq 1 -and $stSeen.Shift -eq 60 -and $stSeen.Back -eq -600 -and $stSeen.Spin -eq '1232' -and -not $stSeen.Bad -and $stSeen.Note -like '1 Bild ohne*' -and (Get-St) -eq $st0)
+    Use-Shift { param($d) $d.FindName('Hours').Text = '10'; $d.FindName('Back').IsChecked = $true; $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }; Wait-For { $w.FindName('ToastText').Text -like 'Aufnahmezeit*' }; Wait-Ui 300
+    $st1 = Get-St; $times = 'a.jpg', 'b.jpg', 'c.jpg', 'd.heic', '_BestOf\a.jpg', '_RAW\a.ARW' | ForEach-Object { Get-Time $_ } | Select-Object -Unique; $other = $tools::ReadDetails("$st\a.jpg"); $dec = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]"$st\a.jpg", 'None', 'OnLoad').Metadata.DateTaken
+    Assert-That "Capture time is shifted in all files, also the favourite, Windows reads it: $times, $dec" (@($times).Count -eq 1 -and $times -eq '2023-07-07 23:10:11' -and ([DateTime]$dec).Day -eq 7 -and $other.Taken.Day -eq 7)
+    $keep = (Get-Item "$st\a.jpg").LastWriteTime -eq [DateTime]'2020-01-02' -and (Get-Item "$st\b.jpg").IsReadOnly -and ($grid.Items | Where-Object Name -eq 'a.jpg').IsFavorite; Assert-That "Date of the file, write protection and star stay, a RAW file of another picture too" ($keep -and (Get-Time '_RAW\b.ARW') -eq '2022-07-08 09:10:11')
+    Use-GroupDate { param($d) $gdSeen.Shifted = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ',' }; Assert-That "Group by date uses the new time: $($gdSeen.Shifted)" ($gdSeen.Shifted -eq '2023-07-07=4')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-St) -eq $st0 }; Wait-Ui 300; $back = (Get-St) -eq $st0; $mem = ($grid.Items | Where-Object Name -eq 'a.jpg').Taken.Day; [void]$w.HandleKey('Y', $ctrl); Wait-For { (Get-St) -eq $st1 }; Wait-Ui 300; $redo = (Get-St) -eq $st1; [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-St) -eq $st0 }; Wait-Ui 300
+    Assert-That 'Undo gives back every byte, redo shifts again' ($back -and $mem -eq 8 -and $redo -and (Get-St) -eq $st0)
+    Use-Shift { param($d) $sc = $d.FindName('Scope'); $sc.SelectedIndex = (0..($sc.Items.Count - 1) | Where-Object { $sc.Items[$_].Content -like '*OtherCm*' }); $d.FindName('Hours').Text = '24'; $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }; Wait-For { (Get-Time 'c.jpg') -like '2023-07-09*' }; Wait-Ui 300
+    Assert-That 'Only one camera is shifted' ((Get-Time 'c.jpg') -eq '2023-07-09 09:10:11' -and (Get-Time 'a.jpg') -eq '2023-07-08 09:10:11'); $bad = $ops::ShiftTime([string[]]@("$st\ohne.jpg"), 60); Assert-That 'A file without capture time is refused' ($bad.Errors.Count -eq 1 -and $bad.Steps.Count -eq 0)
+    (Get-Item "$st\b.jpg").IsReadOnly = $false
 
     # own photos and pictures from the internet
     $net = Join-Path $root 'netz'; New-Item -ItemType Directory $net | Out-Null; New-Picture "$net\web.jpg" 300 200 4; New-Picture "$net\p.jpg" 300 200 5; Save-Oriented "$net\p.jpg" "$net\eigen.jpg" 1; Remove-Item "$net\p.jpg"; [IO.File]::WriteAllText("$net\film.mp4", 'x')

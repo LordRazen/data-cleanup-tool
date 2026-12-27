@@ -100,7 +100,7 @@ Löschst du einen Favoriten oder einen Ordner mit Favoriten, fragt das Programm 
 
 ## Funktionen
 
-Die Funktionen links unten stehen in zwei Bereichen, darüber liegt der Bereich „Ordner“. Ein Klick auf die Überschrift klappt einen Bereich mit einer kurzen Animation auf oder zu, das bleibt gespeichert. So bekommen die anderen mehr Platz. Ist das Fenster zu niedrig für alle Funktionen, erreichst du die unteren mit dem Mausrad.
+Die Funktionen links unten stehen in zwei Bereichen, darüber liegt der Bereich „Ordner“. Ein Klick auf die Überschrift klappt einen Bereich mit einer kurzen Animation auf oder zu, das bleibt gespeichert. So bekommen die anderen mehr Platz. Die „Hauptordner-Funktionen“ nehmen höchstens die halbe Höhe der linken Seite ein. Passen nicht alle hinein, scrollst du sie mit dem Mausrad oder dem Balken rechts, die Überschrift bleibt dabei stehen.
 
 Alle Funktionen links unten brauchen einen Hauptordner. Klicke einen Ordner an und drücke **H**, das geht auch mit dem obersten. Ist noch keiner markiert, fragt die Funktion beim Start danach: Du nimmst den obersten geöffneten Ordner oder den gerade gewählten, danach geht es gleich weiter. Ausgegraut ist eine Funktion, wenn es für sie nichts zu tun gibt.
 
@@ -165,7 +165,21 @@ Bild auswählen und **S** drücken, oder den Button links unten. Ein Fenster zei
 
 ## Nach Datum gruppieren
 
-Der Button links unten verschiebt die Bilder des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum. Im Fenster wählst du einen Ordner pro Tag (`2024-07-15`), Monat (`2024-07`) oder Jahr (`2024`) und siehst vorher, welche Ordner entstehen. Es zählt nur das Datum, das die Kamera im Bild gespeichert hat (EXIF). Dateien ohne dieses Datum, auch Videos, bleiben im Ordner. Unterordner bleiben, wie sie sind. In `_BestOf` und `__ToDelete` ist die Funktion aus. Strg+Z macht es rückgängig.
+Der Button links unten verschiebt die Bilder und Videos des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum. Im Fenster wählst du einen Ordner pro Tag (`2024-07-15`), Monat (`2024-07`) oder Jahr (`2024`) und siehst vorher, welche Ordner entstehen. Es zählt nur das Datum, das die Kamera im Bild gespeichert hat (EXIF), nie das Dateidatum. Dateien ohne Aufnahmedatum bleiben im Ordner.
+
+**Nachsortieren:** Du kannst die Funktion jederzeit wieder ausführen, auch wenn die Ordner schon da sind. Neue Dateien kommen in den vorhandenen Ordner, auch in einen, den du ergänzt hast, zum Beispiel `2024-07-15 Geburtstag`, wenn es für den Tag nur diesen gibt. Dateien, die in einem reinen Datumsordner am falschen Tag liegen, etwa nach „Aufnahmezeit verschieben“, kommen in den richtigen. Mit dem Haken im Fenster kannst du das abschalten. Ordner mit eigenem Namen räumt das Programm nie um. Hast du gerade selbst einen Tagesordner geöffnet, kommen falsche Dateien in die Ordner daneben. Leer gewordene Ordner bleiben stehen.
+
+**Videos** (MP4, MOV, M4V, 3GP): Es zählt die Aufnahmezeit des iPhones, sonst die Zeit im Dateinamen (`VID_20240715_183000.mp4`), sonst die Zeit im Video selbst. Manche Kameras schreiben die falsch umgerechnet hinein, dann kann ein Video kurz vor oder nach Mitternacht am falschen Tag landen. Bei anderen Videos (AVI, MTS, MKV) zählt nur die Zeit im Dateinamen.
+
+ In `_BestOf` und `__ToDelete` ist die Funktion aus. Strg+Z macht es rückgängig.
+
+## Aufnahmezeit verschieben
+
+Für Bilder einer Kamera, deren Uhr falsch ging, zum Beispiel nach einer Reise in eine andere Zeitzone. Der Button links unter „Cleanup“ stellt die Aufnahmezeit um ganze Stunden vor oder zurück. Du wählst, ob das für die ausgewählten Bilder gilt, für alle Bilder des gewählten Ordners oder nur für die eines Geräts, und siehst vorher die alte und die neue Zeit. Danach stimmen auch „Nach Datum gruppieren“ und die Sortierung nach Aufnahmedatum.
+
+**Achtung:** Anders als beim Drehen ändert das Programm hier die Dateien selbst, aber nur die Ziffern der Aufnahmezeit (EXIF). Bild, Dateigröße und Dateidatum bleiben gleich. Kopien in `_BestOf` werden mit geändert. Strg+Z macht es rückgängig. Bilder ohne Aufnahmezeit und Videos bleiben unverändert, einzelne Formate lassen sich nicht ändern, das meldet das Programm.
+
+**RAW-Dateien** gehen automatisch mit, egal ob sie neben dem Bild, in `_RAW` oder sonst im Hauptordner liegen (nicht in `__ToDelete`). Bild und RAW-Datei gehören zusammen, wenn Name und Aufnahmezeit gleich sind. Umbenannte Bilder erkennt das Programm an Aufnahmezeit und Kamera. Hat eine RAW-Datei schon eine andere Zeit als ihr Bild, bleibt sie, wie sie ist.
 
 ## Nach Aufnahmegerät gruppieren
 

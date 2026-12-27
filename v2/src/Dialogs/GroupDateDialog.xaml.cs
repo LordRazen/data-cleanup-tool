@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using PhotoSorter.Core;
 
@@ -14,8 +15,39 @@ namespace PhotoSorter.Dialogs
         readonly List<PhotoItem> usable;
         readonly int rest;
         readonly bool byCamera;
+        /// <summary>Files that are in a folder named after a date already, and the names of all folders beside it.</summary>
+        readonly List<PhotoItem> sorted = new List<PhotoItem>();
+        readonly List<string> existing = new List<string>();
 
-        public GroupDateDialog(IEnumerable<PhotoItem> items) : this(items, false) { }
+        /// <summary>
+        /// items: loose files. sorted: files in folders that are named exactly after a date, they are moved if their date is another one.
+        /// dayOnly: a single day folder is being corrected.
+        /// </summary>
+        public GroupDateDialog(IEnumerable<PhotoItem> items, IEnumerable<PhotoItem> sorted, IEnumerable<string> existing, bool dayOnly) : this(items, false)
+        {
+            this.sorted.AddRange(sorted.Where(p => p.Taken != null));
+            this.existing.AddRange(existing);
+            if (dayOnly) Units.Visibility = Visibility.Collapsed;
+            Fill();
+        }
+
+        /// <summary>2024-07-15, 2024-07 or 2024 without anything else. A folder with more in its name was named by the user, who decides what is in it.</summary>
+        public static bool IsDateFolder(string name) { return Regex.IsMatch(name, @"^\d{4}(-\d\d(-\d\d)?)?$"); }
+        public static bool IsDayFolder(string name) { return name.Length == 10 && IsDateFolder(name); }
+
+        static string FolderOf(PhotoItem p) { return System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(p.FilePath)); }
+        string KeyOf(PhotoItem p) { return p.Taken.Value.ToString(Format, CultureInfo.InvariantCulture); }
+
+        /// <summary>Files in the wrong folder. Only folders of the chosen unit count.</summary>
+        List<PhotoItem> Misplaced { get { return sorted.Where(p => FolderOf(p).Length == Format.Length && FolderOf(p) != KeyOf(p)).ToList(); } }
+
+        /// <summary>An existing folder like "2024-07-15 Geburtstag" is used as well, if it is the only one of that day.</summary>
+        string TargetFor(string key)
+        {
+            if (key.Length < 10 || existing.Contains(key)) return key;
+            List<string> named = existing.Where(n => n.StartsWith(key, StringComparison.Ordinal) && !char.IsDigit(n[key.Length])).ToList();
+            return named.Count == 1 ? named[0] : key;
+        }
 
         /// <summary>The same dialog with one folder for each camera model.</summary>
         public static GroupDateDialog ForCamera(IEnumerable<PhotoItem> items) { return new GroupDateDialog(items, true); }
@@ -57,8 +89,7 @@ namespace PhotoSorter.Dialogs
                 if (byCamera)
                     return usable.GroupBy(p => CameraFolder(p.Camera), StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
                         .Select(g => new KeyValuePair<string, List<string>>(g.Key, g.Select(p => p.FilePath).ToList())).ToList();
-                string format = Format;
-                return usable.GroupBy(p => p.Taken.Value.ToString(format, CultureInfo.InvariantCulture)).OrderBy(g => g.Key, StringComparer.Ordinal)
+                return usable.Concat(Again.IsChecked == true ? Misplaced : new List<PhotoItem>()).GroupBy(p => TargetFor(KeyOf(p))).OrderBy(g => g.Key, StringComparer.Ordinal)
                     .Select(g => new KeyValuePair<string, List<string>>(g.Key, g.Select(p => p.FilePath).ToList())).ToList();
             }
         }
@@ -68,9 +99,13 @@ namespace PhotoSorter.Dialogs
         void Fill()
         {
             List<KeyValuePair<string, List<string>>> groups = Groups;
-            Folders.ItemsSource = groups.Select(g => new KeyValuePair<string, string>(g.Key, Files(g.Value.Count))).ToList();
-            Note.Text = rest == 0 ? "Alle Dateien haben ein" + (byCamera ? "e Angabe zum Aufnahmegerät." : " Aufnahmedatum.") : Files(rest) + (byCamera ? " ohne Aufnahmegerät (EXIF) " : " ohne Aufnahmedatum (EXIF) ") + (rest == 1 ? "bleibt" : "bleiben") + " im Ordner.";
-            Ok.Content = Files(usable.Count) + " in " + groups.Count + " Ordner verschieben";
+            Folders.ItemsSource = groups.Select(g => new KeyValuePair<string, string>(g.Key, Files(g.Value.Count) + (existing.Contains(g.Key) ? ", Ordner vorhanden" : ""))).ToList();
+            int wrong = byCamera ? 0 : Misplaced.Count, moved = groups.Sum(g => g.Value.Count);
+            Again.Visibility = wrong > 0 ? Visibility.Visible : Visibility.Collapsed;
+            AgainText.Text = (wrong == 1 ? "1 Datei liegt" : wrong + " Dateien liegen") + " in einem vorhandenen Ordner mit falschem Datum: auch umsortieren";
+            Note.Text = usable.Count + rest == 0 ? "" : rest == 0 ? "Alle Dateien haben ein" + (byCamera ? "e Angabe zum Aufnahmegerät." : " Aufnahmedatum.") : Files(rest) + (byCamera ? " ohne Aufnahmegerät (EXIF) " : " ohne Aufnahmedatum ") + (rest == 1 ? "bleibt" : "bleiben") + " im Ordner.";
+            Ok.IsEnabled = moved > 0;
+            Ok.Content = Files(moved) + " in " + groups.Count + " Ordner verschieben";
         }
 
         void OnUnit(object sender, RoutedEventArgs e) { if (Folders != null && Ok != null) Fill(); }

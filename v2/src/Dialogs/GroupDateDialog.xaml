@@ -28,6 +28,7 @@
                 </ItemsControl>
             </ScrollViewer>
         </Border>
+        <CheckBox x:Name="Again" IsChecked="True" Click="OnUnit" Margin="0,0,0,10" Visibility="Collapsed"><TextBlock x:Name="AgainText" TextWrapping="Wrap" /></CheckBox>
         <TextBlock x:Name="Note" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,16" />
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Abbrechen" IsCancel="True" Margin="0,0,8,0" />

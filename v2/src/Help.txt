@@ -67,7 +67,8 @@ Legt eine Kopie in `_BestOf`. Das Original bleibt, wo es ist. Nochmal nimmt die 
 ## Ähnliche Bilder
 |S| zeigt Bilder, die dem ausgewählten ähneln, und verschiebt sie in einen neuen Ordner. Der Regler bestimmt, wie ähnlich. Ein Klick nimmt ein Bild aus.
 ## Nach Datum oder Gerät
-**Nach Datum gruppieren** links verschiebt die Bilder in einen Ordner pro Tag, Monat oder Jahr der Aufnahme.
+**Nach Datum gruppieren** links verschiebt Bilder und Videos in einen Ordner pro Tag, Monat oder Jahr der Aufnahme. Vorhandene Ordner werden mitbenutzt und falsch einsortierte Dateien korrigiert.
+Ging die Uhr der Kamera falsch? **Aufnahmezeit verschieben** links stellt die Zeit in den Bildern vorher um Stunden vor oder zurück.
 **Nach Aufnahmegerät gruppieren** macht dasselbe mit einem Ordner pro Kamera oder Handy. Bilder ohne diese Angabe und Videos bleiben.
 ## Löschen
 |Entf| verschiebt nach `__ToDelete`. Dort ist noch nichts verloren: Rechtsklick auf die Datei und **Wiederherstellen** bringt sie zurück in ihren alten Ordner.

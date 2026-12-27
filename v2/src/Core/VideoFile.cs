@@ -67,6 +67,39 @@ namespace PhotoSorter.Core
             return null;
         }
 
+        static readonly Regex TimeInName = new Regex(@"(?<!\d)((?:19|20)\d{6})[_-](\d{6})(?!\d)");
+
+        /// <summary>
+        /// Local time of the recording: the note of an iPhone, otherwise the time in the name (VID_20240715_183000.mp4), otherwise the time in
+        /// the header. That one is in UTC, a camera that writes its own time there is off by some hours. Null if there is none.
+        /// </summary>
+        public static DateTime? Recorded(string path)
+        {
+            DateTime? noted = Taken(path);
+            if (noted != null) return noted;
+            Match m = TimeInName.Match(Path.GetFileNameWithoutExtension(path));
+            DateTime time;
+            if (m.Success && DateTime.TryParseExact(m.Groups[1].Value + m.Groups[2].Value, "yyyyMMddHHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out time)) return time;
+            if (!HasHeader(path)) return null;
+            try
+            {
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    foreach (Box moov in Boxes(fs, 0, fs.Length, "moov"))
+                        foreach (Box mvhd in Boxes(fs, moov.Start, moov.End, "mvhd"))
+                        {
+                            byte[] b = Bytes(fs, mvhd.Start, 12);
+                            long seconds = b[0] == 1 ? ((long)Int(b, 4) << 32) | (uint)Int(b, 8) : (uint)Int(b, 4);
+                            // Counted from 1904. Many programs leave it at 0 or write nonsense.
+                            if (seconds < 0 || seconds > uint.MaxValue) return null;
+                            time = new DateTime(1904, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(seconds);
+                            return time.Year < 1990 || time > DateTime.UtcNow.AddDays(1) ? (DateTime?)null : time.ToLocalTime();
+                        }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
+        }
+
         /// <summary>HEVC (H.265). Windows needs an extension from the Microsoft Store for it.</summary>
         public static bool IsHevc(string path)
         {

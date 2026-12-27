@@ -216,6 +216,7 @@ namespace PhotoSorter.Core
                 d.Width = turned ? h : w;
                 d.Height = turned ? w : h;
             }
+            if (KindOf(path) == MediaKind.Video) d.Taken = VideoFile.Recorded(path);
             if (KindOf(path) != MediaKind.Photo) return d;
             int orientation;
             ExifTools.Read(path, out orientation, out d.Taken, out d.Camera);
