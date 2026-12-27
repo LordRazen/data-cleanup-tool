@@ -30,7 +30,7 @@ namespace PhotoSorter.Dialogs
             Ok.IsEnabled = MoveButton.IsEnabled = false;
             // Enter or a second N is enough, typing replaces the name.
             Input.Text = suggested = Suggestion(this.taken);
-            Ok.ToolTip = "Enter, oder nochmal N";
+            Ok.ToolTip = "Enter" + (KeyMap.Current.Label("NewFolder").Length > 0 ? ", oder nochmal " + KeyMap.Current.Label("NewFolder") : "");
             Loaded += delegate { Input.Focus(); Input.SelectAll(); };
         }
 
@@ -66,10 +66,12 @@ namespace PhotoSorter.Dialogs
             return d;
         }
 
-        /// <summary>N opens the dialog and confirms it as long as the suggested name is untouched. A capital N starts a name.</summary>
+        /// <summary>N (or the key of the user) opens the dialog and confirms it as long as the suggested name is untouched. A capital N starts a name.</summary>
         void OnInputKey(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key.N || Keyboard.Modifiers != ModifierKeys.None || suggested == null || Input.Text != suggested || Input.SelectedText != suggested) return;
+            ModifierKeys mod = Keyboard.Modifiers;
+            KeyCommand c = KeyMap.Current.Find(e.Key, ref mod);
+            if (c == null || c.Id != "NewFolder" || suggested == null || Input.Text != suggested || Input.SelectedText != suggested) return;
             e.Handled = true;
             // The key that opened the dialog may still be held down.
             if (!e.IsRepeat) OnOk(null, null);

@@ -389,6 +389,30 @@ namespace PhotoSorter.Core
             return op;
         }
 
+        /// <summary>Brings files from __ToDelete back to the folders they came from. A folder that is gone is made again.</summary>
+        public static Operation Restore(IList<string> files)
+        {
+            Operation op = new Operation();
+            DeletedFiles deleted = new DeletedFiles();
+            foreach (string f in files)
+            {
+                string file = f;
+                Try(op, file, delegate
+                {
+                    string origin = deleted.OriginOf(file);
+                    if (origin == null) throw new IOException("Der frühere Ordner steht nicht im Log.");
+                    string folder = Path.GetDirectoryName(origin);
+                    if (!Directory.Exists(folder)) CreateFolder(op, folder);
+                    Move(op, file, UniquePath(origin));
+                });
+            }
+            List<string> targets = op.Steps.Select(s => Path.GetDirectoryName(s.To)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            op.Label = (op.Steps.Count == 1 ? "„" + Path.GetFileName(op.Steps[0].To) + "“" : op.Steps.Count + " Dateien") + " wiederhergestellt"
+                + (targets.Count == 1 ? " in „" + Path.GetFileName(targets[0].TrimEnd('\\')) + "“" : targets.Count > 1 ? " in " + targets.Count + " Ordnern" : "");
+            if (op.Steps.Count == 0) RemoveCreatedFolder(op);
+            return op;
+        }
+
         public static Operation CopyTo(IList<string> files, string folder, string label)
         {
             Operation op = new Operation { Label = label };

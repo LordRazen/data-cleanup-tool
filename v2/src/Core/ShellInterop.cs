@@ -56,6 +56,12 @@ namespace PhotoSorter.Core
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
         static extern void SHCreateItemFromParsingName(string path, IntPtr pbc, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object item);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern uint MapVirtualKey(uint code, uint kind);
+
+        /// <summary>The sign on a key of the current keyboard, or 0.</summary>
+        public static char CharOf(System.Windows.Input.Key key) { return (char)(MapVirtualKey((uint)System.Windows.Input.KeyInterop.VirtualKeyFromKey(key), 2) & 0xFFFF); }
+
         [DllImport("gdi32.dll")]
         static extern bool DeleteObject(IntPtr h);
 

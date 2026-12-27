@@ -18,6 +18,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 ## Ordner
 
 - **Klick** zeigt nur die Dateien in diesem Ordner, immer als Raster.
+- **Doppelklick** klappt den Ordner auf oder zu, genau wie der kleine Pfeil davor.
 - **Ziehen** verschiebt einen Ordner in einen anderen.
 - **Mehrere Ordner auf einmal:** Mit Strg+Klick nimmst du Ordner dazu oder wieder heraus, mit Umschalt+Klick (oder Umschalt+Pfeil hoch / runter) alle dazwischen. Der gerade geöffnete Ordner ist gleich mit dabei, außer die anderen liegen in ihm. Ausgewählte Ordner sind orange hinterlegt. Dann gelten für alle zusammen: **X** auflösen, **Entf** löschen, **E** erledigt, **1 bis 9** in den Ordner mit dieser Taste verschieben, **N** in einen neuen Ordner verschieben, dazu Ziehen und Rechtsklick. Strg+Z macht alles auf einmal rückgängig (außer der Erledigt-Markierung, dafür nochmal E). Esc oder ein einfacher Klick hebt die Auswahl auf.
 - Die Zahl in Klammern ist die Anzahl der Dateien direkt im Ordner.
@@ -41,7 +42,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | S | ähnliche Bilder zum ausgewählten Bild suchen |
 | 1 bis 9 | Bilder in deine Ordner verschieben. Direkt nach einem Klick auf einen Ordner (oder Esc im Raster): dem Ordner diese Taste geben, nochmal dieselbe Zahl nimmt sie weg |
 | Entf | Bilder oder den angeklickten Ordner löschen: verschiebt nach `__ToDelete`. Auf `__ToDelete` selbst: nach Rückfrage endgültig löschen |
-| B | Favorit: Kopie in `_BestOf`, wie der Stern auf dem Bild |
+| B oder Einfg | Favorit: Kopie in `_BestOf`, wie der Stern auf dem Bild |
 | Strg+R / Strg+L | Bild in der Anzeige nach rechts / links drehen |
 | Strg+G | gerade Kopie eines schiefen Bilds erstellen |
 | F1 | Hilfe |
@@ -63,6 +64,12 @@ Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bilde
 ## Videos
 
 Wählst du im Raster ein Video aus, läuft es rechts in der Vorschau von selbst einmal ab, ohne Ton. Ein Klick darauf oder ein Doppelklick auf die Kachel öffnet es groß, dort startet es sofort mit Ton. Im Einzelbild hält ein Klick auf das Video es an, ein weiterer spielt es weiter. Kennt Windows das Format nicht, vor allem HEVC aus dem Kinomodus des iPhones, nimmt das Programm die Decoder von VLC, wenn VLC 3 (64 Bit) installiert ist. Du merkst davon nichts. Ohne VLC fehlt solchen Videos das Vorschaubild, und ein Button öffnet sie im Standardprogramm. Ein zweiter zeigt die „HEVC-Videoerweiterung“ im Microsoft Store.
+
+## Nach Favoriten filtern
+
+Der Stern neben dem Suchfeld zeigt im gewählten Ordner nur noch die Favoriten. Gleichzeitig zeigen die Zahlen im Ordnerbaum, wie viele Favoriten es in jedem Ordner gibt, Ordner mit Favoriten sind orange, genau wie bei der Suche. Er bleibt an, wenn du den Ordner wechselst, und lässt sich mit den anderen Filtern und der Suche kombinieren. Nimmst du einem Bild den Stern, verschwindet es aus der Ansicht. Ein zweiter Klick zeigt wieder alle Dateien.
+
+Der durchgestrichene Stern daneben macht das Gegenteil: Er zeigt nur Dateien, die keine Favoriten sind, und zählt sie im Ordnerbaum. Gibst du einem Bild dort einen Stern, verschwindet es, und das nächste ist ausgewählt. Es ist immer nur einer der beiden Filter an.
 
 ## Nach Kamera filtern
 
@@ -86,7 +93,7 @@ Der Knopf rechts neben den Drehknöpfen (Strg+G) erstellt von einem leicht schie
 
 Der Stern oben rechts auf jedem Bild legt eine Kopie in den Unterordner `_BestOf` des Hauptordners. Das Original bleibt, wo es ist, und sein Stern ist gefüllt. Ein zweiter Klick verschiebt die Kopie nach `__ToDelete`.
 
-Löschst du einen Favoriten oder einen Ordner mit Favoriten, kommt das Original nach `__ToDelete`, und die Kopie in `_BestOf` wird entfernt. Hast du die Kopie bearbeitet, kommt sie auch nach `__ToDelete`. Strg+Z holt beides zurück. Löschst du dagegen nur die Kopie in `_BestOf`, bleibt das Original, wo es ist.
+Löschst du einen Favoriten oder einen Ordner mit Favoriten, fragt das Programm vorher nach. „Löschen“ ist ausgewählt, Enter bestätigt also, Esc bricht ab. Danach kommt das Original nach `__ToDelete`, und die Kopie in `_BestOf` wird entfernt. Hast du die Kopie bearbeitet, kommt sie auch nach `__ToDelete`. Strg+Z holt beides zurück. Löschst du dagegen nur die Kopie in `_BestOf`, bleibt das Original, wo es ist.
 
 ## Funktionen
 
@@ -156,6 +163,16 @@ Bild auswählen und **S** drücken, oder den Button links unten. Ein Fenster zei
 ## Nach Datum gruppieren
 
 Der Button links unten verschiebt die Bilder des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum. Im Fenster wählst du einen Ordner pro Tag (`2024-07-15`), Monat (`2024-07`) oder Jahr (`2024`) und siehst vorher, welche Ordner entstehen. Es zählt nur das Datum, das die Kamera im Bild gespeichert hat (EXIF). Dateien ohne dieses Datum, auch Videos, bleiben im Ordner. Unterordner bleiben, wie sie sind. In `_BestOf` und `__ToDelete` ist die Funktion aus. Strg+Z macht es rückgängig.
+
+## Einstellungen
+
+Das Zahnrad oben rechts öffnet die Einstellungen mit allen Tasten. Klicke auf eine Taste und drücke die neue, auch zusammen mit Strg oder Umschalt. Jede Funktion kann eine zweite Taste haben, das Kreuz entfernt eine. Gehört die gedrückte Taste schon zu einer anderen Funktion, wechselt sie, und unten steht ein Hinweis. Erst „Speichern“ übernimmt alles. „Auf Standard zurücksetzen“ stellt die Tasten aus dieser Anleitung wieder her. Fest ist nur Esc, Kombinationen mit Alt gehen nicht. Tooltips, Menüs und Hilfe nennen immer deine Tasten.
+
+Gespeichert werden nur Abweichungen vom Standard, in `data\preferences.json`. Ohne Änderung gibt es die Datei nicht.
+
+## Wiederherstellen
+
+Rechtsklick auf Dateien in `__ToDelete`, dann „Wiederherstellen“: Sie kommen mit ihrem alten Namen in den Ordner zurück, aus dem sie gelöscht wurden, auch Tage später. Gibt es den Ordner nicht mehr, wird er neu angelegt, wurde er umbenannt oder verschoben, kommen sie dorthin. Das Programm liest die Herkunft aus dem Log in `data\Logs`. Dateien, die du selbst im Explorer nach `__ToDelete` verschoben hast, kennt es nicht, sie bleiben liegen. Einen Favoriten-Stern vergibst du danach bei Bedarf neu.
 
 ## Gut zu wissen
 

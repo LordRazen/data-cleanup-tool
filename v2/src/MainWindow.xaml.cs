@@ -89,7 +89,7 @@ namespace PhotoSorter
                         string path = Path.Combine(f.Folder, t.Name);
                         if (t.Number < 1 || t.Number > 9 || !CanHaveKey(path)) continue;
                         t.FullPath = path;
-                        t.Key = t.Number.ToString();
+                        t.Key = KeyMap.Current.Label("Digit" + t.Number);
                         found.Add(t);
                     }
                 // Keys given before the folder was marked can be there twice: the upper folder has it.
@@ -126,12 +126,19 @@ namespace PhotoSorter
         readonly DispatcherTimer playTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         bool playing, seeking;
 
+        /// <summary>What the user set up in the settings dialog. "settings" is what the program remembers by itself.</summary>
+        readonly Preferences preferences;
+
         public MainWindow() : this(null) { }
 
         public MainWindow(string startFolder)
         {
             settings = Settings.Load();
+            preferences = Preferences.Load();
+            KeyMap.Current = new KeyMap(preferences.Keys);
             InitializeComponent();
+            CollectKeyHints(this);
+            ShowKeyHints();
             ShellInterop.UseDarkTitleBar(this);
             Width = Math.Min(settings.WindowWidth, SystemParameters.WorkArea.Width);
             Height = Math.Min(settings.WindowHeight, SystemParameters.WorkArea.Height);
@@ -162,7 +169,7 @@ namespace PhotoSorter
             // A click outside the folder area is about files again.
             PreviewMouseDown += delegate { if (!LeftPanel.IsMouseOver) SetClickedFolder(null); };
             Tree.AddHandler(TreeViewItem.ExpandedEvent, new RoutedEventHandler(delegate { ShowKeysSoon(); }));
-            Tree.AddHandler(TreeViewItem.CollapsedEvent, new RoutedEventHandler(delegate { if (Search.Text.Trim().Length > 0) UpdateCounts(); }));
+            Tree.AddHandler(TreeViewItem.CollapsedEvent, new RoutedEventHandler(delegate { if (CountsHits) UpdateCounts(); }));
             searchTimer.Tick += delegate { searchTimer.Stop(); UpdateCounts(); };
             DragOver += OnWindowDragOver;
             Drop += OnWindowDrop;
@@ -212,6 +219,7 @@ namespace PhotoSorter
             });
             if (version != scanVersion) return;
             all = found;
+            if (StarFilter != null) UpdateCounts(); // The copies in _BestOf are known only now.
             openedEmpty = found.Count == 0 && error == null;
             current = null;
             if (error != null) ShowToast("Der Ordner kann nicht gelesen werden: " + error, false);
@@ -352,16 +360,55 @@ namespace PhotoSorter
 
         static bool Fits(string name, string search) { return name.IndexOf(search, StringComparison.CurrentCultureIgnoreCase) >= 0; }
 
-        /// <summary>Filters and sorts. Selects the given files, otherwise the item at fallbackIndex.</summary>
-        void ApplyView(ICollection<string> select, int fallbackIndex)
+        /// <summary>true: only favourites, false: only the others, null: no filter.</summary>
+        bool? StarFilter { get { return FavoritesToggle.IsChecked == true ? true : OthersToggle.IsChecked == true ? false : (bool?)null; } }
+        bool switchingStars;
+
+        /// <summary>The numbers in the tree are hits of the search or favourites, not all files.</summary>
+        bool CountsHits { get { return StarFilter != null || Search.Text.Trim().Length > 0; } }
+
+        void OnFavoritesFilter(object sender, RoutedEventArgs e)
+        {
+            if (switchingStars) return;
+            // Only one of the two can be on.
+            switchingStars = true;
+            if (sender == FavoritesToggle) OthersToggle.IsChecked = false; else FavoritesToggle.IsChecked = false;
+            switchingStars = false;
+            ReapplyView();
+            UpdateCounts();
+            // Otherwise the space bar would switch the filter instead of opening the picture.
+            PhotoGrid.Focus();
+        }
+
+        /// <summary>Files of the open folder that pass all filters and the search.</summary>
+        IEnumerable<PhotoItem> Filtered()
         {
             string search = Search.Text.Trim();
             IEnumerable<PhotoItem> q = all;
             MediaKind? kind = FilterKind;
             if (kind != null) q = q.Where(p => p.Kind == kind);
+            bool? star = StarFilter;
+            if (star != null) q = q.Where(p => p.IsFavorite == star);
             if (cameraFilter != null) q = q.Where(p => (p.Camera ?? "") == cameraFilter);
             if (search.Length > 0) q = q.Where(p => Fits(p.Name, search));
-            List<PhotoItem> list = q.ToList();
+            return q;
+        }
+
+        /// <summary>With one of the star filters on, pictures come and go with their star. The next one gets selected.</summary>
+        void UpdateFavoritesView()
+        {
+            if (StarFilter == null || new HashSet<PhotoItem>(view).SetEquals(Filtered())) return;
+            List<PhotoItem> chosen = Selected();
+            int index = chosen.Count == 0 ? 0 : view.IndexOf(chosen[0]);
+            keepScroll = chosen.Any(p => p.IsFavorite == StarFilter);
+            ApplyView(chosen.Select(p => p.FilePath).ToList(), index);
+            keepScroll = false;
+        }
+
+        /// <summary>Filters and sorts. Selects the given files, otherwise the item at fallbackIndex.</summary>
+        void ApplyView(ICollection<string> select, int fallbackIndex)
+        {
+            List<PhotoItem> list = Filtered().ToList();
             int sign = settings.SortDescending ? -1 : 1;
             Comparison<PhotoItem> byName = delegate(PhotoItem a, PhotoItem b)
             {
@@ -425,7 +472,9 @@ namespace PhotoSorter
             else if (all.Count > 0)
             {
                 EmptyTitle.Text = "Keine Treffer";
-                EmptyText.Text = "Suche oder Filter blenden alle " + all.Count + " Dateien aus." + (Search.Text.Trim().Length > 0 ? " Links im Ordnerbaum siehst du, wo es Treffer gibt." : "");
+                if (StarFilter == false && all.All(p => p.IsFavorite)) EmptyText.Text = "In diesem Ordner sind alle Dateien Favoriten. Der durchgestrichene Stern oben zeigt sie wieder.";
+                else if (StarFilter == true && !all.Any(p => p.IsFavorite)) EmptyText.Text = "In diesem Ordner gibt es keine Favoriten. Links im Ordnerbaum siehst du, wo es welche gibt. Der Stern oben zeigt wieder alle Dateien.";
+                else EmptyText.Text = "Suche oder Filter blenden alle " + all.Count + " Dateien aus." + (Search.Text.Trim().Length > 0 ? " Links im Ordnerbaum siehst du, wo es Treffer gibt." : "");
             }
             else
             {
@@ -674,6 +723,7 @@ namespace PhotoSorter
             // Nothing may hide the file.
             Search.Text = "";
             FilterAll.IsChecked = true;
+            FavoritesToggle.IsChecked = OthersToggle.IsChecked = false;
             ViewGrid.IsChecked = true;
             selectAfterLoad = path;
             OpenFolder(Path.GetDirectoryName(path));
@@ -869,6 +919,7 @@ namespace PhotoSorter
             if (undoable && op.Steps.Count > 0) { ReopenFolders(op); history.Push(op); }
             Favorites.Refresh();
             foreach (PhotoItem p in all) p.FavoriteChanged();
+            UpdateFavoritesView();
             SyncTree();
             UpdateSearchButtons();
             string text = op.Label;
@@ -892,7 +943,7 @@ namespace PhotoSorter
             List<PhotoItem> add = items.Where(p => !p.IsFavorite).ToList();
             if (add.Count == 0 && FileOps.Same(folder, Favorites.Folder))
             {
-                await MoveItems(items, RejectPath, RejectName);
+                await MoveItems(items, RejectPath, RejectName, false);
                 return;
             }
             List<string> paths = (add.Count > 0 ? add : items).Select(p => p.FilePath).ToList();
@@ -921,13 +972,45 @@ namespace PhotoSorter
             if (p != null && view.Contains(p)) await ToggleFavorite(new List<PhotoItem> { p });
         }
 
-        async Task MoveItems(List<PhotoItem> items, string targetFolder, string targetName)
+        /// <summary>True if there is no favourite among the files or the user wants to delete them anyway.</summary>
+        bool ConfirmFavorites(List<PhotoItem> items)
+        {
+            int n = items.Count(p => p.IsFavorite);
+            if (n == 0) return true;
+            bool one = items.Count == 1;
+            string who = one ? "„" + items[0].Name + "“ ist ein Favorit." : n == items.Count ? "Alle " + n + " ausgewählten Dateien sind Favoriten." : "Unter den " + items.Count + " ausgewählten Dateien " + (n == 1 ? "ist 1 Favorit." : "sind " + n + " Favoriten.");
+            string what = FileOps.Same(folder, Favorites.Folder)
+                ? (one ? "Die Kopie kommt" : "Die Kopien kommen") + " aus „" + FavoriteName + "“ nach „" + RejectName + "“. " + (one ? "Das Original bleibt, wo es ist." : "Die Originale bleiben, wo sie sind.")
+                : (one ? "Die Datei kommt" : "Alle ausgewählten Dateien kommen") + " nach „" + RejectName + "“, und Favoriten verschwinden auch aus „" + FavoriteName + "“.";
+            return AskFavorites(n, who + "\n\n" + what);
+        }
+
+        /// <summary>The same for whole folders.</summary>
+        bool ConfirmFavoritesIn(List<string> folders)
+        {
+            folders = folders.Where(p => !FileOps.IsInside(p, RejectPath)).ToList();
+            int n = Favorites.CountBelow(folders);
+            if (n == 0) return true;
+            string where = folders.Count == 1 ? "Im Ordner „" + Path.GetFileName(folders[0]) + "“ " : "In den ausgewählten Ordnern ";
+            return AskFavorites(n, where + (n == 1 ? "liegt 1 Favorit." : "liegen " + n + " Favoriten.") + "\n\n" + (folders.Count == 1 ? "Der Ordner kommt" : "Die Ordner kommen") + " mit allem darin nach „" + RejectName + "“.");
+        }
+
+        bool AskFavorites(int count, string text)
+        {
+            bool sure = new ConfirmDialog(count == 1 ? "Favorit löschen?" : count + " Favoriten löschen?", text + " Strg+Z holt alles zurück.", "Löschen", yesIsDefault: true) { Owner = this }.ShowDialog() == true;
+            PhotoGrid.Focus();
+            return sure;
+        }
+
+        /// <summary>ask: deleting favourites needs a confirmation. Not for the star itself.</summary>
+        async Task MoveItems(List<PhotoItem> items, string targetFolder, string targetName, bool ask = true)
         {
             if (items.Count == 0) { ShowToast("Keine Datei ausgewählt.", false); return; }
             items = items.Where(p => !FileOps.Same(Path.GetDirectoryName(p.FilePath), targetFolder.TrimEnd('\\'))).ToList();
             // Files in a deleted folder stay with it.
             if (FileOps.Same(targetFolder, RejectPath)) items = items.Where(p => !FileOps.IsInside(p.FilePath, RejectPath)).ToList();
             if (items.Count == 0) { ShowToast("Liegt schon in „" + targetName + "“.", false); return; }
+            if (ask && FileOps.Same(targetFolder, RejectPath) && !ConfirmFavorites(items)) return;
             string started = folder;
             StopVideo();
             // Remove the pictures at once so that sorting never has to wait for the disk.
@@ -959,6 +1042,25 @@ namespace PhotoSorter
                 List<string> back = paths.Where(p => !moved.Contains(p)).Concat(op.Steps.Select(s => s.To)).ToList();
                 if (AddFiles(back)) ReapplyView();
             }
+        }
+
+        async void OnRestore(object sender, RoutedEventArgs e) { await RestoreSelected(); }
+
+        /// <summary>From __ToDelete back to where the files were before.</summary>
+        async Task RestoreSelected()
+        {
+            List<PhotoItem> items = Selected();
+            if (items.Count == 0) return;
+            string started = folder;
+            StopVideo();
+            int index = view.IndexOf(items[0]);
+            all.RemoveAll(new HashSet<PhotoItem>(items).Contains);
+            ApplyView(null, index);
+            List<string> paths = items.Select(p => p.FilePath).ToList();
+            Operation op = await Run(() => FileOps.Restore(paths));
+            Finish(op, true);
+            // Files that could not be restored are still here.
+            if (FileOps.Same(started, folder) && AddFiles(paths)) ReapplyView();
         }
 
         /// <summary>Adds existing files that belong into the current list.</summary>
@@ -1720,6 +1822,7 @@ namespace PhotoSorter
             // The new pictures are chosen, so the result is on the screen.
             List<string> made = op.Steps.Select(s => s.To).ToList();
             AddFiles(made);
+            FavoritesToggle.IsChecked = false; // The copy has no star yet.
             ApplyView(made, current == null ? 0 : Math.Max(0, view.IndexOf(current)));
         }
 
@@ -1815,20 +1918,22 @@ namespace PhotoSorter
                     List<FolderNode> nodes = Tree.Items.Cast<FolderNode>().SelectMany(n => n.Loaded()).ToList();
                     string search = Search.Text.Trim();
                     MediaKind? kind = FilterKind;
+                    bool? star = StarFilter;
+                    bool hits = CountsHits;
                     List<string> counts;
-                    if (search.Length == 0) counts = await Task.Run(() => nodes.Select(n => FolderNode.ReadCount(n.FullPath)).ToList());
+                    if (!hits) counts = await Task.Run(() => nodes.Select(n => FolderNode.ReadCount(n.FullPath)).ToList());
                     else
                     {
-                        // During a search the numbers are the hits, so that the tree shows where a file is.
+                        // During a search or with a star filter the numbers are the hits, so that the tree shows where a file is.
                         List<bool> open = nodes.Select(n => n.IsExpanded).ToList();
-                        Func<string, bool> fits = name => Fits(name, search) && (kind == null || ImageTools.KindOf(name) == kind);
+                        Func<FileInfo, bool> fits = f => Fits(f.Name, search) && (kind == null || ImageTools.KindOf(f.Name) == kind) && (star == null || Favorites.Contains(f) == star);
                         counts = await Task.Run(() => nodes.Select((n, i) => countAgain ? "" : FolderNode.ReadHits(n.FullPath, open[i], fits, () => countAgain)).ToList());
                         if (countAgain) continue;
                     }
                     for (int i = 0; i < nodes.Count; i++)
                     {
                         nodes[i].CountText = counts[i];
-                        nodes[i].HasHits = search.Length > 0 && counts[i] != " (0)";
+                        nodes[i].HasHits = hits && counts[i] != " (0)";
                     }
                 }
             }
@@ -1936,8 +2041,8 @@ namespace PhotoSorter
             if (home == null) return;
             Dictionary<string, string> keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (Target t in Targets) keys[t.FullPath] = t.Key;
-            keys[RejectPath] = "Entf";
-            keys[Favorites.Folder] = "B";
+            keys[RejectPath] = KeyMap.Current.Label("Delete");
+            keys[Favorites.Folder] = KeyMap.Current.Label("Favorite");
             string marked = BaseFolder;
             foreach (FolderNode root in Tree.Items)
                 foreach (FolderNode n in root.Loaded())
@@ -1948,7 +2053,7 @@ namespace PhotoSorter
                     n.IsReference = !n.IsBase && IsReference(n.FullPath);
                     n.IsDone = settings.DoneFolders.Any(p => FileOps.Same(p, n.FullPath));
                     n.IsOutside = marked != null && !FileOps.IsInside(n.FullPath, marked);
-                    n.Key = n.IsBase ? "H" : n != root && keys.TryGetValue(n.FullPath, out k) ? k : n.IsReference ? "R" : null;
+                    n.Key = n.IsBase ? KeyMap.Current.Label("MarkBase") : n != root && keys.TryGetValue(n.FullPath, out k) ? k : n.IsReference ? KeyMap.Current.Label("Reference") : null;
                 }
         }
 
@@ -2109,6 +2214,12 @@ namespace PhotoSorter
         {
             if (FileOps.Same(path, mainFolder)) return;
             if (FileOps.Same(Path.GetFileName(path), RejectName)) { AskAndDeleteForever(path); return; }
+            if (!ConfirmFavoritesIn(new List<string> { path }))
+            {
+                // The folder is still the one that is meant.
+                if (FileOps.Same(path, folder)) SetClickedFolder(path);
+                return;
+            }
             if (FileOps.IsInside(folder, path)) OpenFolder(Path.GetDirectoryName(path));
             string target = RejectTarget(path);
             List<KeyValuePair<string, int>> numbered = settings.NumberedInside(path);
@@ -2229,7 +2340,7 @@ namespace PhotoSorter
             if (number > 0)
             {
                 Target t = Targets.Find(x => x.Number == number);
-                if (t == null) ShowToast("Die Taste " + number + " gehört zu keinem Ordner.", false);
+                if (t == null) ShowToast("Die Taste " + DigitText(number) + " gehört zu keinem Ordner.", false);
                 else MovePicked(OuterPicks(), t.FullPath);
                 return true;
             }
@@ -2279,6 +2390,7 @@ namespace PhotoSorter
             paths = paths.Where(p => !FileOps.Same(p, target) && !FileOps.Same(Path.GetDirectoryName(p), target.TrimEnd('\\'))).ToList();
             string name = Path.GetFileName(target.TrimEnd('\\'));
             if (paths.Count == 0) { ShowToast("Liegt schon in „" + name + "“.", false); return; }
+            if (FileOps.Same(target, RejectPath) && !ConfirmFavoritesIn(paths)) return;
             ChangePicked(paths, false, p => FileOps.MoveFolder(p, target), n => FoldersText(n) + " nach „" + name + "“ verschoben");
         }
 
@@ -2286,6 +2398,7 @@ namespace PhotoSorter
         {
             List<string> paths = OuterPicks();
             if (paths.Exists(p => FileOps.Same(Path.GetFileName(p), RejectName))) { ShowToast("„" + RejectName + "“ lässt sich nur einzeln löschen.", false); return; }
+            if (!ConfirmFavoritesIn(paths)) return;
             Dictionary<string, string> targets = paths.ToDictionary(p => p, p => RejectTarget(p));
             ChangePicked(paths, true, delegate(string p)
             {
@@ -2335,14 +2448,15 @@ namespace PhotoSorter
         {
             string n = FoldersText(picked.Count);
             bool done = picked.TrueForAll(p => settings.DoneFolders.Exists(d => FileOps.Same(d, p)));
-            AddMenu(m, done ? n + ": Erledigt-Markierung entfernen" : n + " als erledigt markieren", "E", true, delegate { FinishPicked(); });
+            AddMenu(m, done ? n + ": Erledigt-Markierung entfernen" : n + " als erledigt markieren", KeyMap.Current.Label("Done"), true, delegate { FinishPicked(); });
             m.Items.Add(new Separator());
-            AddMenu(m, n + " in neuen Ordner …", "N", true, delegate { GroupPicked(); });
-            AddMenu(m, n + " auflösen", "X", true, delegate { DissolvePicked(); });
-            AddMenu(m, n + " löschen", "Entf", true, delegate { DeletePicked(); });
+            AddMenu(m, n + " in neuen Ordner …", KeyMap.Current.Label("NewFolder"), true, delegate { GroupPicked(); });
+            AddMenu(m, n + " auflösen", KeyMap.Current.Label("Dissolve"), true, delegate { DissolvePicked(); });
+            AddMenu(m, n + " löschen", KeyMap.Current.Label("Delete"), true, delegate { DeletePicked(); });
         }
 
         FolderNode pressedNode;
+        bool pressedTwice;
 
         static bool OnArrow(object source)
         {
@@ -2360,6 +2474,7 @@ namespace PhotoSorter
         {
             pressedNode = OnArrow(e.OriginalSource) ? null : NodeAt(e.OriginalSource);
             dragStart = e.GetPosition(this);
+            pressedTwice = e.ClickCount % 2 == 0;
             if (pressedNode != null) e.Handled = true;
         }
 
@@ -2384,7 +2499,12 @@ namespace PhotoSorter
             if (n == null) return;
             if (Keyboard.Modifiers == ModifierKeys.Control) PickFolder(n.FullPath);
             else if (Keyboard.Modifiers == ModifierKeys.Shift) PickRange(n.FullPath);
-            else ShowFolder(n.FullPath);
+            else
+            {
+                ShowFolder(n.FullPath);
+                // A double click works like the arrow. Folders without subfolders have none.
+                if (pressedTwice && n.Children.Count > 0) n.IsExpanded = !n.IsExpanded;
+            }
         }
 
         /// <summary>Opens the folder above or below in the visible tree, as if it was clicked. Stops at both ends.</summary>
@@ -2437,23 +2557,23 @@ namespace PhotoSorter
             m.Items.Clear();
             bool marked = BaseFolder != null && FileOps.Same(n.FullPath, BaseFolder);
             if (marked || !(IsSpecial(n.Name) || n.IsSortedOut))
-                AddMenu(m, marked ? "Hauptordner-Markierung entfernen" : "Als Hauptordner markieren", FileOps.Same(n.FullPath, folder ?? "") ? "H" : "", true, delegate { MarkBase(marked ? null : n.FullPath); });
+                AddMenu(m, marked ? "Hauptordner-Markierung entfernen" : "Als Hauptordner markieren", FileOps.Same(n.FullPath, folder ?? "") ? KeyMap.Current.Label("MarkBase") : "", true, delegate { MarkBase(marked ? null : n.FullPath); });
             bool reference = IsReference(n.FullPath);
             if (reference || (CanBeReference(n.FullPath) && !marked))
-                AddMenu(m, reference ? "Referenzordner-Markierung entfernen" : "Als Referenzordner markieren", FileOps.Same(n.FullPath, folder ?? "") ? "R" : "", true, delegate { MarkReference(reference ? null : n.FullPath); });
-            AddMenu(m, n.IsDone ? "Erledigt-Markierung entfernen" : "Als erledigt markieren", FileOps.Same(n.FullPath, folder ?? "") ? "E" : "", true, delegate { ToggleDone(n.FullPath); });
+                AddMenu(m, reference ? "Referenzordner-Markierung entfernen" : "Als Referenzordner markieren", FileOps.Same(n.FullPath, folder ?? "") ? KeyMap.Current.Label("Reference") : "", true, delegate { MarkReference(reference ? null : n.FullPath); });
+            AddMenu(m, n.IsDone ? "Erledigt-Markierung entfernen" : "Als erledigt markieren", FileOps.Same(n.FullPath, folder ?? "") ? KeyMap.Current.Label("Done") : "", true, delegate { ToggleDone(n.FullPath); });
             if (!FileOps.Same(n.FullPath, mainFolder) && !marked)
             {
                 if (CanHaveKey(n.FullPath)) AddKeyMenu(m, n.FullPath);
                 else if (!n.IsSystem && !n.IsSortedOut) AddMenu(m, "Zifferntaste (nur für Ordner im Hauptordner)", "", false, null);
             }
             m.Items.Add(new Separator());
-            AddMenu(m, "Neuer Unterordner …", FileOps.Same(n.FullPath, folder ?? "") ? "N" : "", true, delegate { NewFolderIn(n.FullPath, false); });
+            AddMenu(m, "Neuer Unterordner …", FileOps.Same(n.FullPath, folder ?? "") ? KeyMap.Current.Label("NewFolder") : "", true, delegate { NewFolderIn(n.FullPath, false); });
             if (!FileOps.Same(n.FullPath, mainFolder))
             {
-                AddMenu(m, "Umbenennen …", FileOps.Same(n.FullPath, folder ?? "") ? "F2" : "", true, delegate { RenameFolder(n.FullPath); });
-                AddMenu(m, "Ordner auflösen", FileOps.Same(n.FullPath, folder ?? "") ? "X" : "", true, delegate { DissolveFolder(n.FullPath); });
-                AddMenu(m, "Ordner löschen", FileOps.Same(n.FullPath, folder ?? "") ? "Entf" : "", true, delegate { DeleteFolder(n.FullPath); });
+                AddMenu(m, "Umbenennen …", FileOps.Same(n.FullPath, folder ?? "") ? KeyMap.Current.Label("Rename") : "", true, delegate { RenameFolder(n.FullPath); });
+                AddMenu(m, "Ordner auflösen", FileOps.Same(n.FullPath, folder ?? "") ? KeyMap.Current.Label("Dissolve") : "", true, delegate { DissolveFolder(n.FullPath); });
+                AddMenu(m, "Ordner löschen", FileOps.Same(n.FullPath, folder ?? "") ? KeyMap.Current.Label("Delete") : "", true, delegate { DeleteFolder(n.FullPath); });
             }
             m.Items.Add(new Separator());
             AddMenu(m, "Im Windows-Explorer öffnen", "", true, delegate { Process.Start("explorer.exe", "\"" + n.FullPath + "\""); });
@@ -2476,12 +2596,12 @@ namespace PhotoSorter
         {
             List<Target> list = KeysBeside(path);
             Target own = list.Find(t => FileOps.Same(t.FullPath, path));
-            MenuItem keys = new MenuItem { Header = new TextBlock { Text = "Zifferntaste" }, InputGestureText = own == null ? "" : own.Number.ToString() };
+            MenuItem keys = new MenuItem { Header = new TextBlock { Text = "Zifferntaste" }, InputGestureText = own == null ? "" : DigitText(own.Number) };
             for (int i = 1; i <= 9; i++)
             {
                 int number = i;
                 Target other = list.Find(t => t.Number == number);
-                MenuItem item = new MenuItem { Header = new TextBlock { Text = number.ToString() }, InputGestureText = other == null ? "frei" : other == own ? "✓" : KeyName(other), IsEnabled = other == null || other != own };
+                MenuItem item = new MenuItem { Header = new TextBlock { Text = DigitText(number) }, InputGestureText = other == null ? "frei" : other == own ? "✓" : KeyName(other), IsEnabled = other == null || other != own };
                 item.Click += delegate { AssignKey(path, number); };
                 keys.Items.Add(item);
             }
@@ -2510,7 +2630,7 @@ namespace PhotoSorter
             if (folder != null) home = HomeOf(folder);
             RefreshTargets();
             SaveSettings();
-            ShowToast(number == 0 ? "„" + name + "“ hat keine Zifferntaste mehr." : "Taste " + number + ": „" + name + "“" + (before == null ? "" : " (bisher „" + beforeName + "“)"), false);
+            ShowToast(number == 0 ? "„" + name + "“ hat keine Zifferntaste mehr." : "Taste " + DigitText(number) + ": „" + name + "“" + (before == null ? "" : " (bisher „" + beforeName + "“)"), false);
         }
 
         /// <summary>Marks a folder as finished or removes the mark. It is only a note for the user and changes nothing else.</summary>
@@ -2775,9 +2895,12 @@ namespace PhotoSorter
             if (moving != null)
             {
                 e.Handled = true;
+                // A question must not open before the drag is over.
+                if (n != null && FileOps.Same(n.FullPath, RejectPath)) await Dispatcher.Yield(DispatcherPriority.Background);
                 if (CanDropFolder(moving, n) && moving.Contains("|")) MovePicked(moving.Split('|').ToList(), n.FullPath);
                 else if (CanDropFolder(moving, n))
                 {
+                    if (FileOps.Same(n.FullPath, RejectPath) && !ConfirmFavoritesIn(new List<string> { moving })) return;
                     List<KeyValuePair<string, int>> numbered = settings.NumberedInside(moving);
                     ChangeFolder(delegate
                     {
@@ -2790,6 +2913,7 @@ namespace PhotoSorter
             }
             if (n == null || !e.Data.GetDataPresent(DragFormat)) return;
             e.Handled = true;
+            if (FileOps.Same(n.FullPath, RejectPath)) await Dispatcher.Yield(DispatcherPriority.Background);
             await MoveSelected(n.FullPath, n.Name);
         }
 
@@ -2840,16 +2964,24 @@ namespace PhotoSorter
             ContextMenu m = PhotoGrid.ContextMenu;
             m.Items.Clear();
             bool rotate = s.Any(p => ImageTools.CanRotate(p.FilePath));
-            AddMenu(m, "Groß anzeigen", "Leertaste", true, delegate { ViewSingle.IsChecked = true; });
-            AddMenu(m, s.All(p => p.IsFavorite) ? "Kein Favorit mehr" : "Favorit (Kopie in _BestOf)", "B", true, delegate { FavoriteSelected(); });
-            AddMenu(m, "Nach links drehen", "Strg+L", rotate, OnRotateLeft);
-            AddMenu(m, "Nach rechts drehen", "Strg+R", rotate, OnRotateRight);
-            AddMenu(m, "Gerade ausrichten", "Strg+G", rotate, OnStraighten);
-            AddMenu(m, "Umbenennen …", "F2", true, OnRename);
-            AddMenu(m, "Ähnliche Bilder …", "S", BaseFolder != null && current != null && current.Kind == MediaKind.Photo, OnGroupSimilar);
+            if (folder != null && IsSortedOut(folder))
+            {
+                AddMenu(m, "Wiederherstellen", "", true, OnRestore);
+                m.Items.Add(new Separator());
+            }
+            AddMenu(m, "Einzelbildanzeige", KeyMap.Current.Labels("Play", " / "), true, delegate { ViewSingle.IsChecked = true; });
+            AddMenu(m, s.All(p => p.IsFavorite) ? "Kein Favorit mehr" : "Favorit", KeyMap.Current.Labels("Favorite", " / "), true, delegate { FavoriteSelected(); });
+            m.Items.Add(new Separator());
+            AddMenu(m, "Umbenennen", KeyMap.Current.Labels("Rename", " / "), true, OnRename);
+            AddMenu(m, "Ähnliche Bilder", KeyMap.Current.Labels("Similar", " / "), BaseFolder != null && current != null && current.Kind == MediaKind.Photo, OnGroupSimilar);
+            AddMenu(m, "Löschen", KeyMap.Current.Labels("Delete", " / "), true, OnReject);
+            m.Items.Add(new Separator());
+            AddMenu(m, "Nach links drehen", KeyMap.Current.Labels("RotateLeft", " / "), rotate, OnRotateLeft);
+            AddMenu(m, "Nach rechts drehen", KeyMap.Current.Labels("RotateRight", " / "), rotate, OnRotateRight);
+            AddMenu(m, "Gerade ausrichten", KeyMap.Current.Labels("Straighten", " / "), rotate, OnStraighten);
+            m.Items.Add(new Separator());
             AddMenu(m, "Mit Standardprogramm öffnen", "", true, OnOpenExternal);
-            AddMenu(m, "Im Windows-Explorer zeigen", "", true, delegate { Process.Start("explorer.exe", "/select,\"" + s[0].FilePath + "\""); });
-            AddMenu(m, "Löschen (nach __ToDelete)", "Entf", true, OnReject);
+            AddMenu(m, "Im Windows-Explorer öffnen", "", true, delegate { Process.Start("explorer.exe", "/select,\"" + s[0].FilePath + "\""); });
         }
 
         async void FavoriteSelected() { await ToggleFavorite(Selected()); }
@@ -2880,7 +3012,7 @@ namespace PhotoSorter
         void OnFilter(object sender, RoutedEventArgs e)
         {
             ReapplyView();
-            if (ready && Search.Text.Trim().Length > 0) UpdateCounts();
+            if (ready && CountsHits) UpdateCounts();
         }
         void OnSearch(object sender, TextChangedEventArgs e)
         {
@@ -3001,18 +3133,80 @@ namespace PhotoSorter
             help.Show();
         }
 
+        void OnHelp(object sender, RoutedEventArgs e) { ShowHelp(); }
+
+        void OnSettings(object sender, RoutedEventArgs e)
+        {
+            SettingsDialog dlg = new SettingsDialog { Owner = this };
+            if (dlg.ShowDialog() == true)
+            {
+                KeyMap.Current = dlg.Map;
+                preferences.Keys = dlg.Map.Changes();
+                Save(preferences.Save);
+                ShowKeyHints();
+                ShowKeys();
+            }
+            PhotoGrid.Focus();
+        }
+
+        /// <summary>The key of a number, or the number itself if it has none.</summary>
+        static string DigitText(int number)
+        {
+            string key = KeyMap.Current.Label("Digit" + number);
+            return key.Length > 0 ? key : number.ToString();
+        }
+
+        readonly List<Action> keyHints = new List<Action>();
+
+        /// <summary>Finds all tooltips once. They are written with the default keys.</summary>
+        void CollectKeyHints(DependencyObject parent)
+        {
+            foreach (object child in LogicalTreeHelper.GetChildren(parent))
+            {
+                FrameworkElement f = child as FrameworkElement;
+                if (f == null) continue;
+                string text = f.ToolTip as string;
+                Controls.Tip tip = f.ToolTip as Controls.Tip;
+                if (tip != null) keyHints.Add(tip.Build);
+                else if (KeyMap.NamesKey(text)) keyHints.Add(delegate { f.ToolTip = KeyMap.Current.InText(text); });
+                CollectKeyHints(f);
+            }
+        }
+
+        /// <summary>Puts the current keys into tooltips and labels.</summary>
+        void ShowKeyHints()
+        {
+            foreach (Action a in keyHints) a();
+            foreach (object tip in new[] { TidyVideos.ToolTip, FindInReference.ToolTip, FlattenAll.ToolTip, TidyRaw.ToolTip, TidyOther.ToolTip }) if (tip is Controls.Tip) ((Controls.Tip)tip).Build();
+            BaseHint.Text = KeyMap.Current.InText("Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken.");
+            InitializeKey.Content = KeyMap.Current.Label("Initialize");
+            FinalizeKey.Content = KeyMap.Current.Label("Finalize");
+            SimilarKey.Content = KeyMap.Current.Label("Similar");
+            string star = KeyMap.Current.Labels("Favorite", " oder ");
+            if (star.Length > 0) star = " (" + star + ")";
+            Resources["StarTip"] = "Favorit: Kopie in " + FavoriteName + " ablegen" + star;
+            Resources["UnstarTip"] = "Kein Favorit mehr: Kopie aus " + FavoriteName + " nach " + RejectName + " verschieben" + star;
+        }
+
         void OnKey(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.F1) { if (!e.IsRepeat) ShowHelp(); e.Handled = true; return; }
-            if (e.Key == Key.F11) { if (!e.IsRepeat) SetFullscreen(!fullscreen); e.Handled = true; return; }
-            ModifierKeys mod = Keyboard.Modifiers;
-            if (Keyboard.FocusedElement is TextBox)
+            ModifierKeys mod = Keyboard.Modifiers, expected = mod;
+            KeyCommand c = KeyMap.Current.Find(e.Key, ref expected);
+            bool typing = Keyboard.FocusedElement is TextBox;
+            // In a text field only keys that write nothing.
+            if (c != null && (c.Id == "Help" || c.Id == "Fullscreen") && (!typing || (mod & ModifierKeys.Control) != 0 || e.Key >= Key.F1 && e.Key <= Key.F24))
+            {
+                if (!e.IsRepeat) { if (c.Id == "Help") ShowHelp(); else SetFullscreen(!fullscreen); }
+                e.Handled = true;
+                return;
+            }
+            if (typing)
             {
                 if (e.Key == Key.Escape || e.Key == Key.Enter) { PhotoGrid.Focus(); e.Handled = true; }
                 return;
             }
             // Holding the key must not go on deleting in the next folder.
-            if (e.Key == Key.Delete && e.IsRepeat) { e.Handled = true; return; }
+            if (c != null && c.Id == "Delete" && e.IsRepeat) { e.Handled = true; return; }
             e.Handled = HandleKey(e.Key, mod);
         }
 
@@ -3031,8 +3225,22 @@ namespace PhotoSorter
             ScrollToFolder(folder);
         }
 
-        /// <summary>Returns true if the key was used.</summary>
-        public bool HandleKey(Key key, ModifierKeys mod)
+        /// <summary>A pressed key: finds out what it stands for. Returns true if it was used.</summary>
+        public bool HandleKey(Key pressedKey, ModifierKeys mod)
+        {
+            ModifierKeys expected = mod;
+            KeyCommand c = KeyMap.Current.Find(pressedKey, ref expected);
+            if (c != null) return Do(c.Key, expected, pressedKey);
+            if (banding) return true;
+            if (KeyMap.IsModifier(pressedKey) || pressedKey == Key.System) return false;
+            SetClickedFolder(null);
+            // Without this Windows would still move the selection with an arrow key that was given away.
+            bool other = Tree.IsKeyboardFocusWithin || SortBox.IsKeyboardFocusWithin || CameraBox.IsKeyboardFocusWithin || Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase;
+            return !other && KeyMap.IsStandard(pressedKey, mod);
+        }
+
+        /// <summary>Runs a command. key and mod are its default key, whatever the user has set up (see KeyMap). Returns true if the key was used.</summary>
+        bool Do(Key key, ModifierKeys mod, Key pressedKey)
         {
             // While the rectangle is drawn the selection is not final. Only Esc works, it cancels.
             if (banding) { if (key == Key.Escape) EndBand(false); return true; }
@@ -3098,7 +3306,7 @@ namespace PhotoSorter
                     case Key.End: Navigate(view.Count, shift); return true;
                     case Key.Space:
                     case Key.Enter:
-                        if (onButton) return false;
+                        if (onButton && (pressedKey == Key.Space || pressedKey == Key.Enter)) return false;
                         if (key == Key.Space && IsSingle && Player.Source != null) { OnPlayPause(null, null); return true; }
                         if (IsSingle) ViewGrid.IsChecked = true; else if (current != null) ViewSingle.IsChecked = true;
                         return true;
@@ -3133,7 +3341,7 @@ namespace PhotoSorter
                 if (settings.DoneFolders.Exists(p => FileOps.Same(p, folder))) { ViewGrid.IsChecked = true; LeaveFiles(); }
                 return true;
             }
-            if (key == Key.B) { FavoriteSelected(); return true; }
+            if (key == Key.B || key == Key.Insert) { FavoriteSelected(); return true; }
             if (key == Key.S) { OnGroupSimilar(null, null); return true; }
             if (key == Key.N) { if (folder != null) NewFolderIn(folder, true); return true; }
             if (key == Key.X) { if (folder != null) DissolveFolder(folder); return true; }
@@ -3159,6 +3367,7 @@ namespace PhotoSorter
 
         void ShowToast(string text, bool undo)
         {
+            text = KeyMap.Current.InText(text);
             ToastText.Text = text.Replace("\n", " · ");
             Toast.ToolTip = text;
             ToastUndo.Visibility = undo ? Visibility.Visible : Visibility.Collapsed;
@@ -3167,9 +3376,11 @@ namespace PhotoSorter
             toastTimer.Start();
         }
 
-        void SaveSettings()
+        void SaveSettings() { Save(settings.Save); }
+
+        void Save(Action write)
         {
-            try { settings.Save(); }
+            try { write(); }
             catch (IOException ex) { ShowToast("Einstellungen konnten nicht gespeichert werden: " + ex.Message, false); }
             catch (UnauthorizedAccessException ex) { ShowToast("Einstellungen konnten nicht gespeichert werden: " + ex.Message, false); }
         }

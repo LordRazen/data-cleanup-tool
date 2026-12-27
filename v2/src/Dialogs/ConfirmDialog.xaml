@@ -8,7 +8,7 @@
             <TextBlock x:Name="Heading" FontSize="17" FontWeight="SemiBold" />
         </StackPanel>
         <TextBlock x:Name="Explanation" TextWrapping="Wrap" LineHeight="19" Margin="0,0,0,18" />
-        <!-- Enter cancels: only a deliberate click goes on. -->
+        <!-- Enter cancels, unless the caller chooses "yes" because undo brings everything back. -->
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
             <Button x:Name="No" Style="{StaticResource Filled}" Content="Abbrechen" IsCancel="True" IsDefault="True" Margin="0,0,8,0" />
             <Button x:Name="Yes" Style="{StaticResource Primary}" Background="{StaticResource Danger}" Click="OnYes" />

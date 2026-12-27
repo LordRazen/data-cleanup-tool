@@ -15,7 +15,7 @@ Fast alles lässt sich mit |Strg+Z| rückgängig machen, bis du das Programm sch
 |Leertaste| Einzelbild ein und aus
 |Pfeile| zum nächsten Bild
 |Esc| zurück zum Raster, im Raster weiter zu den Ordnern
-|F11| Vollbild
+|F11| Vollbild, auch über den Knopf oben rechts
 |Strg+Mausrad| Größe der Vorschaubilder im Raster
 |Mausrad| im Einzelbild zoomen, Ziehen verschiebt den Ausschnitt
 Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bildern ein.
@@ -26,7 +26,7 @@ Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bilde
 Im Raster kannst du auch ein Rechteck aufziehen. Beginne auf der freien Fläche neben einem Bild.
 ## Suchen und filtern
 |Strg+F| nach Dateinamen suchen
-Die Zahlen im Ordnerbaum zeigen dann die Treffer je Ordner. Oben filterst du nach Fotos, Videos, Sonstigen und nach Kamera.
+Der Stern neben dem Suchfeld zeigt nur Favoriten, der durchgestrichene Stern nur die übrigen Dateien. Die Zahlen im Ordnerbaum zeigen dann die Treffer je Ordner. Oben filterst du nach Fotos, Videos, Sonstigen und nach Kamera.
 ## Videos
 Videos starten von selbst: im Raster rechts in der Vorschau ohne Ton, im Einzelbild mit Ton. Ein Klick auf das Video oder die |Leertaste| hält es an.
 Kennt Windows das Format nicht (HEVC vom iPhone), hilft ein installiertes VLC automatisch aus.
@@ -42,6 +42,7 @@ In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RA
 |Entf| löschen
 |E| als erledigt markieren (grüner Haken)
 |Pfeil hoch / runter| nächster Ordner
+|Doppelklick| auf- oder zuklappen
 F2, Entf und die Pfeile gelten für den Ordner, wenn du ihn gerade angeklickt hast, und sonst für die Dateien. Alles steht auch im Rechtsklick-Menü. Ordner ziehst du mit der Maus in andere. Änderungen im Explorer erscheinen von selbst.
 ## Mehrere Ordner auf einmal
 |Strg+Klick| Ordner dazunehmen oder wieder herausnehmen
@@ -57,14 +58,14 @@ Danach gelten |X|, |Entf|, |E|, |N| und die Zifferntasten für alle zusammen: |1
 |1| bis |9| verschieben die ausgewählten Dateien in den Ordner mit dieser Taste.
 **Taste vergeben:** Ordner links anklicken und die Zahl drücken. Dieselbe Zahl nochmal nimmt sie weg. Dateien lassen sich auch auf einen Ordner ziehen.
 ## Favoriten
-|B| oder der Stern auf dem Bild
-Legt eine Kopie in `_BestOf`. Das Original bleibt, wo es ist. Nochmal nimmt die Kopie wieder weg. Löschst du das Original, verschwindet auch die Kopie.
+|B|, |Einfg| oder der Stern auf dem Bild
+Legt eine Kopie in `_BestOf`. Das Original bleibt, wo es ist. Nochmal nimmt die Kopie wieder weg. Löschst du das Original, verschwindet nach einer Rückfrage auch die Kopie.
 ## Ähnliche Bilder
 |S| zeigt Bilder, die dem ausgewählten ähneln, und verschiebt sie in einen neuen Ordner. Der Regler bestimmt, wie ähnlich. Ein Klick nimmt ein Bild aus.
 ## Nach Datum
 **Nach Datum gruppieren** links verschiebt die Bilder in einen Ordner pro Tag, Monat oder Jahr der Aufnahme.
 ## Löschen
-|Entf| verschiebt nach `__ToDelete`. Dort ist noch nichts verloren.
+|Entf| verschiebt nach `__ToDelete`. Dort ist noch nichts verloren: Rechtsklick auf die Datei und **Wiederherstellen** bringt sie zurück in ihren alten Ordner.
 **Endgültig** gelöscht wird nur `__ToDelete` selbst: Ordner anklicken und |Entf|, oder mit der Finalisierung. Das geht nicht rückgängig.
 # Bilder bearbeiten
 ## Drehen
@@ -99,6 +100,11 @@ Messenger wie WhatsApp entfernen die Geräteangabe, auch bei eigenen Fotos: Sieh
 **Alles in den Hauptordner** holt sämtliche Dateien aus allen Unterordnern zurück, auch aus `__ToDelete`, und löst die Ordner auf.
 ## Finalisierung
 |F| zum Schluss: RAW-Cleanup und `__ToDelete` endgültig löschen.
+# Einstellungen
+## Tasten ändern
+Das **Zahnrad** oben rechts zeigt alle Tasten. Klicke auf eine Taste und drücke die neue. Jede Funktion kann zwei Tasten haben.
+Gehört die Taste schon zu einer anderen Funktion, wechselt sie. **Auf Standard zurücksetzen** stellt alle Tasten wieder her.
+Diese Hilfe und alle Hinweise im Programm nennen immer deine Tasten.
 # Probleme lösen
 ## Wenn etwas nicht klappt
 - **Funktion ausgegraut:** Hauptordner mit |H| markieren.

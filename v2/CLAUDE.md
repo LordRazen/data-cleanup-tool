@@ -23,15 +23,15 @@ Windows-Programm, das das Sortieren von Fotos und Videos einfach macht. Es wäch
 
 ### 2.1 Aufteilung
 
-- **Links:** drei Bereiche: „Ordner“ (nur der Baum, bewusst ohne Buttons: neuer Unterordner und Auflösen gehen über N, X und Kontextmenü; nur der Baum scrollt, nie die Überschrift) und zwei Bereiche mit Funktionen, die sich alle über ihre Überschrift (rechteckiger Balken mit Verlauf über die ganze Breite) auf- und zuklappen lassen (anfangs offen, gespeichert in `Settings.ClosedSections`; die Funktionen haben **keinen Scrollbalken**; nur wenn das Fenster zu niedrig ist, sind sie per Mausrad verschiebbar, damit der Baum sichtbar bleibt: `ArrangeSections`; das Auf- und Zuklappen ist animiert, 200 ms: `Fold`, `FoldTree`; zugeklappte Überschriften folgen alle im gleichen Abstand aufeinander): „Hauptordner-Funktionen“ und „Referenz-Ordner-Funktionen“ (Doubletten im Referenzordner). Im ersten gliedern kleine graue Zwischentitel ohne Klappfunktion (`ClusterHead`): Funktionsgruppen (Initialisierung mit Taste I, Finalisierung mit Taste F), Cleanup (JPG-Videos, RAW-Cleanup, Doubletten-Cleanup, iPhone-Original-Cleanup), Sammlungen (Videos, RAW, Sonstige Dateien, Internetbilder trennen), Gruppierungen (Ähnliche Bilder gruppieren, Nach Datum gruppieren), Reset (Alles in den Hauptordner, rotes Symbol). Es gibt nur diese eine Ordnerliste. Der Baum ist von Anfang an ganz aufgeklappt (höchstens 500 Ordner, `OpenTree`). Was der Nutzer zuklappt, bleibt zu.
+- **Links:** drei Bereiche: „Ordner“ (nur der Baum, bewusst ohne Buttons: neuer Unterordner und Auflösen gehen über N, X und Kontextmenü; nur der Baum scrollt, nie die Überschrift) und zwei Bereiche mit Funktionen, die sich alle über ihre Überschrift (rechteckiger Balken mit Verlauf über die ganze Breite) auf- und zuklappen lassen (anfangs offen, gespeichert in `Settings.ClosedSections`; die Funktionen haben **keinen Scrollbalken**; nur wenn das Fenster zu niedrig ist, sind sie per Mausrad verschiebbar, damit der Baum sichtbar bleibt: `ArrangeSections`; das Auf- und Zuklappen ist animiert, 200 ms: `Fold`, `FoldTree`; zugeklappte Überschriften folgen alle im gleichen Abstand aufeinander): „Hauptordner-Funktionen“ und „Referenz-Ordner-Funktionen“ (Doubletten im Referenzordner). Im ersten gliedern kleine graue Zwischentitel ohne Klappfunktion (`ClusterHead`): Funktionsgruppen (Initialisierung mit Taste I, Finalisierung mit Taste F), Cleanup (JPG-Videos, RAW-Cleanup, Doubletten-Cleanup, iPhone-Original-Cleanup), Sammlungen (Videos, RAW, Sonstige Dateien, Internetbilder trennen), Gruppierungen (Ähnliche Bilder gruppieren, Nach Datum gruppieren), Reset (Alles in den Hauptordner, rotes Symbol). Es gibt nur diese eine Ordnerliste. Der Baum ist von Anfang an ganz aufgeklappt (höchstens 500 Ordner, `OpenTree`). Was der Nutzer zuklappt, bleibt zu. Ein Doppelklick auf einen Ordner klappt ihn auf oder zu wie der Pfeil (`OnTreeMouseUp`, erst beim Loslassen, damit Ziehen nichts umklappt).
 - **Tooltips** aller Funktionen und Bereiche links sind gleich aufgebaut: Titel und Absätze, höchstens 320 breit (`Controls/Tip.cs`), auch bei ausgegrauten Buttons.
 - **Mitte:** Raster oder Einzelbild.
 - **Dialoge** zeigen keinen Ordnerpfad an.
 - **Rechts:** nur Bildinformationen: Vorschau, Drehen, Umbenennen, Öffnen, Details.
 - **Obere Leiste**, unterteilt wie der Bereich darunter:
   - links: Ordner öffnen, Verlauf, Rückgängig
-  - Mitte: Suchfeld linksbündig. Filter, Kamera, Sortierung, Ansicht, Vorschauleiste und Vollbild rechtsbündig
-  - rechts: leer
+  - Mitte: Suchfeld und Favoriten-Filter linksbündig. Filter, Kamera, Sortierung, Ansicht und Vorschauleiste rechtsbündig
+  - rechts, rechtsbündig: Vollbild, Hilfe, Einstellungen (Zahnrad)
 - Schöne, dunkle, neutral graue Oberfläche, eine Akzentfarbe, keine unterschiedlichen Ordnerfarben, mit drei Ausnahmen im Baum: die Ordner aus 2.5 samt allen Ordnern darin sind blau (`FolderNode.IsSystem`), davon `__ToDelete` samt allen Ordnern darin grau (`IsSortedOut`), Hauptordner und Referenzordner haben normale Schrift, aber eine farbig hinterlegte Zeile und ein Schild („Haupt“ grün, `IsBase`; „Referenz“ violett, `IsReference`), alles außerhalb des Hauptordners ist grau (`IsOutside`).
 - **Meldungen** (mit dem Rückgängig-Symbol in der Akzentfarbe, ohne Text) stehen einzeilig in der Statusleiste unten, zwischen Dateianzahl und Zoom, nie über den Bildern (`ShowToast`). Was nicht hineinpasst, zeigt der Tooltip.
 - Tastenkürzel links sehen aus wie echte Tasten: abgerundetes Quadrat mit Schattenkante unten (`KeyCap`).
@@ -77,7 +77,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 |---|---|
 | `_Videos`, `_RAW`, `__ToDelete\Sonstiges` | nur Button links, ohne Anzahl und ohne Taste |
 | `_Internet` | „Internetbilder trennen“ |
-| `_BestOf` | Stern oder B |
+| `_BestOf` | Stern, B oder Einfg (im Baum steht nur B) |
 | `__ToDelete` | Entf, Rechtsklick oder Ziehen. Links gibt es dafür bewusst **keinen** Button |
 | `__ToDelete\Doublets` | „Doubletten-Cleanup“, „Doubletten im Referenzordner“ |
 | `__ToDelete\iPhone-Originale` | „iPhone-Original-Cleanup“ |
@@ -118,20 +118,25 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 - Entf direkt nach einem Klick auf einen Ordner (auch Rechtsklick auf den geöffneten, Esc im Raster oder Pfeil hoch/runter im Baum) löscht den Ordner, auch mit Inhalt (`clickedFolder`). Nach einer anderen Taste oder einem Klick außerhalb der linken Seite gilt Entf wieder für Dateien.
 - Sonst löscht Entf den geöffneten Ordner nur, wenn er schon beim Öffnen leer war. Der oberste Ordner wird nie gelöscht.
 
+- **Wiederherstellen** (Kontextmenü auf Dateien in `__ToDelete`, auch in dessen Unterordnern): zurück in den Ordner und zum Namen vor dem Löschen, laut Log (`DeletedFiles`, `FileOps.Restore`). Umbenannte und verschobene Ordner werden verfolgt, fehlende neu angelegt. Steht die Herkunft nicht im Log, bleibt die Datei liegen, mit Meldung. Der Stern kommt nicht zurück. Darum die Zeilen `MOVED`, `FOLDER_MOVED` und die Pfade im Log nie im Format ändern.
+
 ### 2.7 Favoriten
 
 - Stern oben rechts auf jedem Bild, im Raster und im Einzelbild. Er **kopiert** nach `_BestOf`.
 - Gefüllt, solange die Kopie im zuständigen `_BestOf` liegt. Erneuter Klick verschiebt die Kopie nach `__ToDelete`.
-- **Favorit löschen** (Datei oder ganzer Ordner, jeder Weg nach `__ToDelete`): Das Original kommt nach `__ToDelete`, die Kopie in `_BestOf` wird gelöscht (`FileOps.RemoveFavorites`), aber nur, wenn sie Byte für Byte gleich ist. Eine bearbeitete Kopie kommt auch nach `__ToDelete`. Liegt dasselbe Bild noch einmal im angezeigten Ordner, bleibt die Kopie. Ein Rückgängig stellt alles her. Löschen der Kopie in `_BestOf` selbst lässt das Original, wo es ist.
+- **Favorit löschen** (Datei oder ganzer Ordner, jeder Weg nach `__ToDelete`) fragt vorher nach, einmal für die ganze Auswahl. „Löschen“ ist ausgewählt, Enter bestätigt, Esc bricht ab (`ConfirmFavorites`, `ConfirmFavoritesIn`). Auch in `_BestOf`. Der Stern und die Cleanup-Funktionen fragen nicht. Das Original kommt nach `__ToDelete`, die Kopie in `_BestOf` wird gelöscht (`FileOps.RemoveFavorites`), aber nur, wenn sie Byte für Byte gleich ist. Eine bearbeitete Kopie kommt auch nach `__ToDelete`. Liegt dasselbe Bild noch einmal im angezeigten Ordner, bleibt die Kopie. Ein Rückgängig stellt alles her. Löschen der Kopie in `_BestOf` selbst lässt das Original, wo es ist.
 
 ### 2.8 Ansicht
 
 - **Filter:** Alle, Fotos, Videos, Sonstige. Dazu Kamera als Dropdown mit den vorhandenen Kameras, gilt bis zum Ordnerwechsel.
+- **Favoriten-Filter:** Der Stern neben dem Suchfeld (`FavoritesToggle`) zeigt nur Favoriten des gewählten Ordners, kombinierbar mit Suche und Filtern, bleibt beim Ordnerwechsel an, nicht gespeichert. Die Zahlen im Baum zeigen dann die Favoriten je Ordner, orange wie bei der Suche (`CountsHits`). Der durchgestrichene Stern daneben (`OthersToggle`) zeigt und zählt genauso nur Dateien, die keine Favoriten sind; höchstens einer der beiden ist an (`StarFilter`). Passt ein Bild nach einem Klick auf seinen Stern nicht mehr, verschwindet es sofort aus der Ansicht (`UpdateFavoritesView`). „Gerade ausrichten“ schaltet den Favoriten-Filter aus, damit die Kopie zu sehen ist.
 - **Suche** nach Dateinamen: Das Raster zeigt Treffer im gewählten Ordner. Gleichzeitig zeigen die Zahlen in Klammern im Baum die Treffer je Ordner, orange hervorgehoben. Zugeklappte Ordner nennen auch die Treffer darunter. Der Typfilter gilt mit.
 - **Rechteck aufziehen:** Im Raster markiert ein mit der Maus gezogenes Rechteck alle berührten Dateien. Es beginnt neben den Bildern (leere Fläche oder Rand einer nicht markierten Kachel, `StartsBand`). Auf einem Bild, einem Namen oder einer markierten Kachel wird stattdessen verschoben. Strg oder Umschalt ergänzt die Auswahl, Esc bricht ab, am Rand scrollt es weiter.
 - **Zoom im Raster:** Strg+Mausrad ändert die Größe der Vorschaubilder wie der Regler unten (`ZoomGrid`), das Mausrad allein scrollt.
 - **Einzelbild:** Bild immer so groß wie möglich, auch kleine werden vergrößert. Beim Öffnen steht sofort das Vorschaubild da, nie das zuletzt gezeigte Bild (`OnView`). Beim ersten Bild ist der Pfeil nach links ausgegraut, beim letzten der nach rechts. Mehrere Dateien in der Vorschauleiste markieren und zusammen ziehen. Die Leiste ist standardmäßig aus, der Nutzer blendet sie ein (gespeichert als `ShowStrip`). Zoom mit dem Mausrad (ohne Strg) oder Doppelklick.
 - **Vollbild:** F11. Zeigt das ganze Programm mit allen Funktionen, nur Titelleiste und Taskleiste verschwinden.
+
+- **Kontextmenü auf Bildern**, in dieser Reihenfolge: Einzelbildanzeige, Favorit | Umbenennen, Ähnliche Bilder, Löschen | Nach links drehen, Nach rechts drehen, Gerade ausrichten | Mit Standardprogramm öffnen, Im Windows-Explorer öffnen. In `__ToDelete` steht darüber „Wiederherstellen“.
 
 ### 2.9 Bearbeiten
 
@@ -140,7 +145,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 - **Drehen** (Buttons rechts, Strg+L, Strg+R, Kontextmenü) dreht nur die Anzeige von Bildern und bleibt gespeichert. Bei Videos und sonstigen Dateien sind die Buttons deaktiviert. Bei gemischter Auswahl drehen sich nur die Bilder.
 - **Gerade ausrichten** (Button rechts neben den Drehknöpfen, Strg+G, Kontextmenü): erstellt neben einem schiefen Bild die Kopie „Titel (rotated)“, um bis zu 12 Grad gedreht und im selben Seitenverhältnis so beschnitten, dass keine leeren Ecken bleiben. Danach ist die Kopie ausgewählt, auch im Einzelbild. Im Zweifel entsteht keine, mit Hinweis. Rückgängig löscht die Kopie (nur wenn sie unverändert ist) und wählt wieder das Original.
 - **Umbenennen** (F2), bei mehreren Dateien mit Muster. Direkt nach einem Klick auf einen Ordner oder ohne ausgewählte Datei gilt F2 für den Ordner (`RenameByKey`, wie Entf über `clickedFolder`), nie für den obersten.
-- **Rückgängig** statt Bestätigungsdialogen (Ausnahmen: „Alles in den Hauptordner“ und `__ToDelete` löschen), für die laufende Sitzung.
+- **Rückgängig** statt Bestätigungsdialogen (Ausnahmen: „Alles in den Hauptordner“, `__ToDelete` löschen und Favoriten löschen), für die laufende Sitzung.
 - **Falsche Endung:** Hat ein Foto keine Vorschau, am Inhalt das echte Format erkennen und rechts einen Button zum Ändern der Endung anbieten. Nichts wird umgewandelt.
 
 ### 2.10 Videos
@@ -153,7 +158,13 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 - F1 öffnet die Hilfe (`HelpDialog`, nicht modal, neben dem Programm benutzbar): links Kapitel zum Anklicken, nach Aufgaben gruppiert (Erste Schritte, Ansehen und finden, Ordner, Bilder sortieren, Bilder bearbeiten, Aufräumen, Probleme lösen), ohne Scrollen sichtbar, rechts der ganze Text. F1 und Esc schließen sie.
 - Der Text steht in `src/Help.txt`. Bei jeder Änderung mitpflegen und **kompakt** halten, Einzelheiten gehören in `README.md`.
 
-### 2.12 Start
+### 2.12 Einstellungen
+
+- Zahnrad oben rechts (`SettingsDialog`): die komplette Tastaturbelegung mit erster und zweiter Taste, änderbar, „Auf Standard zurücksetzen“. Erst „Speichern“ übernimmt. Eine schon belegte Taste wechselt zur neuen Funktion, mit Hinweis. Fest ist nur Esc.
+- Gespeichert wird nur, was vom Standard abweicht, in `data/preferences.json` (`Preferences`). Ohne Abweichung gibt es die Datei nicht. Neue Einstellungen kommen als weiteres optionales Feld dazu. `settings.json` bleibt für das, was sich das Programm selbst merkt.
+- Alle Hinweise im Programm nennen die aktuellen Tasten.
+
+### 2.13 Start
 
 - Das Fenster muss beim ersten Start sichtbar vorn liegen.
 - Es läuft nur ein Fenster. Ein zweiter Start holt das offene nach vorn.
@@ -180,6 +191,12 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 - `mainFolder`: oberster Ordner im Baum. `BaseFolder`: vom Nutzer markierter Hauptordner oder `null`. `folder`: angezeigter Ordner. `home`: Besitzer der Zifferntasten (`HomeOf`).
 - Nummern stehen in `Target.Number` und werden in `Settings.Place` vergeben.
 - `OriginalSource` von Mausereignissen kann ein `Run` sein. Immer `NodeAt()` benutzen.
+
+### 3.3.1 Tasten
+
+- `KeyMap` kennt alle Befehle (`Commands`) mit Standardtasten. `HandleKey` sucht zur gedrückten Taste den Befehl und ruft `Do` mit dessen **Standardtaste** auf. Der Code in `Do` und `PickedKey` arbeitet also immer mit Standardtasten.
+- **Neue Taste:** Zeile in `KeyMap` und Fall in `Do`.
+- Texte im Programm nennen die Standardtaste („Strg+Z“, „H drücken“). `KeyMap.InText` setzt die aktuelle ein: automatisch in `Tip`, `ShowToast`, `ConfirmDialog`, Hilfe und in Tooltips aus `MainWindow.xaml`. Menüs nehmen `KeyMap.Current.Label`. Text in „…“ bleibt, wie er ist.
 
 ### 3.4 Videos
 
@@ -237,26 +254,28 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | `src/Core/FileType.cs` | echtes Format am Inhalt erkennen |
 | `src/Core/Favorites.cs` | Kopien in `_BestOf` erkennen (Datum plus Größe oder Name) |
 | `src/Core/PhotoItem.cs`, `FolderNode.cs` | Listeneintrag mit Thumbnail-Lader, Ordnerbaum |
-| `src/Core/Settings.cs` | Einstellungen, Zifferntasten |
+| `src/Core/Settings.cs` | was sich das Programm merkt, Zifferntasten |
+| `src/Core/KeyMap.cs`, `Preferences.cs` | Tastaturbelegung, Einstellungen des Nutzers |
+| `src/Core/DeletedFiles.cs` | Herkunft gelöschter Dateien aus dem Log |
 | `src/Core/ShellInterop.cs` | Windows-Shell und Fenster |
 | `src/Controls/`, `src/Dialogs/` | Raster, Zoom-Bild, Tooltip, Dialoge |
-| `data/` | `settings.json`, `views.txt`, `doublets.txt`, `Logs/` (nicht in Git) |
+| `data/` | `settings.json`, `preferences.json`, `views.txt`, `doublets.txt`, `Logs/` (nicht in Git) |
 
 ### 3.9 Wo was steht (`MainWindow.xaml.cs`, Methoden zum Suchen)
 
 | Thema | Einstieg |
 |---|---|
-| Tasten | `HandleKey`, `KeysBeside` (Kürzel im Kontextmenü) |
+| Tasten | `HandleKey`, `Do`, `ShowKeyHints`, `OnSettings`, `KeysBeside` (Kürzel im Kontextmenü) |
 | Ordner öffnen, laden, wechseln | `OpenRoot`, `LoadFolder`, `OpenFolder`, `ShowFolder`, `StepFolder` |
 | Baum: Aufbau, Zahlen, Maus, Menü | `OpenTree`, `SyncTree`, `UpdateCounts`, `OnTreeMouseDown`, `OnTreeDrop`, `OnTreeMenu` |
 | Zifferntasten | `CanHaveKey`, `AssignKey`, `HomeOf`, `RefreshTargets`, `ShowKeys` |
 | Mehrere Ordner | `PickFolder`, `PickRange`, `PickedKey`, `ChangePicked` |
 | Markierungen | `MarkBase`, `MarkReference`, `ToggleDone`, `ReopenFolders` |
 | Ordner ändern | `AddTarget`, `NewFolderIn`, `RenameFolder`, `DissolveFolder`, `DeleteFolder`, `DeleteForever` |
-| Dateien ändern | `Run`, `Finish`, `MoveItems`, `DeleteSelection`, `UndoLast`, `ToggleFavorite` |
+| Dateien ändern | `Run`, `Finish`, `MoveItems`, `DeleteSelection`, `RestoreSelected`, `UndoLast`, `ToggleFavorite` |
 | Funktionen links | `UpdateTidy`, `UpdateSearchButtons` (an/aus), `TidyIn`, `FixVideosIn`, `SortUneditedIn`, `CleanUpRaw`, `SearchDuplicates`, `SearchReference`, `Initialize`, `OnFinalize`, `OnGroupSimilar`, `OnGroupDate`, `OnSplitForeign` |
 | Bereiche links auf/zu | `OnSection`, `Fold`, `FoldTree`, `ArrangeSections` |
-| Raster, Filter, Auswahl | `ApplyView`, `AfterSelection`, `SelectIndex`, `StartBand`, `ZoomGrid` |
+| Raster, Filter, Auswahl | `ApplyView`, `Filtered`, `AfterSelection`, `SelectIndex`, `StartBand`, `ZoomGrid` |
 | Vorschau, Einzelbild, Video | `UpdatePreview`, `OnView`, `StartVideo`, `OnVideoClick`, `SetFullscreen` |
 | Drehen, Ausrichten, Hilfe | `RotateSelected`, `StraightenSelected`, `ShowHelp` |
 | Meldungen | `ShowToast` |

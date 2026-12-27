@@ -15,11 +15,12 @@ namespace PhotoSorter.Controls
         /// <summary>Every line is a paragraph.</summary>
         public string Text { get { return text; } set { text = value; Build(); } }
 
-        void Build()
+        /// <summary>Again after the user changed keys: the text names them.</summary>
+        public void Build()
         {
             Children.Clear();
             if (!string.IsNullOrEmpty(title)) Add(title, "TipTitle");
-            foreach (string line in (text ?? "").Split('\n')) if (line.Trim().Length > 0) Add(line.Trim(), "TipText");
+            foreach (string line in (Core.KeyMap.Current.InText(text) ?? "").Split('\n')) if (line.Trim().Length > 0) Add(line.Trim(), "TipText");
         }
 
         void Add(string line, string style)

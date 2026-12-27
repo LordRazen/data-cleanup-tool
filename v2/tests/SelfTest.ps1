@@ -263,16 +263,24 @@ try {
     function Get-Node($Name) { $w.FindName('Tree').Items[0].Loaded() | Where-Object { $_.Name -eq $Name } | Select-Object -First 1 }
     function Get-Visual($Node) { $v = New-Object Windows.Controls.TextBlock; $v.DataContext = $Node; $v }
     $tree = $w.FindName('Tree'); $strip = $w.FindName('Strip'); $shift = [Windows.Input.ModifierKeys]::Shift
-    function Push-Folder($Name) {
+    function Push-Folder($Name, $Clicks = 1) {
+        # The program reads the real keyboard: someone typing meanwhile would make this a click with Ctrl.
+        Wait-For { [Windows.Input.Keyboard]::Modifiers -eq $none }
         $visual = Get-Visual (Get-Node $Name)
         foreach ($step in 'Down', 'Up') {
             $m = New-Object Windows.Input.MouseButtonEventArgs ([Windows.Input.InputManager]::Current.PrimaryMouseDevice), 0, 'Left'
+            [Windows.Input.MouseButtonEventArgs].GetField('_count', [Reflection.BindingFlags]'NonPublic,Instance').SetValue($m, $Clicks)
             $m.RoutedEvent = [Windows.UIElement]::"PreviewMouseLeftButton${step}Event"; $m.Source = $visual; Invoke-Handler "OnTreeMouse$step" $tree $m
         }
     }
     function Confirm-Delete($Path, $Button) { $script:asked = ''; $ct = New-Object Windows.Threading.DispatcherTimer; $ct.Interval = [TimeSpan]::FromMilliseconds(30)
         $ct.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.ConfirmDialog] -and $_.IsLoaded } | Select-Object -First 1; if ($d) { $ct.Stop(); $script:asked = "$($d.FindName('Yes').Content)/$($d.FindName('No').Content)/$($d.FindName('No').IsDefault)"; Save-Shot $d '44-delete-forever.png'; $d.FindName($Button).RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); if ($Button -eq 'No') { $d.Close() } } })
         $ct.Start(); $w.DeleteFolder($Path); Wait-Ui 300; $ct.Stop() }
+    # Answers the question for favourites. $fav.Text stays empty if nothing was asked.
+    $fav = @{ Text = '' }
+    function Use-FavoriteQuestion($Button, [scriptblock]$Do) { $fav.Text = ''; $qt = New-Object Windows.Threading.DispatcherTimer; $qt.Interval = [TimeSpan]::FromMilliseconds(30)
+        $qt.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.ConfirmDialog] -and $_.IsLoaded } | Select-Object -First 1; if ($d) { $qt.Stop(); $fav.Text = "$($d.FindName('Heading').Text) $($d.FindName('Explanation').Text)"; $fav.Chosen = $d.FindName('Yes').IsDefault -and -not $d.FindName('No').IsDefault -and $d.FindName('No').IsCancel -and [Windows.Input.FocusManager]::GetFocusedElement($d) -eq $d.FindName('Yes'); Save-Shot $d '45-delete-favourite.png'; if ($Button -eq 'No') { $d.Close() } else { $d.FindName('Yes').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } } })
+        $qt.Start(); & $Do; Wait-Ui 200; $qt.Stop() }
     $state = @{ Ok = $null }
     function Use-Dialog([string]$Text, [scriptblock]$Open) {
         $state.Ok = $null
@@ -335,6 +343,24 @@ try {
     Assert-That 'Star copies exactly this picture, original stays' ((Get-FileHash (Join-Path $best 'IMG_0006.jpg')).Hash -eq $sixHash -and (Test-Path $six) -and (Get-Count $best) -eq 1 -and $grid.Items.Count -eq 40)
     Assert-That 'Only the original of the copy has a filled star' (@($grid.Items | Where-Object { $_.IsFavorite }).Count -eq 1 -and $grid.SelectedItem.Name -eq 'IMG_0001.jpg')
     Save-Shot $w '8-star.png'
+    # favourites filter
+    $ft = $w.FindName('FavoritesToggle'); $ft.IsChecked = $true; Wait-Ui 200
+    Assert-That 'Favourites filter shows only starred files' ($grid.Items.Count -eq 1 -and $grid.Items[0].Name -eq 'IMG_0006.jpg')
+    Wait-For { (Get-Node 'Fotos').CountText -eq ' (1)' }; Assert-That 'Favourites filter counts favourites per folder, highlighted' ((Get-Node 'Fotos').CountText -eq ' (1)' -and (Get-Node 'Fotos').HasHits -and (Get-Node '_BestOf').CountText -eq ' (1)' -and (Get-Node 'Familie').CountText -eq ' (0)' -and -not (Get-Node 'Familie').HasHits); Save-Shot $w '8-star-filter.png'
+    $w.FindName('Search').Text = '0007'; Wait-For { (Get-Node 'Fotos').CountText -eq ' (0)' }; Assert-That 'Search and favourites filter count together' ((Get-Node 'Fotos').CountText -eq ' (0)' -and $grid.Items.Count -eq 0); $w.FindName('Search').Text = ''; Wait-For { (Get-Node 'Fotos').CountText -eq ' (1)' }
+    $w.FindName('FilterVideos').IsChecked = $true; Wait-Ui 100; Assert-That 'Favourites filter works together with the type filter' ($grid.Items.Count -eq 0); $w.FindName('FilterAll').IsChecked = $true; Wait-Ui 100
+    # the opposite: everything without a star
+    $nt = $w.FindName('OthersToggle'); $nt.IsChecked = $true; Wait-For { (Get-Node 'Fotos').CountText -eq ' (39)' }
+    Assert-That 'Filter for files that are no favourites, also in the tree' (-not $ft.IsChecked -and $grid.Items.Count -eq 39 -and @($grid.Items | Where-Object IsFavorite).Count -eq 0 -and (Get-Node 'Fotos').CountText -eq ' (39)' -and (Get-Node 'Fotos').HasHits -and (Get-Node '_BestOf').CountText -eq ' (0)'); Save-Shot $w '8-no-star-filter.png'
+    $w.SelectIndex(0); [void]$w.HandleKey('Insert', $none); Wait-For { $grid.Items.Count -eq 38 }; Assert-That 'Insert works like B: a new star takes the picture out of this view, the next one is selected' ($grid.Items.Count -eq 38 -and $grid.SelectedItem.Name -eq 'IMG_0002.jpg')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 39 }; $ft.IsChecked = $true; Wait-Ui 200; Assert-That 'Only one star filter at a time' (-not $nt.IsChecked -and $grid.Items.Count -eq 1)
+    [void]$w.HandleKey('B', $none); Wait-For { $grid.Items.Count -eq 0 }
+    Wait-For { (Get-Node 'Fotos').CountText -eq ' (0)' }; Assert-That 'The number follows the star' ((Get-Node 'Fotos').CountText -eq ' (0)' -and -not (Get-Node 'Fotos').HasHits)
+    Assert-That 'Without its star a picture leaves the filtered view' ($grid.Items.Count -eq 0 -and (Test-Path $six) -and $w.FindName('EmptyText').Text -like '*keine Favoriten*')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 1 }; Assert-That 'Undo brings it back into the filtered view' ($grid.Items.Count -eq 1 -and $grid.Items[0].IsFavorite)
+    (Get-Node 'Handy').IsSelected = $true; Wait-For { $grid.Items.Count -eq 0 }; Assert-That 'Favourites filter stays on in the next folder' ($ft.IsChecked -and $grid.Items.Count -eq 0)
+    $w.FindName('Tree').Items[0].IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }; $ft.IsChecked = $false; Wait-Ui 200; $w.SelectIndex(0); Wait-Ui 100
+    Wait-For { (Get-Node 'Fotos').CountText -eq ' (40)' }; Assert-That 'Favourites filter off shows everything again' ($grid.Items.Count -eq 40 -and (Get-Node 'Fotos').CountText -eq ' (40)' -and -not (Get-Node 'Fotos').HasHits)
     $w.FindName('ViewSingle').IsChecked = $true; Wait-Ui 300
     1..2 | ForEach-Object { [void]$w.HandleKey('B', $none) }; Wait-For { $grid.SelectedItem.IsFavorite }
     Assert-That 'Pressing F twice quickly makes one copy' ((Get-Count $best) -eq 2 -and $grid.SelectedItem.Name -eq 'IMG_0001.jpg')
@@ -349,19 +375,26 @@ try {
     $fv = Join-Path $root 'favdel'; New-Item -ItemType Directory "$fv\Sub" | Out-Null; 1..3 | ForEach-Object { New-Picture "$fv\f$_.jpg" 300 200 $_; (Get-Item "$fv\f$_.jpg").LastWriteTime = [DateTime]"2021-01-0$_" }; New-Picture "$fv\Sub\s.jpg" 300 200 9; (Get-Item "$fv\Sub\s.jpg").LastWriteTime = [DateTime]'2021-02-01'; Copy-Item "$fv\f3.jpg" "$fv\f3b.jpg"
     function Get-Fv { (Get-ChildItem $fv -Recurse -File | ForEach-Object { $_.FullName.Substring($fv.Length + 1) } | Sort-Object) -join ',' }
     $w.OpenRoot($fv); Wait-For { $grid.Items.Count -eq 4 }; $grid.SelectAll(); [void]$grid.SelectedItems.Remove($grid.Items[3]); [void]$w.HandleKey('B', $none); Wait-For { @($grid.Items | Where-Object IsFavorite).Count -eq 4 }; $fvAll = Get-Fv; $copyHash = (Get-FileHash "$fv\_BestOf\f1.jpg").Hash
-    $w.SelectIndex(0); [void]$w.HandleKey('Delete', $none); Wait-For { (Test-Path "$fv\__ToDelete\f1.jpg") -and -not (Test-Path "$fv\_BestOf\f1.jpg") }; Wait-Ui 200
+    $w.SelectIndex(0); Use-FavoriteQuestion 'No' { [void]$w.HandleKey('Delete', $none) }; Assert-That "Deleting a favourite asks, cancel keeps everything: $($fav.Text)" ($fav.Text -like 'Favorit l*f1.jpg*' -and $fav.Chosen -and (Get-Fv) -eq $fvAll -and $grid.Items.Count -eq 4)
+    $grid.SelectAll(); Use-FavoriteQuestion 'No' { [void]$w.HandleKey('Delete', $none) }; Assert-That "Deleting several favourites asks once: $($fav.Text)" ($fav.Text -like '4 Favoriten*' -and (Get-Fv) -eq $fvAll)
+    $w.SelectIndex(0); Use-FavoriteQuestion 'Yes' { [void]$w.HandleKey('Delete', $none) }; Wait-For { (Test-Path "$fv\__ToDelete\f1.jpg") -and -not (Test-Path "$fv\_BestOf\f1.jpg") }; Wait-Ui 200
     Assert-That "Deleting a favourite: original to __ToDelete, copy is gone: $(Get-Fv)" ((Get-Fv) -eq '__ToDelete\f1.jpg,_BestOf\f2.jpg,_BestOf\f3.jpg,f2.jpg,f3.jpg,f3b.jpg,Sub\s.jpg' -and $w.FindName('ToastText').Text -like '*Favorit entfernt')
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Fv) -eq $fvAll }; Wait-Ui 200; Assert-That 'One undo brings original, copy and star back' ((Get-Fv) -eq $fvAll -and (Get-FileHash "$fv\_BestOf\f1.jpg").Hash -eq $copyHash -and $grid.Items[0].IsFavorite)
-    $w.SelectIndex(3); [void]$w.HandleKey('Delete', $none); Wait-For { Test-Path "$fv\__ToDelete\f3b.jpg" }; Wait-Ui 200; Assert-That 'The same picture beside it keeps its star' ((Test-Path "$fv\_BestOf\f3.jpg") -and $grid.Items[2].IsFavorite); [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 4 }
+    $w.SelectIndex(3); Use-FavoriteQuestion 'Yes' { [void]$w.HandleKey('Delete', $none) }; Wait-For { Test-Path "$fv\__ToDelete\f3b.jpg" }; Wait-Ui 200; Assert-That 'The same picture beside it keeps its star' ((Test-Path "$fv\_BestOf\f3.jpg") -and $grid.Items[2].IsFavorite); [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 4 }
     $fb = [IO.File]::ReadAllBytes("$fv\_BestOf\f2.jpg"); $fb[$fb.Length - 3] = $fb[$fb.Length - 3] -bxor 1; [IO.File]::WriteAllBytes("$fv\_BestOf\f2.jpg", $fb); (Get-Item "$fv\_BestOf\f2.jpg").LastWriteTime = [DateTime]'2021-01-02'
-    $w.SelectIndex(1); [void]$w.HandleKey('Delete', $none); Wait-For { Test-Path "$fv\__ToDelete\f2_2.jpg" }; Wait-Ui 200; Assert-That 'An edited copy is not lost, it goes to __ToDelete' ((Test-Path "$fv\__ToDelete\f2_2.jpg") -and (Test-Path "$fv\__ToDelete\f2.jpg") -and -not (Test-Path "$fv\_BestOf\f2.jpg")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Fv) -eq $fvAll }
-    (Get-Node 'Sub').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }; [void]$w.HandleKey('B', $none); Wait-For { Test-Path "$fv\_BestOf\s.jpg" }; Wait-Ui 200; $w.DeleteFolder("$fv\Sub"); Wait-For { (Test-Path "$fv\__ToDelete\Sub\s.jpg") -and -not (Test-Path "$fv\_BestOf\s.jpg") }; Wait-Ui 300
+    $w.SelectIndex(1); Use-FavoriteQuestion 'Yes' { [void]$w.HandleKey('Delete', $none) }; Wait-For { Test-Path "$fv\__ToDelete\f2_2.jpg" }; Wait-Ui 200; Assert-That 'An edited copy is not lost, it goes to __ToDelete' ((Test-Path "$fv\__ToDelete\f2_2.jpg") -and (Test-Path "$fv\__ToDelete\f2.jpg") -and -not (Test-Path "$fv\_BestOf\f2.jpg")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Fv) -eq $fvAll }
+    (Get-Node 'Sub').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }; [void]$w.HandleKey('B', $none); Wait-For { Test-Path "$fv\_BestOf\s.jpg" }; Wait-Ui 200; Use-FavoriteQuestion 'No' { $w.DeleteFolder("$fv\Sub") }; Assert-That "Deleting a folder with a favourite asks: $($fav.Text)" ($fav.Text -like '*Sub*1 Favorit.*' -and (Test-Path "$fv\Sub\s.jpg")); Use-FavoriteQuestion 'Yes' { $w.DeleteFolder("$fv\Sub") }; Wait-For { (Test-Path "$fv\__ToDelete\Sub\s.jpg") -and -not (Test-Path "$fv\_BestOf\s.jpg") }; Wait-Ui 300
     Assert-That 'Deleting a folder removes the copies of its favourites' ((Test-Path "$fv\__ToDelete\Sub\s.jpg") -and -not (Test-Path "$fv\_BestOf\s.jpg") -and (Test-Path "$fv\_BestOf\f1.jpg")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Test-Path "$fv\Sub\s.jpg") -and (Test-Path "$fv\_BestOf\s.jpg") }; Assert-That 'Undo of the folder brings the copy back' ((Test-Path "$fv\Sub\s.jpg") -and (Test-Path "$fv\_BestOf\s.jpg"))
     # deleted for good: undo has nothing to copy from and must not complain
     $fo = [PhotoSorter.Core.Operation]::new(); $fs1 = [PhotoSorter.Core.Step]::new(); $fs1.From = "$fv\q.jpg"; $fs1.To = "$fv\__ToDelete\q.jpg"; $fs2 = [PhotoSorter.Core.Step]::new(); $fs2.From = "$fv\__ToDelete\q.jpg"; $fs2.To = "$fv\_BestOf\q.jpg"; $fs2.IsCopyRemoved = $true; $fo.Steps.Add($fs1); $fo.Steps.Add($fs2)
     $ops::Forget([PhotoSorter.Core.Operation[]]@($fo), "$fv\__ToDelete"); Assert-That 'Steps of favourites deleted for good are forgotten' ($fo.Steps.Count -eq 0)
     1..2 | ForEach-Object { [void]$w.HandleKey('Z', $ctrl) }; Wait-For { @(Get-ChildItem "$fv\_BestOf").Count -eq 1 }; Assert-That "Undoing the stars keeps only the edited copy" (((Get-ChildItem "$fv\_BestOf").Name -join ",") -eq "f2.jpg")
+    # in _BestOf: the delete key asks, the star does not; without a star nothing asks
+    (Get-Node '_BestOf').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 -and $grid.Items[0].FilePath -like '*_BestOf*' }; Use-FavoriteQuestion 'No' { [void]$w.HandleKey('Delete', $none) }; $askedBest = $fav.Text
+    Use-FavoriteQuestion 'No' { [void]$w.HandleKey('B', $none) }; Wait-For { $grid.Items.Count -eq 0 }; Assert-That "In _BestOf the delete key asks, the star does not: $askedBest" ($askedBest -like '*Das Original bleibt*' -and $fav.Text -eq '' -and $grid.Items.Count -eq 0)
+    (Get-Node 'favdel').IsSelected = $true; Wait-For { $grid.Items.Count -eq 4 }; $w.SelectIndex(0); Use-FavoriteQuestion 'No' { [void]$w.HandleKey('Delete', $none) }; Wait-For { $grid.Items.Count -eq 3 }; Assert-That 'Other files are deleted without a question' ($fav.Text -eq '' -and (Test-Path "$fv\__ToDelete\f1.jpg"))
     $w.OpenRoot($photos); Wait-For { $grid.Items.Count -eq 40 }; $w.SelectIndex(0); Wait-Ui 300
+    1..2 | ForEach-Object { [void]$w.GetType().GetField('history', $flags).GetValue($w).Pop() }
 
     # from a subfolder: _BestOf still belongs to the top folder; same name as another favourite
     New-Picture (Join-Path $photos 'Handy\IMG_0006.jpg') 300 200 99; $bestBefore = Get-Count $best; $copy = Join-Path $best 'IMG_0006.jpg'; $clash = Test-Path $copy; if ($clash) { $copy = Join-Path $best 'IMG_0006_2.jpg' }
@@ -495,6 +528,10 @@ try {
     $w.OpenRoot($dlgDir); $w.OpenRoot($many); Wait-For { Get-Node 'x3' }
     Assert-That 'The whole tree is open from the start' ((Get-Node 'x3') -and (Get-Node 'Tag').IsExpanded -and (Get-Node 'x2').IsExpanded)
     (Get-Node 'Tag').IsExpanded = $false; [void]$w.HandleKey('F5', $none); Wait-Ui 300; Assert-That 'A folder closed by the user stays closed' (-not (Get-Node 'Tag').IsExpanded)
+    # a double click opens and closes a folder, a single one leaves it as it is
+    Push-Folder 'Tag'; $one = (Get-Node 'Tag').IsExpanded; Push-Folder 'Tag' 2; Wait-Ui 200; $two = (Get-Node 'Tag').IsExpanded; Push-Folder 'Tag'; $three = (Get-Node 'Tag').IsExpanded; Push-Folder 'Tag' 2; Wait-Ui 200
+    Assert-That 'A double click opens and closes a folder' (-not $one -and $two -and $three -and -not (Get-Node 'Tag').IsExpanded -and (Get-Node 'Tag').IsSelected)
+    Push-Folder 'Blatt' 2; Assert-That 'A double click on a folder without subfolders only shows it' (-not (Get-Node 'Blatt').IsExpanded -and (Get-Node 'Blatt').IsSelected)
     (Get-Node 'Blatt').IsSelected = $true; Wait-For { $grid.Items.Count -eq 3 }; $grid.UnselectAll(); $grid.SelectedIndex = 0
     Use-Dialog 'Daneben' { [void]$w.HandleKey('N', $none) }; Assert-That 'New folder is made inside the open one' ((Test-Path (Join-Path $many 'Blatt\Daneben')) -and -not (Test-Path (Join-Path $many 'Daneben')))
     $grid.SelectAll(); Use-Dialog 'Drin' { [void]$w.HandleKey('N', $none) }; Wait-For { @(Get-ChildItem (Join-Path $many 'Blatt\Drin') -File -EA SilentlyContinue).Count -eq 3 }
@@ -641,7 +678,7 @@ try {
     Assert-That 'Delete, star and videos go into the marked folder' ((Test-Path (Join-Path $rs '__ToDelete\1.jpg')) -and (Test-Path (Join-Path $rs '_BestOf\2.jpg')) -and (Test-Path (Join-Path $rs '_Videos\v.mp4')) -and $grid.Items[0].IsFavorite -and @(Get-ChildItem $mb -Directory).Count -eq 2 -and @(Get-ChildItem (Join-Path $rs 'Tag1') -Directory).Count -eq 0)
     (Get-Node 'Andere').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }; [void]$w.HandleKey('D2', $none); Wait-For { Test-Path (Join-Path $rs 'Tag2\o.jpg') }
     Assert-That 'Keys work from a folder outside' (Test-Path (Join-Path $rs 'Tag2\o.jpg'))
-    $w.DeleteFolder($rs); Wait-For { Test-Path (Join-Path $mb '__ToDelete\Reise\Tag2\o.jpg') }; Wait-Ui 200
+    Use-FavoriteQuestion 'Yes' { $w.DeleteFolder($rs) }; Wait-For { Test-Path (Join-Path $mb '__ToDelete\Reise\Tag2\o.jpg') }; Wait-Ui 200
     Assert-That 'Deleting the marked folder uses the top' ((Test-Path (Join-Path $mb '__ToDelete\Reise\Tag2\o.jpg')) -and -not (Test-Path $rs))
     [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path $rs }; Wait-Ui 300; (Get-Node 'Reise').IsExpanded = $true; Wait-Ui 200
     Assert-That 'Undo brings mark and keys back' ((Get-Node 'Reise').IsBase -and (Get-Node 'Tag1').Key -eq '1' -and (Get-Node 'Tag2').Key -eq '2')
@@ -667,6 +704,33 @@ try {
     $w.FindName('FilterVideos').IsChecked = $true; Wait-For { (Get-Node 'tief').CountText -eq ' (1)' }; Assert-That 'Search respects the type filter' ((Get-Node 'tief').CountText -eq ' (1)' -and (Get-Node 'search').CountText -eq ' (0)'); $w.FindName('FilterAll').IsChecked = $true
     (Get-Node 'tief').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; Assert-That 'Search stays when changing the folder' ($grid.Items.Count -eq 2 -and $box2.Text -eq 'hund')
     $box2.Text = ''; Wait-For { (Get-Node 'search').CountText -eq ' (2)' }; Assert-That 'Without search all files count again' ((Get-Node 'search').CountText -eq ' (2)' -and (Get-Node 'Sued').CountText -eq ' (1)' -and -not (Get-Node 'Nord').HasHits)
+
+    # settings: every key can be changed, only changes are written
+    $prefs = Join-Path $root 'data\preferences.json'; $shiftKey = [Windows.Input.ModifierKeys]::Shift; $dlgKeys = @{}
+    function Use-Settings([scriptblock]$Do, $Button = 'Ok') { $dlgKeys.Error = 'not opened'; $kt = New-Object Windows.Threading.DispatcherTimer; $kt.Interval = [TimeSpan]::FromMilliseconds(30)
+        $kt.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.SettingsDialog] -and $_.IsLoaded } | Select-Object -First 1; if ($d) { $kt.Stop(); $dlgKeys.Error = ''; try { & $Do $d } catch { $dlgKeys.Error = "$_" }; if ($Button) { $d.FindName($Button).RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } else { $d.Close() } } })
+        $kt.Start(); $w.FindName('SettingsButton').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 200; $kt.Stop() }
+    function Set-Key($D, $Id, $Slot, $Key, $Mod = $none) { $D.Wait($Id, $Slot); $D.Press($Key, $Mod); $D.FindName('Message').Text }
+    $map = { [PhotoSorter.Core.KeyMap]::Current }
+    Use-Settings { param($d) $dlgKeys.Rows = $d.FindName('Rows').Children.Count; $dlgKeys.Reset = $d.FindName('ResetButton').IsEnabled }
+    Assert-That "Settings list all keys, without a change there is no file $($dlgKeys.Error)" ($dlgKeys.Rows -eq [PhotoSorter.Core.KeyMap]::Commands.Count + 6 -and -not $dlgKeys.Reset -and -not (Test-Path $prefs))
+    Use-Settings { param($d) [void](Set-Key $d 'Rename' 0 'Q') } $null; Assert-That 'Settings: cancel changes nothing' ((& $map).Label('Rename') -eq 'F2' -and -not (Test-Path $prefs))
+    Use-Settings { param($d)
+        $dlgKeys.Alt = Set-Key $d 'Rename' 1 'Q' 'Alt'; $dlgKeys.Fixed = Set-Key $d 'Rename' 1 'Up' 'Shift'; $d.Press('Escape', $none); $dlgKeys.Esc = $d.Map.KeyAt('Rename', 1).IsEmpty
+        $dlgKeys.Loser = Set-Key $d 'Search' 1 'F2'; [void](Set-Key $d 'MarkBase' 0 'Q'); [void](Set-Key $d 'Right' 0 'D' 'Control'); [void](Set-Key $d 'Digit3' 1 'OemComma'); $d.Remove('Favorite', 0); $d.UpdateLayout(); Save-Shot $d '70-settings.png' }
+    Assert-That "Keys that are not possible are refused: $($dlgKeys.Alt) $($dlgKeys.Fixed) $($dlgKeys.Error)" ($dlgKeys.Alt -like '*Alt*' -and $dlgKeys.Fixed -like '*Zeile hoch*' -and $dlgKeys.Esc)
+    Assert-That "A key in use moves to its new command: $($dlgKeys.Loser)" ($dlgKeys.Loser -like '*Umbenennen*entfernt*' -and (& $map).Label('Rename') -eq '' -and (& $map).KeyAt('Search', 1).Label -eq 'F2')
+    $json = Get-Content $prefs -Raw | ConvertFrom-Json; Assert-That "Only changed keys are in the file: $(($json.Keys.PSObject.Properties.Name) -join ',')" ((($json.Keys.PSObject.Properties.Name | Sort-Object) -join ',') -eq 'Digit3,Favorite,MarkBase,Rename,Right,Search' -and ($json.Keys.MarkBase -join ',') -eq 'Q' -and @($json.Keys.Rename).Count -eq 0 -and ($json.Keys.Favorite -join ',') -eq 'Insert')
+    (Get-Node 'Nord').IsSelected = $true; Wait-Ui 300; [void]$w.HandleKey('H', $none); Wait-Ui 100; $old = (Get-Node 'Nord').IsBase; [void]$w.HandleKey('Q', $none); Wait-For { (Get-Node 'Nord').IsBase }
+    Assert-That 'The new key works, the old one does not, the tree shows the new one' (-not $old -and (Get-Node 'Nord').IsBase -and (Get-Node 'Nord').Key -eq 'Q'); [void]$w.HandleKey('H', $shiftKey); Wait-Ui 100; [void]$w.HandleKey('Q', $none); Wait-For { -not (Get-Node 'Nord').IsBase }
+    (Get-Node 'tief').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; $w.SelectIndex(0); $dead = $w.HandleKey('Right', $none); $still = $grid.SelectedIndex; [void]$w.HandleKey('D', $ctrl); Assert-That 'A key with Ctrl moves on, the arrow does nothing any more' ($dead -and $still -eq 0 -and $grid.SelectedIndex -eq 1)
+    Assert-That "Hints name the new keys: $($w.FindName('BaseHint').Text) $($w.FindName('RenameButton').ToolTip)" ($w.FindName('BaseHint').Text -like '*anklicken und Q dr*' -and $w.FindName('RenameButton').ToolTip -eq 'Umbenennen (nicht belegt)' -and $w.Resources['StarTip'] -like '*(Einfg)' -and $w.FindName('NextButton').ToolTip -like '*Strg+D*')
+    $loaded = New-Object PhotoSorter.Core.KeyMap (, [PhotoSorter.Core.Preferences]::Load().Keys); Assert-That 'Changed keys are loaded again' (($loaded.Changes().Keys -join ',') -eq ((& $map).Changes().Keys -join ',') -and $loaded.Label('Right') -eq 'Strg+D')
+    Use-Settings { param($d) $dlgKeys.Can = $d.FindName('ResetButton').IsEnabled; $d.FindName('ResetButton').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
+    Assert-That 'Reset to default: all keys are back, the file is gone' ($dlgKeys.Can -and -not (& $map).HasChanges -and -not (Test-Path $prefs) -and $w.FindName('RenameButton').ToolTip -eq 'Umbenennen (F2)' -and $w.FindName('BaseHint').Text -like '*und H dr*')
+    [IO.File]::WriteAllText($prefs, '{"Keys":{"Rename":["Quatsch","F7"],"Neues":["K"],"Done":["B"]}}'); $odd = New-Object PhotoSorter.Core.KeyMap (, [PhotoSorter.Core.Preferences]::Load().Keys); Remove-Item $prefs
+    Assert-That 'File edited by hand: nonsense is skipped, unknown entries stay, no key is there twice' ($odd.Label('Rename') -eq 'F7' -and $odd.Changes()['Neues'][0] -eq 'K' -and $odd.Label('Done') -eq 'B' -and $odd.Label('Favorite') -eq 'Einfg')
+    $w.FindName('Tree').Items[0].IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 -and (Get-Node 'search').IsSelected }
 
     # folders changed outside the program
     New-Item -ItemType Directory "$se\Neu\Innen" -Force | Out-Null; [IO.File]::WriteAllText("$se\Neu\a.jpg", 'x'); Wait-For { (Get-Node 'Innen') -and (Get-Node 'Neu').CountText -eq ' (1)' }
@@ -967,6 +1031,21 @@ try {
     [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 9 }; Assert-That 'Undo duplicates, also into subfolders, both new folders are gone' (-not (Test-Path "$dup\__ToDelete") -and @(Get-ChildItem $dup -File).Count -eq 9 -and $grid.Items.Count -eq 9 -and (Test-Path "$dup\Unter\gleich.jpg") -and (Test-Path "$dup\Unter\t1.txt"))
     & $pressFind; $w.GetType().GetMethod('CancelSearch', $flags).Invoke($w, $null); Wait-Ui 500; Assert-That 'Cancelled duplicate search moves nothing' (@(Get-ChildItem $dup -File).Count -eq 9 -and $find.IsEnabled)
 
+    # restore from __ToDelete: the log tells where a file was, also after renaming, a moved folder and a restart
+    $rf = Join-Path $root 'restore'; New-Item -ItemType Directory "$rf\A", "$rf\B\Tief", "$rf\Weg" | Out-Null; 'A\1.txt', 'A\2.txt', 'B\Tief\3.txt', 'Weg\4.txt', 'fremd.txt' | ForEach-Object { [IO.File]::WriteAllText("$rf\$_", $_) }
+    function Get-Rf { (Get-ChildItem $rf -Recurse -File | ForEach-Object { $_.FullName.Substring($rf.Length + 1) } | Sort-Object) -join ',' }
+    $ops = [PhotoSorter.Core.FileOps]; $trash = "$rf\__ToDelete"; [void]$ops::MoveTo([string[]]@("$rf\A\1.txt"), $trash, 'x'); [void]$ops::MoveTo([string[]]@("$rf\A\2.txt"), $trash, 'x'); [void]$ops::Rename([string[]]@("$trash\2.txt"), [string[]]@('zwei.txt'))
+    [void]$ops::MoveTo([string[]]@("$rf\B\Tief\3.txt"), $trash, 'x'); [void]$ops::MoveFolder("$rf\B\Tief", "$rf\A"); [void]$ops::MoveFolder("$rf\Weg", $trash); Move-Item "$rf\fremd.txt" "$trash\fremd.txt"
+    [void]$ops::MoveTo([string[]]@("$trash\1.txt"), "$rf\A", 'x'); [void]$ops::MoveTo([string[]]@("$rf\A\1.txt"), $trash, 'x'); [IO.File]::WriteAllText("$rf\A\1.txt", 'neu')
+    $rfAll = Get-Rf; $w.OpenRoot($rf); Wait-For { Get-Node '__ToDelete' }; (Get-Node '__ToDelete').IsSelected = $true; Wait-For { $grid.Items.Count -eq 4 }; $grid.SelectAll()
+    $me = [Windows.Controls.ContextMenuEventArgs].GetConstructors($flags) | Sort-Object { $_.GetParameters().Count } | Select-Object -First 1; $me = $me.Invoke([object[]]@($grid.PSObject.BaseObject, $true)); $gridMenu = $w.GetType().GetMethod('OnGridMenu', $flags)
+    $gridMenu.Invoke($w, [object[]]@($grid.PSObject.BaseObject, $me.PSObject.BaseObject)); $ri = $grid.ContextMenu.Items[0]; Assert-That 'Menu in __ToDelete offers to restore' ($ri.Header.Text -eq 'Wiederherstellen')
+    $ri.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.MenuItem]::ClickEvent))); Wait-For { $grid.Items.Count -eq 1 -and $grid.Items[0].Name -eq 'fremd.txt' }; Wait-Ui 200
+    Assert-That "Restored to the old folders, an unknown file stays: $(Get-Rf)" ((Get-Rf) -eq '__ToDelete\fremd.txt,__ToDelete\Weg\4.txt,A\1.txt,A\1_2.txt,A\2.txt,A\Tief\3.txt' -and (Get-Content "$rf\A\1.txt") -eq 'neu' -and $w.FindName('ToastText').Text -like '3 Dateien wiederhergestellt in 2 Ordnern*fremd.txt*')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Rf) -eq $rfAll }; Assert-That 'Undo of restoring' ((Get-Rf) -eq $rfAll)
+    $back = $ops::Restore([string[]]@("$trash\Weg\4.txt")); Assert-That "A file in a deleted folder comes back, its folder is made again: $($back.Errors)" ((Test-Path "$rf\Weg\4.txt") -and -not (Test-Path "$trash\Weg\4.txt"))
+    (Get-Node 'A').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }; $gridMenu.Invoke($w, [object[]]@($grid.PSObject.BaseObject, $me.PSObject.BaseObject)); Assert-That 'Elsewhere the menu does not offer it' ($grid.ContextMenu.Items[0].Header.Text -eq 'Einzelbildanzeige')
+
     # deleting __ToDelete for good: files behind a link stay, undo forgets only what is gone
     $fe = Join-Path $root 'forever'; New-Item -ItemType Directory "$fe\Ziel", "$root\hinterLink" | Out-Null; 'a.txt', 'b.txt', 'c.txt' | ForEach-Object { [IO.File]::WriteAllText("$fe\$_", $_) }; [IO.File]::WriteAllText("$root\hinterLink\bleibt.txt", 'x')
     $w.OpenRoot($fe); $w.MarkBase($fe); Wait-For { $grid.Items.Count -eq 3 }
@@ -1079,6 +1158,7 @@ try {
 
     $w.ShowHelp(); Wait-Ui 400; $hd = $w.OwnedWindows | Where-Object { $_ -is [PhotoSorter.Dialogs.HelpDialog] }; $w.ShowHelp()
     Assert-That 'Help opens once' ($hd -and @($w.OwnedWindows).Count -eq 1); $hd.UpdateLayout(); Save-Shot $hd '62-help.png'
+    $ms = $hd.FindName('Map').Parent; Assert-That 'All chapters are visible without scrolling' ($hd.ActualHeight -lt 880 -or $ms.ScrollableHeight -eq 0)
     $page = $hd.FindName('Page'); $text = $hd.FindName('Text'); $items = @($hd.FindName('Map').Children | Where-Object { $_ -is [Windows.Controls.RadioButton] }); $heads = @($text.Children | Where-Object { $_ -is [Windows.Controls.TextBlock] -and $_.FontSize -eq 17 }); $wrong = @(); $k = 0
     foreach ($it in $items) {
         $it.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 40; $y = $heads[$k].TranslatePoint([Windows.Point]::new(0, 0), $page).Y
@@ -1206,6 +1286,11 @@ try {
     Assert-That 'Context menu: lines after the marks and before the Explorer, N at the open folder' ($m1 -match 'erledigt markieren\|\nZifferntaste\|\d?\n-\nNeuer Unterordner …\|\n' -and $m2 -match 'erledigt markieren\|E\nZifferntaste\|\d?\n-\nNeuer Unterordner …\|N\n' -and $m1 -match 'Ordner löschen\|\n' -and $m2 -match 'Ordner löschen\|Entf\n' -and (Test-FolderKeys) -and $m2 -match '\n-\nIm Windows-Explorer öffnen\|$')
     $cm = $tree.ContextMenu; $cm.IsOpen = $true; Wait-Ui 300; Save-Shot ([pscustomobject]@{ Content = [Windows.Media.VisualTreeHelper]::GetChild($cm, 0); Background = $w.Background }) '47-menu.png'; $cm.IsOpen = $false
     (Get-Node 'Fotos').IsSelected = $true; Wait-Ui 300
+    # menu on a picture
+    $w.SelectIndex(0); $e = $menuCtor.Invoke([object[]]@($grid.PSObject.BaseObject, $true)); $w.GetType().GetMethod('OnGridMenu', $flags).Invoke($w, [object[]]@($grid.PSObject.BaseObject, $e.PSObject.BaseObject))
+    $gm = $grid.ContextMenu; $gt = ($gm.Items | ForEach-Object { if ($_ -is [Windows.Controls.Separator]) { '-' } else { $_.Header.Text + '|' + $_.InputGestureText } }) -join ';'
+    Assert-That "Menu on a picture: $gt" ($gt -eq 'Einzelbildanzeige|Leertaste;Favorit|B / Einfg;-;Umbenennen|F2;Ähnliche Bilder|S;Löschen|Entf;-;Nach links drehen|Strg+L;Nach rechts drehen|Strg+R;Gerade ausrichten|Strg+G;-;Mit Standardprogramm öffnen|;Im Windows-Explorer öffnen|')
+    $gm.IsOpen = $true; Wait-Ui 300; Save-Shot ([pscustomobject]@{ Content = [Windows.Media.VisualTreeHelper]::GetChild($gm, 0); Background = $w.Background }) '71-picture-menu.png'; $gm.IsOpen = $false
 
     # --- tidy up buttons
     $handy = Join-Path $photos 'Handy'

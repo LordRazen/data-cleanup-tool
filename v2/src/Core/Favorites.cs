@@ -28,6 +28,19 @@ namespace PhotoSorter.Core
             copies = files.ToLookup(f => f.LastWriteTimeUtc.Ticks);
         }
 
+        /// <summary>Favourites in these folders and below. Copies in _BestOf count only if there is nothing else.</summary>
+        public static int CountBelow(IEnumerable<string> folders)
+        {
+            Refresh();
+            if (copies.Count == 0) return 0;
+            List<string> hits = folders.SelectMany(d => DuplicateSearch.FilesBelow(d, () => false, true)).Where(p => Contains(new FileInfo(p))).ToList();
+            int originals = hits.Count(p => !FileOps.Same(Path.GetDirectoryName(p), Folder));
+            return originals > 0 ? originals : hits.Count;
+        }
+
+        /// <summary>Same rule as PhotoItem.IsFavorite, for files that are not in the list.</summary>
+        public static bool Contains(FileInfo f) { return FileOps.Same(f.DirectoryName, Folder ?? "") || f.Exists && CopiesOf(f.Name, f.Length, f.LastWriteTime).Count > 0; }
+
         public static List<string> CopiesOf(PhotoItem p) { return CopiesOf(p.Name, p.Size, p.Modified); }
 
         public static List<string> CopiesOf(string name, long size, DateTime modified)

@@ -5,7 +5,7 @@
     <Window.Resources>
         <Style x:Key="MapItem" TargetType="RadioButton" BasedOn="{StaticResource ButtonBase}">
             <Setter Property="HorizontalContentAlignment" Value="Left" />
-            <Setter Property="Height" Value="24" />
+            <Setter Property="Height" Value="22" />
             <Setter Property="Padding" Value="12,0" />
             <Setter Property="Foreground" Value="{StaticResource Muted}" />
             <Style.Triggers>

@@ -1,5 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="clr-namespace:System;assembly=mscorlib">
+    <!-- Tooltips of the star. The main window puts in the keys of the user. -->
+    <s:String x:Key="StarTip">Favorit: Kopie in _BestOf ablegen (B oder Einfg)</s:String>
+    <s:String x:Key="UnstarTip">Kein Favorit mehr: Kopie aus _BestOf nach __ToDelete verschieben (B oder Einfg)</s:String>
     <!-- Neutral greys so that photo colours are not distorted; one warm accent. -->
     <SolidColorBrush x:Key="Bg" Color="#161617" />
     <SolidColorBrush x:Key="Panel" Color="#1E1E20" />
@@ -96,7 +99,7 @@
         <Setter Property="VerticalAlignment" Value="Top" />
         <Setter Property="Foreground" Value="White" />
         <Setter Property="Content" Value="&#xE734;" />
-        <Setter Property="ToolTip" Value="Favorit: Kopie in _BestOf ablegen (B)" />
+        <Setter Property="ToolTip" Value="{DynamicResource StarTip}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -116,7 +119,7 @@
             <DataTrigger Binding="{Binding IsFavorite}" Value="True">
                 <Setter Property="Content" Value="&#xE735;" />
                 <Setter Property="Foreground" Value="{StaticResource Accent}" />
-                <Setter Property="ToolTip" Value="Kein Favorit mehr: Kopie aus _BestOf nach __ToDelete verschieben (B)" />
+                <Setter Property="ToolTip" Value="{DynamicResource UnstarTip}" />
             </DataTrigger>
         </Style.Triggers>
     </Style>

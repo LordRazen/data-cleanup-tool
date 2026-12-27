@@ -70,7 +70,7 @@ namespace PhotoSorter.Dialogs
             Text.Children.Add(p);
         }
 
-        ContentControl Key(string name) { return new ContentControl { Content = name, Style = (Style)FindResource("KeyCap") }; }
+        ContentControl Key(string name) { return new ContentControl { Content = KeyMap.Current.Now(name), Style = (Style)FindResource("KeyCap") }; }
 
         /// <summary>A key in a sentence, in line with the letters.</summary>
         FrameworkElement Inline(string name) { ContentControl k = Key(name); k.Margin = new Thickness(0, 3, 0, -3); return k; }
@@ -83,7 +83,7 @@ namespace PhotoSorter.Dialogs
                 if (part[0] == '|') t.Inlines.Add(new InlineUIContainer(Inline(part.Trim('|'))) { BaselineAlignment = BaselineAlignment.Center });
                 else if (part[0] == '`') t.Inlines.Add(new Run(part.Trim('`')) { Foreground = (Brush)FindResource("System") });
                 else if (part.StartsWith("**", StringComparison.Ordinal)) t.Inlines.Add(new Run(part.Trim('*')) { FontWeight = FontWeights.SemiBold });
-                else t.Inlines.Add(new Run(part));
+                else t.Inlines.Add(new Run(KeyMap.Current.InText(part)));
             }
         }
 
@@ -102,10 +102,12 @@ namespace PhotoSorter.Dialogs
 
         void OnKey(object sender, KeyEventArgs e)
         {
-            if (e.Key != Key_Escape && e.Key != Key_Help) return;
+            ModifierKeys mod = Keyboard.Modifiers;
+            KeyCommand c = KeyMap.Current.Find(e.Key, ref mod);
+            if (e.Key != Key_Escape && (c == null || c.Id != "Help")) return;
             e.Handled = true;
             Close();
         }
-        const System.Windows.Input.Key Key_Escape = System.Windows.Input.Key.Escape, Key_Help = System.Windows.Input.Key.F1;
+        const System.Windows.Input.Key Key_Escape = System.Windows.Input.Key.Escape;
     }
 }

@@ -13,6 +13,7 @@ namespace PhotoSorter.Dialogs
         public InitializeDialog()
         {
             InitializeComponent();
+            UndoHint.Text = Core.KeyMap.Current.InText(UndoHint.Text);
             Core.ShellInterop.UseDarkTitleBar(this);
         }
 

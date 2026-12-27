@@ -8,6 +8,7 @@ namespace PhotoSorter.Dialogs
         public FinalizeDialog(bool hasRaw)
         {
             InitializeComponent();
+            UndoHint.Text = Core.KeyMap.Current.InText(UndoHint.Text);
             Core.ShellInterop.UseDarkTitleBar(this);
             Raw.IsChecked = Raw.IsEnabled = hasRaw;
         }

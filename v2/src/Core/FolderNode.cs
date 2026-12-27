@@ -135,16 +135,16 @@ namespace PhotoSorter.Core
         }
 
         /// <summary>
-        /// Files that fit the search, e.g. " (3)". A closed folder also tells what is hidden below it:
+        /// Files that fit the search or the favourites filter, e.g. " (3)". A closed folder also tells what is hidden below it:
         /// " (0, darunter 5)". stop ends a search that is out of date.
         /// </summary>
-        public static string ReadHits(string path, bool open, Func<string, bool> fits, Func<bool> stop)
+        public static string ReadHits(string path, bool open, Func<FileInfo, bool> fits, Func<bool> stop)
         {
             int own = Hits(path, fits), below = open ? 0 : HitsBelow(path, fits, stop);
             return " (" + own + (below > 0 ? ", darunter " + below : "") + ")";
         }
 
-        static int HitsBelow(string path, Func<string, bool> fits, Func<bool> stop)
+        static int HitsBelow(string path, Func<FileInfo, bool> fits, Func<bool> stop)
         {
             int n = 0;
             foreach (string d in SubFolders(path))
@@ -157,9 +157,9 @@ namespace PhotoSorter.Core
             return n;
         }
 
-        static int Hits(string path, Func<string, bool> fits)
+        static int Hits(string path, Func<FileInfo, bool> fits)
         {
-            try { return new DirectoryInfo(path).EnumerateFiles().Count(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0 && fits(f.Name)); }
+            try { return new DirectoryInfo(path).EnumerateFiles().Count(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0 && fits(f)); }
             catch (IOException) { return 0; }
             catch (UnauthorizedAccessException) { return 0; }
         }

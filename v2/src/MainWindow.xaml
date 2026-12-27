@@ -72,7 +72,16 @@
         </Border>
         <Border x:Name="CentreBar" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
             <DockPanel Margin="10,5,6,5">
-                <TextBox x:Name="Search" DockPanel.Dock="Left" Tag="Dateinamen durchsuchen" Width="200" VerticalAlignment="Top" Margin="0,5,8,5" TextChanged="OnSearch" ToolTip="Filtert den gewählten Ordner. Die Zahlen im Ordnerbaum zeigen die Treffer in allen Ordnern (Strg+F)." />
+                <TextBox x:Name="Search" DockPanel.Dock="Left" Tag="Dateinamen durchsuchen" Width="200" VerticalAlignment="Top" Margin="0,5,4,5" TextChanged="OnSearch" ToolTip="Filtert den gewählten Ordner. Die Zahlen im Ordnerbaum zeigen die Treffer in allen Ordnern (Strg+F)." />
+                <ToggleButton x:Name="FavoritesToggle" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,5,0,5" Checked="OnFavoritesFilter" Unchecked="OnFavoritesFilter" ToolTip="Zeigt nur die Favoriten im gewählten Ordner. Die Zahlen im Ordnerbaum zeigen die Favoriten in allen Ordnern.">
+                    <ToggleButton.Style>
+                        <Style TargetType="ToggleButton" BasedOn="{StaticResource IconToggle}">
+                            <Setter Property="Content" Value="&#xE734;" />
+                            <Style.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Content" Value="&#xE735;" /></Trigger></Style.Triggers>
+                        </Style>
+                    </ToggleButton.Style>
+                </ToggleButton>
+                <ToggleButton x:Name="OthersToggle" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,5,8,5" Style="{StaticResource IconToggle}" Content="&#xE8D9;" Checked="OnFavoritesFilter" Unchecked="OnFavoritesFilter" ToolTip="Zeigt nur die Dateien im gewählten Ordner, die keine Favoriten sind. Die Zahlen im Ordnerbaum zeigen sie für alle Ordner." />
                 <!-- Wraps into a second line in a narrow window -->
                 <WrapPanel HorizontalAlignment="Right">
                     <Border Style="{StaticResource SegmentHost}" Margin="4,5">
@@ -99,16 +108,21 @@
                         <Border Style="{StaticResource SegmentHost}">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton x:Name="ViewGrid" Style="{StaticResource Segment}" Content="Raster" GroupName="View" IsChecked="True" Checked="OnView" ToolTip="Esc" />
-                                <RadioButton x:Name="ViewSingle" Style="{StaticResource Segment}" Content="Einzelbild" GroupName="View" Checked="OnView" ToolTip="Leertaste oder Eingabe" />
+                                <RadioButton x:Name="ViewSingle" Style="{StaticResource Segment}" Content="Einzelbild" GroupName="View" Checked="OnView" ToolTip="Leertaste oder Enter" />
                             </StackPanel>
                         </Border>
                         <ToggleButton x:Name="StripToggle" Style="{StaticResource IconToggle}" Content="&#xE8B9;" IsEnabled="False" Margin="4,0,0,0" ToolTip="Vorschauleiste im Einzelbild ein- oder ausblenden" ToolTipService.ShowOnDisabled="True" Click="OnStripToggle" />
-                        <Button x:Name="FullscreenButton" Style="{StaticResource Icon}" Content="&#xE740;" ToolTip="Vollbild (F11)" Click="OnFullscreen" />
                     </StackPanel>
                 </WrapPanel>
             </DockPanel>
         </Border>
-        <Border x:Name="RightBar" Grid.Column="4" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" />
+        <Border x:Name="RightBar" Grid.Column="4" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,10">
+                <Button x:Name="FullscreenButton" Style="{StaticResource Icon}" Content="&#xE740;" ToolTip="Vollbild (F11)" Click="OnFullscreen" />
+                <Button x:Name="HelpButton" Style="{StaticResource Icon}" Content="&#xE897;" ToolTip="Hilfe (F1)" Click="OnHelp" />
+                <Button x:Name="SettingsButton" Style="{StaticResource Icon}" Content="&#xE713;" ToolTip="Einstellungen" Click="OnSettings" />
+            </StackPanel>
+        </Border>
 
         <!-- Folder tree -->
         <Grid x:Name="LeftPanel" SizeChanged="OnLeftSize" Grid.Row="1" Background="{StaticResource Panel}">
@@ -127,7 +141,7 @@
                     <Button x:Name="Initializer" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnInitialize">
                         <Button.ToolTip><c:Tip Title="Initialisierung" Text="Führt mehrere Funktionen nacheinander im Hauptordner aus. Du wählst vorher aus, welche.&#10;Taste: I. Strg+Z macht es rückgängig." /></Button.ToolTip>
                         <DockPanel>
-                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Content="I" Margin="8,0,2,0" />
+                            <ContentControl DockPanel.Dock="Right" x:Name="InitializeKey" Style="{StaticResource KeyCap}" Content="I" Margin="8,0,2,0" />
                             <TextBlock Text="&#xE9D5;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBlock Text="Initialisierung" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
@@ -135,7 +149,7 @@
                     <Button x:Name="Finalizer" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnFinalize">
                         <Button.ToolTip><c:Tip Title="Finalisierung" Text="Räumt am Ende auf, wenn alle Bilder sortiert sind. Du wählst vorher aus, welche Funktionen laufen.&#10;Aktiv, sobald es im Hauptordner „_RAW“ oder „__ToDelete“ gibt.&#10;Taste: F. Endgültig Gelöschtes holt Strg+Z nicht zurück." /></Button.ToolTip>
                         <DockPanel>
-                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Content="F" Margin="8,0,2,0" />
+                            <ContentControl DockPanel.Dock="Right" x:Name="FinalizeKey" Style="{StaticResource KeyCap}" Content="F" Margin="8,0,2,0" />
                             <TextBlock Text="&#xE73E;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBlock Text="Finalisierung" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
@@ -199,7 +213,7 @@
                     <Button x:Name="GroupSimilar" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnGroupSimilar">
                         <Button.ToolTip><c:Tip Title="Ähnliche Bilder gruppieren" Text="Zeigt Bilder, die dem ausgewählten ähnlich sind, und verschiebt sie in einen neuen Ordner. Wähle dafür zuerst ein Bild aus.&#10;Taste: S. Strg+Z macht es rückgängig." /></Button.ToolTip>
                         <DockPanel>
-                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Content="S" Margin="8,0,2,0" />
+                            <ContentControl DockPanel.Dock="Right" x:Name="SimilarKey" Style="{StaticResource KeyCap}" Content="S" Margin="8,0,2,0" />
                             <TextBlock Text="&#xF168;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBlock Text="Ähnliche Bilder gruppieren" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
