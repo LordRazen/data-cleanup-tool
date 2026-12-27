@@ -24,6 +24,7 @@ namespace PhotoSorter.Controls
         int version;
         bool vlc, wantsPlay, opened, ended, muted, silent;
         DateTime started;
+        double speed = 1;
 
         public event EventHandler MediaOpened, MediaEnded, MediaFailed;
 
@@ -31,7 +32,7 @@ namespace PhotoSorter.Controls
         {
             Children.Add(media);
             Children.Add(picture);
-            media.MediaOpened += delegate { if (source == null || vlc) return; if (media.HasVideo) Raise(MediaOpened); else OtherPlayer(); };
+            media.MediaOpened += delegate { if (source == null || vlc) return; if (media.HasVideo) { ApplySpeed(); Raise(MediaOpened); } else OtherPlayer(); };
             media.MediaFailed += delegate { if (source != null && !vlc) OtherPlayer(); };
             media.MediaEnded += delegate { if (source != null && !vlc) Raise(MediaEnded); };
             timer.Tick += delegate { Watch(); };
@@ -48,6 +49,15 @@ namespace PhotoSorter.Controls
         /// <summary>Never has sound.</summary>
         public bool Silent { get { return silent; } set { silent = value; media.IsMuted = IsMuted; } }
         public bool IsMuted { get { return muted || silent; } set { muted = value; media.IsMuted = IsMuted; } }
+
+        /// <summary>1 is normal. Stays for the next videos.</summary>
+        public double Speed { get { return speed; } set { speed = value; ApplySpeed(); } }
+
+        void ApplySpeed()
+        {
+            if (vlc) { if (clip != null) clip.Speed = speed; }
+            else if (source != null) media.SpeedRatio = speed;
+        }
 
         public bool HasVideo { get { return source != null && (vlc ? opened : media.HasVideo); } }
         public bool UsesVlc { get { return vlc; } }
@@ -80,6 +90,7 @@ namespace PhotoSorter.Controls
             started = DateTime.UtcNow;
             // Paused before it was loaded: Watch pauses.
             clip.Play();
+            ApplySpeed();
             timer.Start();
         }
 
@@ -108,10 +119,11 @@ namespace PhotoSorter.Controls
         public void Play()
         {
             wantsPlay = true;
-            if (!vlc) { if (source != null) media.Play(); return; }
+            if (!vlc) { if (source != null) { media.Play(); ApplySpeed(); } return; }
             if (clip == null) return;
             ended = false;
             clip.Play();
+            ApplySpeed();
         }
 
         public void Pause()

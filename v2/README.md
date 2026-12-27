@@ -49,6 +49,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | F2 | umbenennen: den Ordner, wenn du ihn gerade links angeklickt hast, sonst die ausgewählten Dateien (mehrere mit Muster) |
 | Strg+Z | rückgängig (bis zum Schließen des Programms) |
 | Leertaste, Eingabe | Einzelbild ein und aus. Bei Videos hält die Leertaste an und spielt weiter |
+| + / - | Video im Einzelbild schneller / langsamer, auch auf dem Ziffernblock |
 | F11 | Vollbild ein und aus: das ganze Programm ohne Titelleiste und Taskleiste. Esc im Raster beendet es auch |
 | Esc | vom Einzelbild zurück zum Raster. Im Raster: von den Bildern zum geöffneten Ordner wechseln, danach gelten hoch / runter, Entf und F2 für Ordner |
 | Strg+Klick, Umschalt+Klick | mehrere auswählen, auch im Filmstreifen |
@@ -63,7 +64,7 @@ Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bilde
 
 ## Videos
 
-Wählst du im Raster ein Video aus, läuft es rechts in der Vorschau von selbst einmal ab, ohne Ton. Ein Klick darauf oder ein Doppelklick auf die Kachel öffnet es groß, dort startet es sofort mit Ton. Im Einzelbild hält ein Klick auf das Video es an, ein weiterer spielt es weiter. Kennt Windows das Format nicht, vor allem HEVC aus dem Kinomodus des iPhones, nimmt das Programm die Decoder von VLC, wenn VLC 3 (64 Bit) installiert ist. Du merkst davon nichts. Ohne VLC fehlt solchen Videos das Vorschaubild, und ein Button öffnet sie im Standardprogramm. Ein zweiter zeigt die „HEVC-Videoerweiterung“ im Microsoft Store.
+Wählst du im Raster ein Video aus, läuft es rechts in der Vorschau von selbst einmal ab, ohne Ton. Ein Klick darauf oder ein Doppelklick auf die Kachel öffnet es groß, dort startet es sofort mit Ton. Im Einzelbild hält ein Klick auf das Video es an, ein weiterer spielt es weiter. Mit **+** und **-** oder dem Knopf „1×“ unter dem Video änderst du die Geschwindigkeit: 0,25×, 0,5×, 1×, 1,5×, 2×, 3× oder 4×. Sie gilt auch für die nächsten Videos, bis du das Programm schließt. Kennt Windows das Format nicht, vor allem HEVC aus dem Kinomodus des iPhones, nimmt das Programm die Decoder von VLC, wenn VLC 3 (64 Bit) installiert ist. Du merkst davon nichts. Ohne VLC fehlt solchen Videos das Vorschaubild, und ein Button öffnet sie im Standardprogramm. Ein zweiter zeigt die „HEVC-Videoerweiterung“ im Microsoft Store.
 
 ## Nach Favoriten filtern
 
@@ -99,7 +100,7 @@ Löschst du einen Favoriten oder einen Ordner mit Favoriten, fragt das Programm 
 
 Die Funktionen links unten stehen in zwei Bereichen, darüber liegt der Bereich „Ordner“. Ein Klick auf die Überschrift klappt einen Bereich mit einer kurzen Animation auf oder zu, das bleibt gespeichert. So bekommen die anderen mehr Platz. Ist das Fenster zu niedrig für alle Funktionen, erreichst du die unteren mit dem Mausrad.
 
-Alle Funktionen links unten brauchen einen Hauptordner. Solange keiner markiert ist, sind sie ausgegraut. Klicke einen Ordner an und drücke **H**, das geht auch mit dem obersten.
+Alle Funktionen links unten brauchen einen Hauptordner. Klicke einen Ordner an und drücke **H**, das geht auch mit dem obersten. Ist noch keiner markiert, fragt die Funktion beim Start danach: Du nimmst den obersten geöffneten Ordner oder den gerade gewählten, danach geht es gleich weiter. Ausgegraut ist eine Funktion, wenn es für sie nichts zu tun gibt.
 
 ## Sammlungen
 
@@ -119,7 +120,7 @@ Der Button links unten sucht im gewählten Ordner und in allen seinen Unterordne
 
 ## Doubletten im Referenzordner
 
-Damit findest du Dateien, die du anderswo schon hast, zum Beispiel in deinem fertigen Fotoarchiv. Bestimme zuerst den Referenzordner: Ordner links anklicken und **R** drücken, oder per Rechtsklick. Liegt er woanders, auch auf einem anderen Laufwerk, öffne ihn zuerst mit „Ordner öffnen“, drücke dort **R** und öffne danach wieder deinen Hauptordner. Die Markierung bleibt gemerkt. Welcher Ordner es ist, zeigt der Tooltip des Buttons. Erst wenn Hauptordner und Referenzordner bestimmt sind, ist die Funktion aktiv. Alle Dateien im Hauptordner und seinen Unterordnern, die mit exakt gleichem Inhalt auch im Referenzordner oder dessen Unterordnern liegen, kommen nach `__ToDelete\Doublets` im Hauptordner. Es ist egal, wie sie heißen, welche älter ist und welchen Ordner du gerade ansiehst.
+Damit findest du Dateien, die du anderswo schon hast, zum Beispiel in deinem fertigen Fotoarchiv. Bestimme zuerst den Referenzordner: Ordner links anklicken und **R** drücken, oder per Rechtsklick. Liegt er woanders, auch auf einem anderen Laufwerk, öffne ihn zuerst mit „Ordner öffnen“, drücke dort **R** und öffne danach wieder deinen Hauptordner. Die Markierung bleibt gemerkt. Welcher Ordner es ist, zeigt der Tooltip des Buttons. Erst wenn der Referenzordner bestimmt ist, ist die Funktion aktiv. Fehlt noch der Hauptordner, fragt sie danach. Alle Dateien im Hauptordner und seinen Unterordnern, die mit exakt gleichem Inhalt auch im Referenzordner oder dessen Unterordnern liegen, kommen nach `__ToDelete\Doublets` im Hauptordner. Es ist egal, wie sie heißen, welche älter ist und welchen Ordner du gerade ansiehst.
 
 Der Referenzordner bleibt unverändert. `_BestOf` und `__ToDelete` im Hauptordner bleiben außen vor, und aussortierte Dateien in `__ToDelete` zählen auch im Referenzordner nicht. Der Hauptordner selbst oder ein Ordner, der ihn enthält, kann nicht Referenz sein. Wählst du ein verschobenes Bild aus, steht rechts der Pfad zur Datei im Referenzordner. Liegt sie außerhalb, öffnet ein Klick den Windows-Explorer. Abbrechen geht jederzeit, Strg+Z macht alles rückgängig.
 

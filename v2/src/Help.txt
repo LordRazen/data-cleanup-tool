@@ -29,12 +29,15 @@ Im Raster kannst du auch ein Rechteck aufziehen. Beginne auf der freien Fläche 
 Der Stern neben dem Suchfeld zeigt nur Favoriten, der durchgestrichene Stern nur die übrigen Dateien. Die Zahlen im Ordnerbaum zeigen dann die Treffer je Ordner. Oben filterst du nach Fotos, Videos, Sonstigen und nach Kamera.
 ## Videos
 Videos starten von selbst: im Raster rechts in der Vorschau ohne Ton, im Einzelbild mit Ton. Ein Klick auf das Video oder die |Leertaste| hält es an.
+|+| Video schneller, bis 4×
+|-| Video langsamer, bis 0,25×
+Der Knopf „1×“ unter dem Video zeigt die Geschwindigkeit und lässt dich eine wählen. Sie gilt auch für die nächsten Videos.
 Kennt Windows das Format nicht (HEVC vom iPhone), hilft ein installiertes VLC automatisch aus.
 # Ordner
 ## Hauptordner
 |H| markieren, nochmal hebt es auf
 |Umschalt+H| Hauptordner öffnen
-In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RAW`, `_Internet` und `__ToDelete`. Ohne Hauptordner sind die Funktionen links ausgegraut.
+In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RAW`, `_Internet` und `__ToDelete`. Fehlt er noch, fragt eine Funktion links beim Start danach.
 ## Ordner verwalten
 |N| neuer Unterordner. Sind mehrere Dateien markiert, kommen sie gleich hinein. Nochmal |N| oder Enter übernimmt den vorgeschlagenen Namen
 |F2| umbenennen
@@ -107,7 +110,7 @@ Gehört die Taste schon zu einer anderen Funktion, wechselt sie. **Auf Standard 
 Diese Hilfe und alle Hinweise im Programm nennen immer deine Tasten.
 # Probleme lösen
 ## Wenn etwas nicht klappt
-- **Funktion ausgegraut:** Hauptordner mit |H| markieren.
+- **Funktion ausgegraut:** Im gewählten Ordner gibt es für sie nichts zu tun.
 - **Neue Dateien fehlen:** |F5| liest den Ordner neu ein.
 - **HEIC ohne Bild:** „HEIF-Bilderweiterungen“ aus dem Microsoft Store installieren.
 - **Was wurde geändert?** Alles steht in `data\Logs`.

@@ -746,8 +746,27 @@ try {
     $sim = Join-Path $root 'sim'; New-Item -ItemType Directory $sim | Out-Null
     1..6 | ForEach-Object { New-Blocks "$sim\a$_.jpg" 1 $_ }; 1..5 | ForEach-Object { New-Blocks "$sim\b$_.jpg" 2 $_ }; 1..4 | ForEach-Object { New-Blocks "$sim\c$_.jpg" 3 $_ }; 4..6 | ForEach-Object { New-Blocks "$sim\single$_.jpg" $_ 1 }
     [IO.File]::WriteAllText("$sim\broken.jpg", 'x'); $group = $w.FindName('GroupSimilar'); $w.OpenRoot($sim); Wait-For { $grid.Items.Count -eq 19 }; Wait-Ui 200
-    $offAll = -not ('Initializer', 'Finalizer', 'GroupSimilar', 'FindDuplicates', 'FindInReference', 'SortUnedited', 'FixVideos', 'CleanRaw', 'FlattenAll', 'TidyVideos', 'TidyRaw', 'TidyOther', 'SplitForeign' | Where-Object { $w.FindName($_).IsEnabled }); Save-Shot $w '39-nobase.png'
-    [void]$w.HandleKey('S', $none); Assert-That 'Without a main folder all functions are off, with a hint' ($offAll -and $w.FindName('BaseHint').Visibility -eq 'Visible' -and $w.FindName('ToastText').Text -like '*Hauptordner*')
+    $onAll = -not ('Initializer', 'Finalizer', 'GroupSimilar', 'FindDuplicates', 'FixVideos', 'CleanRaw', 'FlattenAll', 'GroupDate', 'SplitForeign' | Where-Object { -not $w.FindName($_).IsEnabled }); $offAll = -not ('FindInReference', 'SortUnedited', 'TidyVideos', 'TidyRaw', 'TidyOther' | Where-Object { $w.FindName($_).IsEnabled }); Save-Shot $w '39-nobase.png'
+    Assert-That 'Without a main folder functions with something to do are on, with a hint' ($onAll -and $offAll -and $w.FindName('BaseHint').Visibility -eq 'Visible')
+    # a function without a main folder asks for one. $Button: Top, Open or empty to cancel. The dialog of the function itself is closed.
+    $bq = @{}
+    function Use-BaseQuestion($Button, [scriptblock]$Do) { $bq.Clear(); $bq.Next = ''; $bt = New-Object Windows.Threading.DispatcherTimer; $bt.Interval = [TimeSpan]::FromMilliseconds(30)
+        $bt.add_Tick({ $d = $app.Windows | Where-Object { $_.IsLoaded -and $_.GetType().Namespace -eq 'PhotoSorter.Dialogs' } | Select-Object -First 1; if (-not $d) { return }
+            if ($d -isnot [PhotoSorter.Dialogs.BaseDialog]) { $bq.Next = $d.GetType().Name; if ($d -is [PhotoSorter.Dialogs.SimilarDialog]) { $bq.Start = $grid.SelectedItem.Name }; $d.Close(); return }
+            $bq.Text = $d.FindName('Explanation').Text; $bq.Top = "$($d.FindName('Top').Visibility)"; $bq.Open = "$($d.FindName('Open').Visibility)"; $bq.Default = [Windows.Input.FocusManager]::GetFocusedElement($d).Name
+            $d.UpdateLayout(); Save-Shot $d "72-base-$($bq.Open).png"
+            if ($Button) { $d.FindName($Button).RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } else { $d.Close() } })
+        $bt.Start(); & $Do; Wait-Ui 700; $bt.Stop() }
+    function Get-Base { $w.GetType().GetProperty('BaseFolder', $flags).GetValue($w, $null) }
+    $w.SelectIndex(3); $third = $grid.SelectedItem.Name; Use-BaseQuestion '' { [void]$w.HandleKey('S', $none) }
+    Assert-That 'Cancelling the question for the main folder changes nothing' ($bq.Text -like '*Ähnliche Bilder gruppieren*' -and $bq.Top -eq 'Visible' -and $bq.Open -eq 'Collapsed' -and $bq.Default -eq 'Top' -and $bq.Next -eq '' -and -not (Get-Base))
+    Use-BaseQuestion 'Top' { [void]$w.HandleKey('S', $none) }; Assert-That 'The function goes on with the same picture' ((Get-Base) -eq $sim -and $bq.Next -eq 'SimilarDialog' -and $bq.Start -eq $third)
+    $w.MarkBase($null); Wait-Ui 300; Use-BaseQuestion 'Top' { [void]$w.HandleKey('F', $none) }
+    Assert-That 'Nothing to do in the new main folder: a message says so' ((Get-Base) -eq $sim -and $bq.Next -eq '' -and $w.FindName('ToastText').Text -like '*nichts zu tun*'); $w.MarkBase($null); Wait-Ui 300
+    $bs = Join-Path $root 'frage'; New-Item -ItemType Directory "$bs\Innen\Tief", "$bs\_RAW" | Out-Null; [IO.File]::WriteAllText("$bs\Innen\n.txt", 'n'); $w.OpenRoot($bs); Wait-For { Get-Node 'Innen' }; (Get-Node 'Innen').IsSelected = $true; Wait-For { $w.FindName('TidyOther').IsEnabled }
+    Use-BaseQuestion 'Open' { Invoke-Button 'TidyOther' }; Wait-For { Test-Path "$bs\Innen\__ToDelete\Sonstiges\n.txt" }
+    Assert-That 'The open folder can be chosen as main folder' ($bq.Top -eq 'Visible' -and $bq.Open -eq 'Visible' -and (Get-Base) -eq "$bs\Innen" -and (Test-Path "$bs\Innen\__ToDelete\Sonstiges\n.txt"))
+    $w.MarkBase($null); (Get-Node '_RAW').IsSelected = $true; Wait-Ui 300; Use-BaseQuestion '' { [void]$w.HandleKey('I', $none) }; Assert-That 'A folder with a function is not offered' ($bq.Top -eq 'Visible' -and $bq.Open -eq 'Collapsed')
     # folders inside a folder with a function have its colour
     $col = Join-Path $root 'farben'; New-Item -ItemType Directory "$col\_Videos\Alt", "$col\__ToDelete", "$col\Normal\Unter" | Out-Null; $w.OpenRoot($col); Wait-For { Get-Node 'Alt' }
     [void]$w.AddTarget("$col\_Videos", 'Neu'); [void]$w.AddTarget("$col\_Videos\Neu", 'Tiefer'); [void]$w.AddTarget("$col\__ToDelete", 'Weg2'); (Get-Node 'Neu').IsExpanded = $true; (Get-Node '__ToDelete').IsExpanded = $true; Wait-Ui 300; Save-Shot $w '44-colours.png'
@@ -913,7 +932,7 @@ try {
     # HEIC: only the frame of the format around the EXIF block of a JPEG
     $ex = $tx.IndexOf("Exif`0`0"); [IO.File]::WriteAllBytes("$gd\iphone.heic", [Text.Encoding]::GetEncoding(28591).GetBytes("`0`0`0" + [char]24 + 'ftypheic' + ("`0" * 12) + 'infeExif' + ("`0" * 9) + $tx.Substring($ex)))
     function Get-Gd { (Get-ChildItem $gd -Recurse -File | ForEach-Object { $_.FullName.Substring($gd.Length + 1) } | Sort-Object) -join ',' }
-    $gdBefore = Get-Gd; $w.OpenRoot($gd); Wait-For { $grid.Items.Count -eq 6 }; Assert-That 'Group by date needs a main folder' (-not $w.FindName('GroupDate').IsEnabled); $w.MarkBase($gd); Wait-For { $w.FindName('GroupDate').IsEnabled }
+    $gdBefore = Get-Gd; $w.OpenRoot($gd); Wait-For { $grid.Items.Count -eq 6 }; $w.MarkBase($gd); Wait-For { $w.FindName('GroupDate').IsEnabled }
     $gdSeen = @{}
     function Use-GroupDate([scriptblock]$Act) {
         $gt = New-Object Windows.Threading.DispatcherTimer; $gt.Interval = [TimeSpan]::FromMilliseconds(50)
@@ -939,9 +958,9 @@ try {
         $ot.Start(); Invoke-Button 'SplitForeign'; Wait-Ui 500
     }
     $click = [Windows.Controls.Primitives.ButtonBase]::ClickEvent; $netAll = Get-Net
-    $w.OpenRoot($net); Wait-For { $grid.Items.Count -eq 5 }; $offNet = -not $w.FindName('SplitForeign').IsEnabled; $w.MarkBase($net); Wait-For { $w.FindName('SplitForeign').IsEnabled }
+    $w.OpenRoot($net); Wait-For { $grid.Items.Count -eq 5 }; $w.MarkBase($net); Wait-For { $w.FindName('SplitForeign').IsEnabled }
     Use-Own { param($d) $dlgSeen.First = ($d.Choices | ForEach-Object { "$($_.Key)=$($_.Own)" }) -join ','; Save-Shot $d '64-own.png' }
-    Assert-That "Devices are listed, only pictures without any are taken for foreign: $($dlgSeen.First)" ($offNet -and $dlgSeen.First -like '*?date=True,?=False' -and $dlgSeen.First -like '*TestCam=True*' -and $dlgSeen.First -like '*OtherCm=True*' -and (Get-Net) -eq $netAll)
+    Assert-That "Devices are listed, only pictures without any are taken for foreign: $($dlgSeen.First)" ($dlgSeen.First -like '*?date=True,?=False' -and $dlgSeen.First -like '*TestCam=True*' -and $dlgSeen.First -like '*OtherCm=True*' -and (Get-Net) -eq $netAll)
     Use-Own { param($d) ($d.Choices | Where-Object Key -eq 'OtherCm').Own = $false; $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs $click)) }; Wait-For { $grid.Items.Count -eq 3 }
     Assert-That "Foreign pictures are in _Internet: $(Get-Net)" ((Get-Net) -eq '_Internet\fremd.jpg,_Internet\web.jpg,datum.jpg,eigen.jpg,film.mp4' -and (Get-Node '_Internet').IsSystem)
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Net) -eq $netAll }; Wait-For { $grid.Items.Count -eq 5 }
@@ -1100,7 +1119,7 @@ try {
     Assert-That 'Reference mark follows a new name' (Get-Node 'Archiv2').IsReference; [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$refMain\Archiv" }; Wait-Ui 300
     $w.MarkReference($refOut); Assert-That 'Reference outside the tree: only one is marked' (-not (Get-Node 'Archiv').IsReference -and $fr.ToolTip.Text -like '*\refOut' -and $fr.IsEnabled)
     $w.MarkReference($refMain); Assert-That 'The main folder cannot be the reference' ($fr.ToolTip.Text -like '*\refOut' -and $w.FindName('ToastText').Text -like 'Der Referenzordner darf nicht*')
-    $w.MarkBase($null); Wait-Ui 300; Assert-That 'Reference functions also need a main folder' (-not $fr.IsEnabled)
+    $w.MarkBase($null); Wait-Ui 300; Assert-That 'Reference function asks for a main folder' $fr.IsEnabled
     $w.MarkReference("$refMain\Sub"); $w.MarkBase("$refMain\Sub"); Wait-Ui 300; Assert-That 'The new main folder is no longer the reference' ((Get-Node 'Sub').IsBase -and -not (Get-Node 'Sub').IsReference -and -not $fr.IsEnabled)
     $w.MarkBase($refMain); $w.MarkReference($refOut); Wait-Ui 300; $fr.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-For { (Get-Moved) -eq 'x.txt,y.txt,z.txt' }; Wait-Ui 300
     Assert-That 'Button compares with the marked folder' ((Get-Moved) -eq 'x.txt,y.txt,z.txt' -and (Get-State $refOut) -eq $outBefore)
@@ -1228,7 +1247,13 @@ try {
         Assert-That 'Only one player runs in the single view' (-not $pp.Source)
         Assert-That 'Video plays' ($pl.HasVideo -and $pl.Position.TotalSeconds -gt 0.5); Save-Shot $w '24-video.png'
         Assert-That 'No turning while a video plays' (-not $w.FindName('RotateRight').IsEnabled)
-        [void]$w.HandleKey('Escape', $none); Wait-Ui 200
+        # speed: real progress of the video per second
+        function Get-Pace { $a = $pl.Position.TotalSeconds; $c = [Diagnostics.Stopwatch]::StartNew(); Wait-Ui 900; ($pl.Position.TotalSeconds - $a) / $c.Elapsed.TotalSeconds }
+        $sb = $w.FindName('SpeedButton'); $w.FindName('Seek').Value = 0; [void]$w.HandleKey('OemPlus', $none); [void]$w.HandleKey('Add', $none); Wait-Ui 200; $fast = Get-Pace; $t2 = $sb.Content; Save-Shot $w '73-speed.png'
+        1..9 | ForEach-Object { [void]$w.HandleKey('OemPlus', $none) }; $top = $pl.Speed; 1..9 | ForEach-Object { [void]$w.HandleKey('Subtract', $none) }; $low = $pl.Speed; [void]$w.HandleKey('OemPlus', $none); $w.FindName('Seek').Value = 0; Wait-Ui 300; $slow = Get-Pace
+        Assert-That "Plus and minus change the speed: $([Math]::Round($fast, 2)), $([Math]::Round($slow, 2))" ($t2 -eq "2$([char]0xD7)" -and $fast -gt 1.6 -and $fast -lt 2.4 -and $slow -gt 0.3 -and $slow -lt 0.7 -and $top -eq 4 -and $low -eq 0.25)
+        $sb.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 200; [void]$w.HandleKey('OemPlus', $none); Assert-That 'Back to normal speed' ($pl.Speed -eq 1 -and $sb.Content -eq "1$([char]0xD7)")
+        [void]$w.HandleKey('Escape', $none); Wait-Ui 200; [void]$w.HandleKey('OemPlus', $none); Assert-That 'In the grid the keys do nothing' ($pl.Speed -eq 1)
         [void]$w.HandleKey('Space', $none); Wait-For { $pl.Position.TotalSeconds -gt 0.3 }
         [void]$w.HandleKey('Space', $none); Wait-Ui 100; $p1 = $pl.Position; Wait-Ui 400; Assert-That 'Space pauses' ($pl.Position -eq $p1 -and $grid.Visibility -ne 'Visible')
         function Push-Mouse($El) { $m = New-Object Windows.Input.MouseButtonEventArgs ([Windows.Input.Mouse]::PrimaryDevice), 0, ([Windows.Input.MouseButton]::Left); $m.RoutedEvent = [Windows.UIElement]::PreviewMouseLeftButtonDownEvent; $El.RaiseEvent($m) }
@@ -1241,6 +1266,8 @@ try {
             Assert-That 'HEVC plays with VLC' ($pl.UsesVlc -and $pl.Position.TotalSeconds -gt 0.3 -and [Math]::Abs($pl.Length.TotalSeconds - 6) -lt 0.2)
             [void]$w.HandleKey('Space', $none); Wait-Ui 400; $p1 = $pl.Position; Wait-Ui 500; $still = $pl.Position -eq $p1; $w.FindName('Seek').Value = 4; Wait-Ui 500; $seek = $pl.Position.TotalSeconds
             [void]$w.HandleKey('Space', $none); Wait-For { $pl.Position.TotalSeconds -gt 4.3 }; Assert-That 'VLC: pause, seek and go on' ($still -and [Math]::Abs($seek - 4) -lt 0.5 -and $pl.Position.TotalSeconds -gt 4.3)
+            Wait-For { $pl.Position -eq [TimeSpan]::Zero }; [void]$w.HandleKey('OemPlus', $none); [void]$w.HandleKey('OemPlus', $none); [void]$w.HandleKey('Space', $none); Wait-For { $pl.Position.TotalSeconds -gt 0.3 }; $fast = Get-Pace
+            Assert-That "VLC: speed is kept after a new start: $([Math]::Round($fast, 2))" ($fast -gt 1.5 -and $fast -lt 2.5); [void]$w.HandleKey('OemMinus', $none); [void]$w.HandleKey('OemMinus', $none)
             Wait-For { $pl.Position -eq [TimeSpan]::Zero }; [void]$w.HandleKey('Space', $none); Wait-For { $pl.Position.TotalSeconds -gt 0.3 }; Assert-That 'VLC: starts again after the end' ($pl.Position.TotalSeconds -gt 0.3 -and $pl.Position.TotalSeconds -lt 3)
             $tn = $grid.Items | Where-Object { $_.Name -eq 'hevc-turned.mov' }; Wait-For { $tn.Thumb }; $w.SelectIndex($grid.Items.IndexOf($tn)); Wait-For { $pl.Source -like '*turned*' -and $pl.HasVideo }; Wait-Ui 300; Save-Shot $w '53-vlc-turned.png'
             $im = $pl.Children | Where-Object { $_ -is [Windows.Controls.Image] }; Assert-That 'VLC: upright in the player and as thumbnail' ($im.Source.PixelHeight -gt $im.Source.PixelWidth -and $tn.Thumb.PixelHeight -gt $tn.Thumb.PixelWidth)

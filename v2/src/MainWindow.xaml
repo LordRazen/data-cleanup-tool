@@ -133,10 +133,10 @@
                 <StackPanel>
                     <StackPanel.Resources><Style TargetType="Button" BasedOn="{StaticResource ButtonBase}"><Setter Property="Height" Value="28" /><Setter Property="Margin" Value="0,2" /><Setter Property="ToolTipService.ShowOnDisabled" Value="True" /><Setter Property="ToolTipService.ShowDuration" Value="20000" /></Style></StackPanel.Resources>
                     <ToggleButton x:Name="MainHead" Style="{StaticResource SectionHead}" Content="Hauptordner-Funktionen" IsChecked="True" Click="OnSection">
-                        <ToggleButton.ToolTip><c:Tip Title="Hauptordner-Funktionen" Text="Sortieren und räumen den Hauptordner auf.&#10;Sie werden erst aktiv, wenn ein Hauptordner bestimmt ist: Ordner anklicken und H drücken, oder per Rechtsklick.&#10;Ein Klick auf die Überschrift klappt den Bereich auf oder zu." /></ToggleButton.ToolTip>
+                        <ToggleButton.ToolTip><c:Tip Title="Hauptordner-Funktionen" Text="Sortieren und räumen den Hauptordner auf.&#10;Den Hauptordner bestimmst du so: Ordner anklicken und H drücken, oder per Rechtsklick. Fehlt er noch, fragt die Funktion danach.&#10;Ein Klick auf die Überschrift klappt den Bereich auf oder zu." /></ToggleButton.ToolTip>
                     </ToggleButton>
                     <Border x:Name="MainSection" ClipToBounds="True"><StackPanel Margin="8,4,12,12" VerticalAlignment="Top">
-                    <TextBlock x:Name="BaseHint" Text="Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="8,8,4,4" Visibility="Collapsed" />
+                    <TextBlock x:Name="BaseHint" Text="Noch kein Hauptordner: Ordner anklicken und H drücken. Sonst fragt die erste Funktion danach." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="8,8,4,4" Visibility="Collapsed" />
                     <TextBlock Style="{StaticResource ClusterHead}" Text="Funktionsgruppen" />
                     <Button x:Name="Initializer" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnInitialize">
                         <Button.ToolTip><c:Tip Title="Initialisierung" Text="Führt mehrere Funktionen nacheinander im Hauptordner aus. Du wählst vorher aus, welche.&#10;Taste: I. Strg+Z macht es rückgängig." /></Button.ToolTip>
@@ -234,7 +234,7 @@
                     </Button>
                     </StackPanel></Border>
                     <ToggleButton x:Name="ReferenceHead" Style="{StaticResource SectionHead}" Content="Referenz-Ordner-Funktionen" IsChecked="True" Click="OnSection">
-                        <ToggleButton.ToolTip><c:Tip Title="Referenz-Ordner-Funktionen" Text="Vergleichen den Hauptordner mit einem Referenzordner, zum Beispiel deinem fertigen Fotoarchiv. Der Referenzordner bleibt unverändert.&#10;Sie werden erst aktiv, wenn ein Hauptordner und ein Referenzordner bestimmt sind: Ordner anklicken und H oder R drücken, oder per Rechtsklick. Liegt der Referenzordner woanders, öffne ihn zuerst mit „Ordner öffnen“ und drücke dort R. Er bleibt danach gemerkt.&#10;Ein Klick auf die Überschrift klappt den Bereich auf oder zu." /></ToggleButton.ToolTip>
+                        <ToggleButton.ToolTip><c:Tip Title="Referenz-Ordner-Funktionen" Text="Vergleichen den Hauptordner mit einem Referenzordner, zum Beispiel deinem fertigen Fotoarchiv. Der Referenzordner bleibt unverändert.&#10;Sie werden erst aktiv, wenn ein Referenzordner bestimmt ist: Ordner anklicken und R drücken, oder per Rechtsklick. Fehlt noch der Hauptordner, fragt die Funktion danach. Liegt der Referenzordner woanders, öffne ihn zuerst mit „Ordner öffnen“ und drücke dort R. Er bleibt danach gemerkt.&#10;Ein Klick auf die Überschrift klappt den Bereich auf oder zu." /></ToggleButton.ToolTip>
                     </ToggleButton>
                     <Border x:Name="ReferenceSection" ClipToBounds="True"><StackPanel Margin="8,4,12,12" VerticalAlignment="Top">
                     <Button x:Name="FindInReference" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnFindInReference">
@@ -301,6 +301,7 @@
                     <DockPanel>
                         <Button x:Name="PlayButton" Style="{StaticResource Icon}" Content="&#xE769;" ToolTip="Wiedergabe / Pause" Click="OnPlayPause" />
                         <Button x:Name="MuteButton" DockPanel.Dock="Right" Style="{StaticResource Icon}" Content="&#xE767;" ToolTip="Ton an / aus" Click="OnMute" />
+                        <Button x:Name="SpeedButton" DockPanel.Dock="Right" Style="{StaticResource ButtonBase}" Content="1×" MinWidth="44" Padding="6,0" Click="OnSpeed" />
                         <TextBlock x:Name="PlayTime" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0" />
                         <Slider x:Name="Seek" Focusable="False" VerticalAlignment="Center" Margin="8,0,0,0" ValueChanged="OnSeek" IsMoveToPointEnabled="True" />
                     </DockPanel>

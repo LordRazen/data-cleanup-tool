@@ -157,6 +157,8 @@ namespace PhotoSorter.Core
             if (State == Ended) libvlc_media_player_stop(player);
             libvlc_media_player_play(player);
         }
+        /// <summary>1 is normal.</summary>
+        public double Speed { set { libvlc_media_player_set_rate(player, (float)value); } }
         public void Pause() { libvlc_media_player_set_pause(player, 1); }
 
         /// <summary>Switches the sound track. The volume would also change the one of the Windows player.</summary>
@@ -219,6 +221,7 @@ namespace PhotoSorter.Core
         [DllImport("libvlc", CallingConvention = C)] static extern int libvlc_media_player_play(IntPtr player);
         [DllImport("libvlc", CallingConvention = C)] static extern void libvlc_media_player_set_pause(IntPtr player, int pause);
         [DllImport("libvlc", CallingConvention = C)] static extern void libvlc_media_player_stop(IntPtr player);
+        [DllImport("libvlc", CallingConvention = C)] static extern int libvlc_media_player_set_rate(IntPtr player, float rate);
         [DllImport("libvlc", CallingConvention = C)] static extern int libvlc_media_player_get_state(IntPtr player);
         [DllImport("libvlc", CallingConvention = C)] static extern long libvlc_media_player_get_length(IntPtr player);
         [DllImport("libvlc", CallingConvention = C)] static extern long libvlc_media_player_get_time(IntPtr player);

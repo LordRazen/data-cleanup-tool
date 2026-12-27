@@ -199,7 +199,12 @@ namespace PhotoSorter
             if (!FileOps.Same(folder ?? "", path)) LoadFolder(path);
         }
 
-        async void LoadFolder(string path)
+        /// <summary>The latest reading of a folder.</summary>
+        Task loading;
+
+        async void LoadFolder(string path) { await (loading = ReadFolder(path)); }
+
+        async Task ReadFolder(string path)
         {
             if (!FileOps.Same(folder ?? "", path)) { cameraFilter = null; if (!searchesMain) CancelSearch(); }
             folder = path;
@@ -757,7 +762,7 @@ namespace PhotoSorter
             bool any = s.Count > 0;
             RotateLeft.IsEnabled = RotateRight.IsEnabled = StraightenButton.IsEnabled = s.Any(p => ImageTools.CanRotate(p.FilePath));
             RenameButton.IsEnabled = ExternalButton.IsEnabled = any;
-            GroupSimilar.IsEnabled = BaseFolder != null && current != null && current.Kind == MediaKind.Photo;
+            GroupSimilar.IsEnabled = current != null && current.Kind == MediaKind.Photo;
             GroupDate.IsEnabled = CanGroupByDate && all.Any(p => p.Kind == MediaKind.Photo);
             UndoButton.IsEnabled = history.Count > 0;
             int at = current == null ? -1 : view.IndexOf(current);
@@ -873,6 +878,33 @@ namespace PhotoSorter
             e.Handled = true;
         }
         void OnMute(object sender, RoutedEventArgs e) { Player.IsMuted = !Player.IsMuted; MuteButton.Content = Player.IsMuted ? "\uE74F" : "\uE767"; }
+
+        static readonly double[] speeds = { 0.25, 0.5, 1, 1.5, 2, 3, 4 };
+        static string SpeedText(double speed) { return speed.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("de-DE")) + "×"; }
+
+        /// <summary>For this video and all that follow, until the program is closed. The preview beside the grid always runs at normal speed.</summary>
+        void SetSpeed(double speed)
+        {
+            Player.Speed = speed;
+            SpeedButton.Content = SpeedText(speed);
+            SpeedButton.Foreground = (Brush)FindResource(speed == 1 ? "Text" : "Accent");
+        }
+
+        void StepSpeed(int step) { SetSpeed(speeds[Math.Max(0, Math.Min(speeds.Length - 1, Array.IndexOf(speeds, Player.Speed) + step))]); }
+
+        void OnSpeed(object sender, RoutedEventArgs e)
+        {
+            ContextMenu m = new ContextMenu { PlacementTarget = SpeedButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+            foreach (double s in speeds.Reverse())
+            {
+                double speed = s;
+                AddMenu(m, SpeedText(s) + (s == 1 ? " (normal)" : ""), s == Player.Speed ? "✓" : "", true, delegate { SetSpeed(speed); });
+            }
+            // Otherwise the space key would press the button again.
+            m.Closed += delegate { PhotoGrid.Focus(); };
+            m.IsOpen = true;
+        }
+
         void OnSeek(object sender, RoutedPropertyChangedEventArgs<double> e) { if (!seeking) Player.Position = TimeSpan.FromSeconds(Seek.Value); }
 
         // ---------------------------------------------------------------- file operations
@@ -1109,8 +1141,8 @@ namespace PhotoSorter
             List<string> paths = all.Select(p => p.FilePath).ToList();
             UpdateSearchButtons();
             UpdateFlatten();
-            FixVideos.IsEnabled = BaseFolder != null && folder != null && paths.Any(p => ImageTools.KindOf(p) == MediaKind.Photo);
-            SortUnedited.IsEnabled = BaseFolder != null && folder != null && !IsSortedOut(folder) && EditedPairs.In(paths).Count > 0;
+            FixVideos.IsEnabled = folder != null && paths.Any(p => ImageTools.KindOf(p) == MediaKind.Photo);
+            SortUnedited.IsEnabled = folder != null && !IsSortedOut(folder) && EditedPairs.In(paths).Count > 0;
             SplitForeign.IsEnabled = CanSplitForeign && paths.Any(p => ImageTools.KindOf(p) == MediaKind.Photo);
             ShowTidy(TidyVideos, "_Videos", paths);
             ShowTidy(TidyRaw, "_RAW", paths);
@@ -1122,7 +1154,7 @@ namespace PhotoSorter
             string target = folder == null ? null : TidyFolder(name);
             int n = folder == null ? 0 : TidyFiles(name, target, FileOps.Same(target, folder), paths).Count;
             button.Tag = name;
-            button.IsEnabled = n > 0 && BaseFolder != null;
+            button.IsEnabled = n > 0;
             string what = name == "_Videos" ? "Videos" : name == "_RAW" ? "RAW-Dateien" : "Dateien, die weder Bild noch Video sind,";
             button.ToolTip = new Controls.Tip { Title = name == "_Videos" ? "Videos" : name == "_RAW" ? "RAW" : "Sonstige Dateien",
                 Text = "Verschiebt alle " + what + " aus dem gewählten Ordner nach „" + (name == OtherName ? RejectName + "\\" + name : name) + "“ im Hauptordner. Unterordner bleiben, wie sie sind."
@@ -1237,19 +1269,47 @@ namespace PhotoSorter
             PhotoGrid.Focus();
         }
 
+        /// <summary>
+        /// No function works without a marked main folder. If there is none, this asks for one, marks it and waits until the folder is read again.
+        /// </summary>
+        /// <returns>False if the user cancelled or if the function has nothing to do there.</returns>
+        async Task<bool> EnsureBase(Button function)
+        {
+            if (BaseFolder != null) return true;
+            if (folder == null || searching != null || initializing != null) return false;
+            // The folder to compare with must stay outside.
+            string reference = function == FindInReference ? settings.ReferenceFolder : null;
+            Func<string, bool> fits = p => !IsSpecial(Path.GetFileName(p)) && !IsSortedOut(p) && (reference == null || !FileOps.IsInside(p, reference));
+            string top = fits(mainFolder) ? mainFolder : null, open = !FileOps.Same(folder, mainFolder) && fits(folder) ? folder : null;
+            if (top == null && open == null) { ShowToast("Dieser Ordner kann kein Hauptordner sein. Wähle einen anderen und drücke H.", false); return false; }
+            BaseDialog dlg = new BaseDialog(((Controls.Tip)function.ToolTip).Title, top, open) { Owner = this };
+            bool ok = dlg.ShowDialog() == true;
+            PhotoGrid.Focus();
+            if (!ok) return false;
+            selectAfterLoad = current == null ? null : current.FilePath;
+            MarkBase(dlg.Chosen);
+            string name = Path.GetFileName(dlg.Chosen.TrimEnd('\\'));
+            if (name.Length == 0) name = dlg.Chosen;
+            Task seen;
+            do { seen = loading; await seen; } while (seen != loading);
+            if (BaseFolder == null) return false;
+            ShowToast("Hauptordner: " + name + (function.IsEnabled ? "" : ". Diese Funktion hat hier nichts zu tun."), false);
+            return function.IsEnabled;
+        }
+
         void UpdateSearchButtons()
         {
-            // No function works without a marked main folder.
+            // Without a main folder they ask for one. Whether there is something to do depends on the answer.
             string root = BaseFolder;
             BaseHint.Visibility = mainFolder != null && root == null ? Visibility.Visible : Visibility.Collapsed;
-            Initializer.IsEnabled = searching == null && initializing == null && root != null;
+            Initializer.IsEnabled = searching == null && initializing == null && folder != null;
             string reference = settings.ReferenceFolder;
             ShowReference();
             // Whether it exists is checked when the search starts: a drive that is off would hold up the window here.
-            FindInReference.IsEnabled = Initializer.IsEnabled && reference != null && !FileOps.IsInside(root, reference);
+            FindInReference.IsEnabled = Initializer.IsEnabled && reference != null && (root == null || !FileOps.IsInside(root, reference));
             string raw = root == null ? null : TidyFolder("_RAW");
             // With _RAW as the main folder no picture could be found.
-            CleanRaw.IsEnabled = Initializer.IsEnabled && !FileOps.Same(raw, root) && Directory.Exists(raw);
+            CleanRaw.IsEnabled = Initializer.IsEnabled && (root == null || !FileOps.Same(raw, root) && Directory.Exists(raw));
             Finalizer.IsEnabled = CleanRaw.IsEnabled || (Initializer.IsEnabled && Directory.Exists(RejectPath));
             FindDuplicates.IsEnabled = Initializer.IsEnabled && folder != null && (all.Count > 1 || FolderNode.SubFolders(folder).Any()) && !IsSortedOut(folder);
         }
@@ -1258,7 +1318,8 @@ namespace PhotoSorter
         async void OnFindDuplicates(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
-            if (folder == null || BaseFolder == null || searching != null || initializing != null) return;
+            if (!await EnsureBase(FindDuplicates)) return;
+            if (folder == null || searching != null || initializing != null) return;
             string root = folder;
             await SearchDuplicates(stop => new DuplicateSearch(DuplicateSearch.FilesBelow(root, stop), stop), () => FileOps.Same(folder, root), "Keine Doubletten gefunden.");
         }
@@ -1268,7 +1329,7 @@ namespace PhotoSorter
         async void OnFindInReference(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
-            if (settings.ReferenceFolder == null) return;
+            if (settings.ReferenceFolder == null || !await EnsureBase(FindInReference)) return;
             StopVideo();
             await SearchReference(settings.ReferenceFolder);
         }
@@ -1386,7 +1447,7 @@ namespace PhotoSorter
         async void OnFixVideos(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
-            if (folder == null || BaseFolder == null) return;
+            if (!await EnsureBase(FixVideos) || folder == null) return;
             string root = folder;
             int version = scanVersion;
             StopVideo();
@@ -1422,7 +1483,7 @@ namespace PhotoSorter
         async void OnSortUnedited(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
-            if (folder == null || BaseFolder == null) return;
+            if (!await EnsureBase(SortUnedited) || folder == null) return;
             string root = folder, target = UneditedPath;
             int version = scanVersion;
             StopVideo();
@@ -1451,7 +1512,7 @@ namespace PhotoSorter
             return done;
         }
 
-        async void OnCleanRaw(object sender, RoutedEventArgs e) { PhotoGrid.Focus(); await CleanUpRaw(); }
+        async void OnCleanRaw(object sender, RoutedEventArgs e) { PhotoGrid.Focus(); if (await EnsureBase(CleanRaw)) await CleanUpRaw(); }
 
         /// <summary>Moves the RAW files in _RAW away whose picture is nowhere in the main folder any more, whatever folder is open.</summary>
         /// <returns>False if it was cancelled or something went wrong.</returns>
@@ -1523,6 +1584,7 @@ namespace PhotoSorter
         async void OnInitialize(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
+            if (!await EnsureBase(Initializer)) return;
             string root = BaseFolder;
             if (root == null || searching != null || initializing != null) return;
             StopVideo();
@@ -1536,6 +1598,7 @@ namespace PhotoSorter
         async void OnFinalize(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
+            if (!await EnsureBase(Finalizer)) return;
             string root = BaseFolder;
             if (root == null || searching != null || initializing != null) return;
             FinalizeDialog dlg = new FinalizeDialog(CleanRaw.IsEnabled) { Owner = this };
@@ -1633,7 +1696,7 @@ namespace PhotoSorter
         void UpdateFlatten()
         {
             string root = BaseFolder;
-            FlattenAll.IsEnabled = root != null && FolderNode.SubFolders(root).Any();
+            FlattenAll.IsEnabled = root == null ? folder != null : FolderNode.SubFolders(root).Any();
             FlattenAll.ToolTip = new Controls.Tip { Title = "Alles in den Hauptordner", Text = "Verschiebt alle Dateien aus allen Unterordnern direkt in den Hauptordner und löst die Ordner auf, auch „" + RejectName + "“ und „" + FavoriteName + "“. Deine ganze Sortierung geht damit verloren. Vorher kommt eine Rückfrage.\nStrg+Z macht es rückgängig." };
         }
 
@@ -1649,6 +1712,7 @@ namespace PhotoSorter
         async void OnFlatten(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
+            if (!await EnsureBase(FlattenAll)) return;
             string root = BaseFolder;
             if (root == null) return;
             if (IsAroundWindows(root)) return;
@@ -1677,9 +1741,9 @@ namespace PhotoSorter
         /// <summary>Shows pictures similar to the current one and moves them into a new folder.</summary>
         async void OnGroupSimilar(object sender, RoutedEventArgs e)
         {
+            if (folder == null || current == null || current.Kind != MediaKind.Photo) { ShowToast("Wähle zuerst ein Bild aus.", false); return; }
+            if (!await EnsureBase(GroupSimilar)) return;
             PhotoItem start = current;
-            if (folder != null && BaseFolder == null) { ShowToast("Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken.", false); return; }
-            if (folder == null || start == null || start.Kind != MediaKind.Photo) { ShowToast("Wähle zuerst ein Bild aus.", false); return; }
             string parent = folder;
             StopVideo();
             SimilarDialog dlg = new SimilarDialog(start, all.Where(p => p.Kind == MediaKind.Photo), NamesIn(parent)) { Owner = this };
@@ -1690,13 +1754,13 @@ namespace PhotoSorter
         }
 
         /// <summary>Not where the program itself keeps order: copies in _BestOf must stay there to count as favourites.</summary>
-        bool CanGroupByDate { get { return BaseFolder != null && folder != null && !IsSortedOut(folder) && !FileOps.IsInside(folder, Below(FunctionRoot, FavoriteName)); } }
+        bool CanGroupByDate { get { return folder != null && !IsSortedOut(folder) && !FileOps.IsInside(folder, Below(FunctionRoot, FavoriteName)); } }
 
         /// <summary>Moves the pictures of the open folder into subfolders named after the EXIF date. The date of the file is never used.</summary>
         async void OnGroupDate(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
-            if (!CanGroupByDate) return;
+            if (!await EnsureBase(GroupDate) || !CanGroupByDate) return;
             string root = folder;
             StopVideo();
             await ReadTakenDates();
@@ -1728,7 +1792,7 @@ namespace PhotoSorter
         async void OnSplitForeign(object sender, RoutedEventArgs e)
         {
             PhotoGrid.Focus();
-            if (!CanSplitForeign) return;
+            if (!await EnsureBase(SplitForeign) || !CanSplitForeign) return;
             string root = folder, target = TidyFolder(ForeignName);
             StopVideo();
             await ReadTakenDates();
@@ -1759,9 +1823,10 @@ namespace PhotoSorter
 
         async void OnTidy(object sender, RoutedEventArgs e)
         {
-            string name = (string)((Button)sender).Tag, root = folder;
+            string name = (string)((Button)sender).Tag;
             PhotoGrid.Focus();
-            if (root == null || BaseFolder == null) return;
+            if (!await EnsureBase((Button)sender) || folder == null) return;
+            string root = folder;
             string target = TidyFolder(name);
             int version = scanVersion;
             StopVideo();
@@ -2973,7 +3038,7 @@ namespace PhotoSorter
             AddMenu(m, s.All(p => p.IsFavorite) ? "Kein Favorit mehr" : "Favorit", KeyMap.Current.Labels("Favorite", " / "), true, delegate { FavoriteSelected(); });
             m.Items.Add(new Separator());
             AddMenu(m, "Umbenennen", KeyMap.Current.Labels("Rename", " / "), true, OnRename);
-            AddMenu(m, "Ähnliche Bilder", KeyMap.Current.Labels("Similar", " / "), BaseFolder != null && current != null && current.Kind == MediaKind.Photo, OnGroupSimilar);
+            AddMenu(m, "Ähnliche Bilder", KeyMap.Current.Labels("Similar", " / "), current != null && current.Kind == MediaKind.Photo, OnGroupSimilar);
             AddMenu(m, "Löschen", KeyMap.Current.Labels("Delete", " / "), true, OnReject);
             m.Items.Add(new Separator());
             AddMenu(m, "Nach links drehen", KeyMap.Current.Labels("RotateLeft", " / "), rotate, OnRotateLeft);
@@ -3178,7 +3243,9 @@ namespace PhotoSorter
         {
             foreach (Action a in keyHints) a();
             foreach (object tip in new[] { TidyVideos.ToolTip, FindInReference.ToolTip, FlattenAll.ToolTip, TidyRaw.ToolTip, TidyOther.ToolTip }) if (tip is Controls.Tip) ((Controls.Tip)tip).Build();
-            BaseHint.Text = KeyMap.Current.InText("Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken.");
+            BaseHint.Text = KeyMap.Current.InText("Noch kein Hauptordner: Ordner anklicken und H drücken. Sonst fragt die erste Funktion danach.");
+            string faster = KeyMap.Current.Label("Faster"), slower = KeyMap.Current.Label("Slower");
+            SpeedButton.ToolTip = "Geschwindigkeit" + (faster.Length > 0 && slower.Length > 0 ? " (schneller: " + faster + ", langsamer: " + slower + ")" : "");
             InitializeKey.Content = KeyMap.Current.Label("Initialize");
             FinalizeKey.Content = KeyMap.Current.Label("Finalize");
             SimilarKey.Content = KeyMap.Current.Label("Similar");
@@ -3275,6 +3342,7 @@ namespace PhotoSorter
                 }
                 return false;
             }
+            if (key == Key.OemPlus || key == Key.OemMinus) { if (IsSingle && Player.Source != null) StepSpeed(key == Key.OemPlus ? 1 : -1); return true; }
             if (key == Key.F5) { SyncTree(); if (folder != null) LoadFolder(folder); return true; }
             if (key == Key.F2) { RenameByKey(); return true; }
             if (key == Key.Escape && fullscreen && !IsSingle) { SetFullscreen(false); return true; }
@@ -3348,13 +3416,11 @@ namespace PhotoSorter
             if (key == Key.I)
             {
                 if (Initializer.IsEnabled) OnInitialize(null, null);
-                else if (BaseFolder == null) ShowToast("Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken.", false);
                 return true;
             }
             if (key == Key.F)
             {
                 if (Finalizer.IsEnabled) OnFinalize(null, null);
-                else if (BaseFolder == null) ShowToast("Wähle zuerst einen Hauptordner: Ordner anklicken und H drücken.", false);
                 else if (Initializer.IsEnabled) ShowToast("Nichts zu finalisieren: Im Hauptordner gibt es weder „_RAW“ noch „" + RejectName + "“.", false);
                 return true;
             }

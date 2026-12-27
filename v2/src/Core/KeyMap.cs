@@ -90,6 +90,8 @@ namespace PhotoSorter.Core
             Add(g, "View", "Einzelbild ein und aus", Key.Enter).WithShift = true;
             KeyCommand back = Add(g, "Back", "Zurück zum Raster, dann zu den Ordnern", Key.Escape);
             back.WithShift = back.IsFixed = true;
+            Add(g, "Faster", "Video schneller", Key.OemPlus).Defaults[1] = new KeyCombo(Key.Add);
+            Add(g, "Slower", "Video langsamer", Key.OemMinus).Defaults[1] = new KeyCombo(Key.Subtract);
             Add(g, "Fullscreen", "Vollbild", Key.F11);
             Add(g, "Search", "Suchen", Key.F, ctrl);
             Add(g, "Refresh", "Ordner neu einlesen", Key.F5);
