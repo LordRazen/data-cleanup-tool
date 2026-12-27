@@ -86,7 +86,6 @@ namespace PhotoSorter.Core
         {
             const ModifierKeys ctrl = ModifierKeys.Control;
             string g = "Ansicht";
-            Add(g, "Play", "Einzelbild ein und aus, Video anhalten", Key.Space).WithShift = true;
             Add(g, "View", "Einzelbild ein und aus", Key.Enter).WithShift = true;
             KeyCommand back = Add(g, "Back", "Zurück zum Raster, dann zu den Ordnern", Key.Escape);
             back.WithShift = back.IsFixed = true;
@@ -109,12 +108,14 @@ namespace PhotoSorter.Core
             Add(g, "Favorite", "Favorit", Key.B).Defaults[1] = new KeyCombo(Key.Insert);
             Add(g, "Delete", "Löschen (Dateien oder Ordner)", Key.Delete);
             Add(g, "Rename", "Umbenennen (Dateien oder Ordner)", Key.F2);
+            Add(g, "Group", "Sofort in neuen Ordner, Video anhalten", Key.Space);
             Add(g, "Similar", "Ähnliche Bilder", Key.S);
             Add(g, "RotateLeft", "Nach links drehen", Key.L, ctrl);
             Add(g, "RotateRight", "Nach rechts drehen", Key.R, ctrl);
             Add(g, "Straighten", "Gerade ausrichten", Key.G, ctrl);
             Add(g, "SelectAll", "Alles auswählen", Key.A, ctrl);
             Add(g, "Undo", "Rückgängig", Key.Z, ctrl);
+            Add(g, "Redo", "Wiederholen", Key.Y, ctrl);
             g = "Ordner";
             Add(g, "OpenFolder", "Ordner öffnen", Key.O, ctrl);
             Add(g, "MarkBase", "Als Hauptordner markieren", Key.H);

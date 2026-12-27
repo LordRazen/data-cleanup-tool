@@ -41,15 +41,17 @@ namespace PhotoSorter.Dialogs
                          .Replace("{zeit}", p.BestDate.ToString("HH-mm-ss"))
                          .Replace("{name}", Path.GetFileNameWithoutExtension(p.Name));
                 }
-                names.Add(n + Path.GetExtension(p.Name));
+                names.Add(n.TrimEnd(' ') + Path.GetExtension(p.Name));
             }
             return names;
         }
 
+        static string CheckFile(string name, string extension) { return FileOps.CheckName(name.Substring(0, name.Length - extension.Length), extension.Length > 1); }
+
         void OnTextChanged(object sender, TextChangedEventArgs e)
         {
             NewNames = BuildNames(items, Input.Text);
-            string problem = NewNames.Select(n => FileOps.CheckName(Path.GetFileNameWithoutExtension(n))).FirstOrDefault(m => m != null);
+            string problem = NewNames.Select((n, i) => CheckFile(n, Path.GetExtension(items[i].Name))).FirstOrDefault(m => m != null);
             if (problem == null && string.IsNullOrWhiteSpace(Input.Text)) problem = "Bitte einen Namen eingeben.";
             if (problem == null && items.Count == 1)
             {

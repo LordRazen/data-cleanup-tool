@@ -119,6 +119,11 @@ namespace PhotoSorter
         // Changes to files run one after another in the background.
         readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
         readonly Stack<Operation> history = new Stack<Operation>();
+        /// <summary>What was undone, the latest on top. Any new change empties it.</summary>
+        readonly Stack<Operation> undone = new Stack<Operation>();
+        /// <summary>Undo and redo wait for each other, however fast the keys are pressed.</summary>
+        readonly SemaphoreSlim stepping = new SemaphoreSlim(1, 1);
+        bool redoing;
         int running;
         bool closeWhenDone;
 
@@ -948,7 +953,7 @@ namespace PhotoSorter
 
         void Finish(Operation op, bool undoable)
         {
-            if (undoable && op.Steps.Count > 0) { ReopenFolders(op); history.Push(op); }
+            if (undoable && op.Steps.Count > 0) { ReopenFolders(op); history.Push(op); if (!redoing) undone.Clear(); }
             Favorites.Refresh();
             foreach (PhotoItem p in all) p.FavoriteChanged();
             UpdateFavoritesView();
@@ -1930,12 +1935,59 @@ namespace PhotoSorter
 
         public async Task UndoLast()
         {
+            await stepping.WaitAsync();
+            try { await UndoStep(); }
+            finally { stepping.Release(); }
+        }
+
+        /// <summary>Does again what was undone last. Only possible until something else is changed.</summary>
+        public async Task RedoLast()
+        {
+            await stepping.WaitAsync();
+            try { await RedoStep(); }
+            finally { stepping.Release(); }
+        }
+
+        async Task RedoStep()
+        {
+            // A change that is still running comes first and may leave nothing to redo.
+            await Run(delegate { return null; });
+            if (undone.Count == 0) { UpdateInfo(); ShowToast("Nichts zu wiederholen.", false); return; }
+            StopVideo();
+            Operation last = undone.Pop();
+            Operation op = await Run(() => FileOps.Redo(last));
+            string show = FollowFolders(op);
+            op.Label = "Wiederholt: " + last.Label;
+            redoing = true;
+            try { Finish(op, true); }
+            finally { redoing = false; }
+            op.Label = last.Label;
+            if (folder == null) return;
+            if (op.Steps.Any(s => s.IsFolder) || !Directory.Exists(show))
+            {
+                while (!Directory.Exists(show) && !FileOps.Same(show, mainFolder)) show = Path.GetDirectoryName(show);
+                OpenFolder(show);
+                LoadFolder(show);
+                return;
+            }
+            List<Step> files = op.Steps.Where(s => !s.IsView).ToList();
+            HashSet<string> gone = new HashSet<string>(files.Where(s => !s.IsCopy).Select(s => s.IsCopyRemoved ? s.To : s.From), StringComparer.OrdinalIgnoreCase);
+            List<string> added = files.Where(s => !s.IsCopyRemoved).Select(s => s.To).ToList();
+            int index = current == null ? 0 : Math.Max(0, view.IndexOf(current));
+            bool changed = all.RemoveAll(p => gone.Contains(p.FilePath)) > 0;
+            if (AddFiles(added) || changed) ApplyView(added, index);
+            ReloadPictures(op);
+        }
+
+        async Task UndoStep()
+        {
             StopVideo();
             // The operation is taken inside the queue: a move that is still running can be undone, too.
             Operation op = await Run(delegate { return null; });
             if (history.Count == 0) { UpdateInfo(); return; }
             Operation last = history.Pop();
             op = await Run(() => FileOps.Undo(last));
+            if (op.Steps.Count > 0) undone.Push(last);
             foreach (KeyValuePair<string, int> p in last.Numbered.Where(p => Directory.Exists(p.Key)))
             {
                 // The number may belong to another folder by now.
@@ -2174,8 +2226,17 @@ namespace PhotoSorter
             SyncTree();
         }
 
-        /// <summary>Always inside the open folder, whatever the main folder is.</summary>
+        /// <summary>Like N, N without the dialog: moves the selected files, also a single one, into a new folder with the suggested name.</summary>
+        async void GroupSelected()
+        {
+            List<PhotoItem> items = Selected();
+            if (folder == null) return;
+            if (items.Count == 0) { ShowToast("Keine Datei ausgewählt.", false); return; }
+            string parent = folder, name = NewFolderDialog.Suggestion(NamesIn(parent));
+            if (AddTarget(parent, name)) await MoveItems(items, Path.Combine(parent, name), name);
+        }
 
+        /// <summary>Always inside the open folder, whatever the main folder is.</summary>
         async void NewFolderIn(string parent, bool offerMove)
         {
             List<PhotoItem> items = offerMove ? Selected() : new List<PhotoItem>();
@@ -2266,6 +2327,7 @@ namespace PhotoSorter
             List<Operation> newestFirst = history.ToList();
             FileOps.Forget(newestFirst, path);
             history.Clear();
+            undone.Clear();
             foreach (Operation o in Enumerable.Reverse(newestFirst).Where(o => o.Steps.Count > 0)) history.Push(o);
             Finish(op, false);
             if (op.Errors.Count == 0) ShowToast(op.Label, false);
@@ -2414,7 +2476,8 @@ namespace PhotoSorter
                 case Key.X: DissolvePicked(); return true;
                 case Key.Delete: DeletePicked(); return true;
                 case Key.E: FinishPicked(); return true;
-                case Key.N: GroupPicked(); return true;
+                case Key.N: GroupPicked(false); return true;
+                case Key.Space: GroupPicked(true); return true;
                 case Key.H:
                 case Key.R:
                 case Key.F2: ShowToast("Das geht nur mit einem einzelnen Ordner. Esc hebt die Auswahl auf.", false); return true;
@@ -2497,11 +2560,13 @@ namespace PhotoSorter
         }
 
         /// <summary>A new folder beside the first one that takes all of them.</summary>
-        void GroupPicked()
+        /// <param name="atOnce">Without the dialog, with the suggested name.</param>
+        void GroupPicked(bool atOnce)
         {
             List<string> paths = OuterPicks();
             if (paths.Count == 0) return;
             string parent = Path.GetDirectoryName(paths[0]);
+            if (atOnce) { MovePicked(paths, Path.Combine(parent, NewFolderDialog.Suggestion(NamesIn(parent)))); return; }
             NewFolderDialog dlg = new NewFolderDialog(NamesIn(parent), paths.Count, true) { Owner = this };
             bool ok = dlg.ShowDialog() == true;
             PhotoGrid.Focus();
@@ -2515,7 +2580,7 @@ namespace PhotoSorter
             bool done = picked.TrueForAll(p => settings.DoneFolders.Exists(d => FileOps.Same(d, p)));
             AddMenu(m, done ? n + ": Erledigt-Markierung entfernen" : n + " als erledigt markieren", KeyMap.Current.Label("Done"), true, delegate { FinishPicked(); });
             m.Items.Add(new Separator());
-            AddMenu(m, n + " in neuen Ordner …", KeyMap.Current.Label("NewFolder"), true, delegate { GroupPicked(); });
+            AddMenu(m, n + " in neuen Ordner …", KeyMap.Current.Label("NewFolder"), true, delegate { GroupPicked(false); });
             AddMenu(m, n + " auflösen", KeyMap.Current.Label("Dissolve"), true, delegate { DissolvePicked(); });
             AddMenu(m, n + " löschen", KeyMap.Current.Label("Delete"), true, delegate { DeletePicked(); });
         }
@@ -3034,7 +3099,7 @@ namespace PhotoSorter
                 AddMenu(m, "Wiederherstellen", "", true, OnRestore);
                 m.Items.Add(new Separator());
             }
-            AddMenu(m, "Einzelbildanzeige", KeyMap.Current.Labels("Play", " / "), true, delegate { ViewSingle.IsChecked = true; });
+            AddMenu(m, "Einzelbildanzeige", KeyMap.Current.Labels("View", " / "), true, delegate { ViewSingle.IsChecked = true; });
             AddMenu(m, s.All(p => p.IsFavorite) ? "Kein Favorit mehr" : "Favorit", KeyMap.Current.Labels("Favorite", " / "), true, delegate { FavoriteSelected(); });
             m.Items.Add(new Separator());
             AddMenu(m, "Umbenennen", KeyMap.Current.Labels("Rename", " / "), true, OnRename);
@@ -3055,6 +3120,7 @@ namespace PhotoSorter
         async void OnRotateRight(object sender, RoutedEventArgs e) { await RotateSelected(1); }
         async void OnRename(object sender, RoutedEventArgs e) { await RenameSelected(); }
         async void OnUndo(object sender, RoutedEventArgs e) { await UndoLast(); }
+        async void Redo() { await RedoLast(); }
         void OnPrevious(object sender, RoutedEventArgs e) { Navigate(-1, false); PhotoGrid.Focus(); }
         void OnNext(object sender, RoutedEventArgs e) { Navigate(1, false); PhotoGrid.Focus(); }
         void OnPreviewClick(object sender, MouseButtonEventArgs e) { if (current != null) ViewSingle.IsChecked = true; }
@@ -3079,8 +3145,11 @@ namespace PhotoSorter
             ReapplyView();
             if (ready && CountsHits) UpdateCounts();
         }
+        void OnClearSearch(object sender, RoutedEventArgs e) { Search.Text = ""; PhotoGrid.Focus(); }
+
         void OnSearch(object sender, TextChangedEventArgs e)
         {
+            ClearSearchButton.Visibility = Search.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             ReapplyView();
             // The folders follow after a short break in typing.
             searchTimer.Stop();
@@ -3269,11 +3338,13 @@ namespace PhotoSorter
             }
             if (typing)
             {
-                if (e.Key == Key.Escape || e.Key == Key.Enter) { PhotoGrid.Focus(); e.Handled = true; }
+                // Enter keeps the search, Esc ends it.
+                if (e.Key == Key.Escape) { OnClearSearch(null, null); e.Handled = true; }
+                else if (e.Key == Key.Enter) { PhotoGrid.Focus(); e.Handled = true; }
                 return;
             }
-            // Holding the key must not go on deleting in the next folder.
-            if (c != null && c.Id == "Delete" && e.IsRepeat) { e.Handled = true; return; }
+            // Holding the key must not go on deleting in the next folder or make one folder after another.
+            if (c != null && (c.Id == "Delete" || c.Id == "Group") && e.IsRepeat) { e.Handled = true; return; }
             e.Handled = HandleKey(e.Key, mod);
         }
 
@@ -3336,6 +3407,7 @@ namespace PhotoSorter
                     case Key.L: OnRotateLeft(null, null); return true;
                     case Key.G: OnStraighten(null, null); return true;
                     case Key.Z: OnUndo(null, null); return true;
+                    case Key.Y: Redo(); return true;
                     case Key.O: OnOpenFolder(null, null); return true;
                     case Key.F: Search.Focus(); Search.SelectAll(); return true;
                     case Key.A: if (view.Count > 0) PhotoGrid.SelectAll(); return true;
@@ -3372,13 +3444,17 @@ namespace PhotoSorter
                     case Key.PageDown: Navigate(page, shift); return true;
                     case Key.Home: Navigate(-view.Count, shift); return true;
                     case Key.End: Navigate(view.Count, shift); return true;
-                    case Key.Space:
                     case Key.Enter:
                         if (onButton && (pressedKey == Key.Space || pressedKey == Key.Enter)) return false;
-                        if (key == Key.Space && IsSingle && Player.Source != null) { OnPlayPause(null, null); return true; }
                         if (IsSingle) ViewGrid.IsChecked = true; else if (current != null) ViewSingle.IsChecked = true;
                         return true;
                 }
+            }
+            if (key == Key.Space && mod == ModifierKeys.None)
+            {
+                if ((onButton || inCombo) && (pressedKey == Key.Space || pressedKey == Key.Enter)) return false;
+                if (IsSingle && Player.Source != null) OnPlayPause(null, null); else GroupSelected();
+                return true;
             }
             if (key == Key.H && folder != null && (mod == ModifierKeys.None || shift))
             {

@@ -4,7 +4,7 @@
 2. Links den Ordner mit deinen Bildern anklicken und |H| drücken. Er ist jetzt der **Hauptordner**.
 3. |I| startet die **Initialisierung**. Sie räumt auf, bevor du sortierst.
 4. Bilder ansehen und mit |1| bis |9| in Ordner verschieben. Zum Schluss |F| für die **Finalisierung**.
-Fast alles lässt sich mit |Strg+Z| rückgängig machen, bis du das Programm schließt. Überschrieben wird nie etwas.
+Fast alles lässt sich mit |Strg+Z| rückgängig machen, bis du das Programm schließt. |Strg+Y| wiederholt es. Überschrieben wird nie etwas.
 ## Das Fenster
 - **Links:** Ordner und Funktionen. Ein Klick auf eine Überschrift klappt den Bereich auf oder zu.
 - **Mitte:** deine Dateien als Raster oder als Einzelbild.
@@ -12,7 +12,7 @@ Fast alles lässt sich mit |Strg+Z| rückgängig machen, bis du das Programm sch
 - **Unten:** Meldungen und die Größe der Vorschaubilder.
 # Ansehen und finden
 ## Raster und Einzelbild
-|Leertaste| Einzelbild ein und aus
+|Enter| Einzelbild ein und aus
 |Pfeile| zum nächsten Bild
 |Esc| zurück zum Raster, im Raster weiter zu den Ordnern
 |F11| Vollbild, auch über den Knopf oben rechts
@@ -25,7 +25,7 @@ Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bilde
 |Strg+A| alles auswählen
 Im Raster kannst du auch ein Rechteck aufziehen. Beginne auf der freien Fläche neben einem Bild.
 ## Suchen und filtern
-|Strg+F| nach Dateinamen suchen
+|Strg+F| nach Dateinamen suchen. |Enter| wechselt zu den Treffern, das X im Feld oder |Esc| leert die Suche
 Der Stern neben dem Suchfeld zeigt nur Favoriten, der durchgestrichene Stern nur die übrigen Dateien. Die Zahlen im Ordnerbaum zeigen dann die Treffer je Ordner. Oben filterst du nach Fotos, Videos, Sonstigen und nach Kamera.
 ## Videos
 Videos starten von selbst: im Raster rechts in der Vorschau ohne Ton, im Einzelbild mit Ton. Ein Klick auf das Video oder die |Leertaste| hält es an.
@@ -40,6 +40,7 @@ Kennt Windows das Format nicht (HEVC vom iPhone), hilft ein installiertes VLC au
 In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RAW`, `_Internet` und `__ToDelete`. Fehlt er noch, fragt eine Funktion links beim Start danach.
 ## Ordner verwalten
 |N| neuer Unterordner. Sind mehrere Dateien markiert, kommen sie gleich hinein. Nochmal |N| oder Enter übernimmt den vorgeschlagenen Namen
+|Leertaste| ausgewählte Bilder sofort in einen neuen Ordner verschieben, ohne Rückfrage nach dem Namen
 |F2| umbenennen
 |X| auflösen: Inhalt kommt in den Ordner darüber
 |Entf| löschen
@@ -50,7 +51,7 @@ F2, Entf und die Pfeile gelten für den Ordner, wenn du ihn gerade angeklickt ha
 ## Mehrere Ordner auf einmal
 |Strg+Klick| Ordner dazunehmen oder wieder herausnehmen
 |Umschalt+Klick| alle Ordner dazwischen, auch mit Umschalt und Pfeil hoch / runter
-Danach gelten |X|, |Entf|, |E|, |N| und die Zifferntasten für alle zusammen: |1| bis |9| verschieben sie in den Ordner mit dieser Taste, |N| in einen neuen Ordner. Du kannst sie auch zusammen ziehen. |Esc| oder ein einfacher Klick hebt die Auswahl auf.
+Danach gelten |X|, |Entf|, |E|, |N| und die Zifferntasten für alle zusammen: |1| bis |9| verschieben sie in den Ordner mit dieser Taste, |N| oder die |Leertaste| in einen neuen Ordner. Du kannst sie auch zusammen ziehen. |Esc| oder ein einfacher Klick hebt die Auswahl auf.
 ## Farben im Ordnerbaum
 - **Grün:** Hauptordner. **Violett:** Referenzordner.
 - **Blau:** Ordner der Funktionen, zum Beispiel `_Videos`.

@@ -9,7 +9,7 @@ Fotos und Videos schnell durchsehen, drehen, umbenennen und in Ordner einsortier
 ## So sortierst du
 
 1. Ordner öffnen oder ins Fenster ziehen.
-2. Bild ansehen, mit Leertaste groß.
+2. Bild ansehen, mit Enter groß.
 3. Mit **N** oder per Rechtsklick auf einen Ordner („Neuer Unterordner“) eigene Unterordner erstellen. Klicke einen Ordner an und drücke eine Zahl von 1 bis 9, dann ist das seine Taste (geht auch per Rechtsklick, „Zifferntaste“). Hatte sie schon ein anderer Ordner, wechselt sie. Sie steht neben dem Namen und bleibt immer gleich, auch nach einem Neustart.
 4. Bild anklicken, Zifferntaste drücken oder Dateien auf den Ordner ziehen. Das nächste Bild erscheint.
 
@@ -20,7 +20,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 - **Klick** zeigt nur die Dateien in diesem Ordner, immer als Raster.
 - **Doppelklick** klappt den Ordner auf oder zu, genau wie der kleine Pfeil davor.
 - **Ziehen** verschiebt einen Ordner in einen anderen.
-- **Mehrere Ordner auf einmal:** Mit Strg+Klick nimmst du Ordner dazu oder wieder heraus, mit Umschalt+Klick (oder Umschalt+Pfeil hoch / runter) alle dazwischen. Der gerade geöffnete Ordner ist gleich mit dabei, außer die anderen liegen in ihm. Ausgewählte Ordner sind orange hinterlegt. Dann gelten für alle zusammen: **X** auflösen, **Entf** löschen, **E** erledigt, **1 bis 9** in den Ordner mit dieser Taste verschieben, **N** in einen neuen Ordner verschieben, dazu Ziehen und Rechtsklick. Strg+Z macht alles auf einmal rückgängig (außer der Erledigt-Markierung, dafür nochmal E). Esc oder ein einfacher Klick hebt die Auswahl auf.
+- **Mehrere Ordner auf einmal:** Mit Strg+Klick nimmst du Ordner dazu oder wieder heraus, mit Umschalt+Klick (oder Umschalt+Pfeil hoch / runter) alle dazwischen. Der gerade geöffnete Ordner ist gleich mit dabei, außer die anderen liegen in ihm. Ausgewählte Ordner sind orange hinterlegt. Dann gelten für alle zusammen: **X** auflösen, **Entf** löschen, **E** erledigt, **1 bis 9** in den Ordner mit dieser Taste verschieben, **N** in einen neuen Ordner verschieben (**Leertaste** sofort, ohne nach dem Namen zu fragen), dazu Ziehen und Rechtsklick. Strg+Z macht alles auf einmal rückgängig (außer der Erledigt-Markierung, dafür nochmal E). Esc oder ein einfacher Klick hebt die Auswahl auf.
 - Die Zahl in Klammern ist die Anzahl der Dateien direkt im Ordner.
 - **Löschen:** Leere Ordner werden gelöscht, Ordner mit Dateien kommen nach `__ToDelete`. Klickst du links auf einen Ordner und drückst Entf, wird der **Ordner** gelöscht, auch wenn Bilder darin sind. Sobald du ein Bild anklickst oder mit den Tasten arbeitest, gilt Entf wieder für die Bilder.
 - **`__ToDelete` leeren:** Ordner links anklicken und Entf drücken (oder Rechtsklick, „Ordner löschen“). Nach der Rückfrage mit „Ja“ ist er mit allem darin **endgültig** gelöscht, ohne Papierkorb und ohne Strg+Z.
@@ -46,9 +46,11 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | Strg+R / Strg+L | Bild in der Anzeige nach rechts / links drehen |
 | Strg+G | gerade Kopie eines schiefen Bilds erstellen |
 | F1 | Hilfe |
-| F2 | umbenennen: den Ordner, wenn du ihn gerade links angeklickt hast, sonst die ausgewählten Dateien (mehrere mit Muster) |
+| F2 | umbenennen: den Ordner, wenn du ihn gerade links angeklickt hast, sonst die ausgewählten Dateien (mehrere mit Muster). Dateinamen dürfen mit Punkten enden, die Endung kommt dahinter: `Und dann...` wird zu `Und dann....jpg`. Leerzeichen am Ende fallen weg |
 | Strg+Z | rückgängig (bis zum Schließen des Programms) |
-| Leertaste, Eingabe | Einzelbild ein und aus. Bei Videos hält die Leertaste an und spielt weiter |
+| Strg+Y | wiederholen, was du gerade rückgängig gemacht hast, auch mehrmals. Geht, bis du etwas anderes änderst |
+| Leertaste | ausgewählte Bilder sofort in einen neuen Ordner verschieben, wie zweimal N, aber auch bei nur einem Bild: Der Ordner heißt `Gruppe-01`, `Gruppe-02` usw. Strg+Z holt die Bilder zurück. Läuft im Einzelbild ein Video, hält die Leertaste es an und spielt es weiter |
+| Enter | Einzelbild ein und aus |
 | + / - | Video im Einzelbild schneller / langsamer, auch auf dem Ziffernblock |
 | F11 | Vollbild ein und aus: das ganze Programm ohne Titelleiste und Taskleiste. Esc im Raster beendet es auch |
 | Esc | vom Einzelbild zurück zum Raster. Im Raster: von den Bildern zum geöffneten Ordner wechseln, danach gelten hoch / runter, Entf und F2 für Ordner |
@@ -78,7 +80,7 @@ Die Liste „Alle Kameras“ oben zeigt alle Kameras im gewählten Ordner mit de
 
 ## Suchen
 
-Das Suchfeld (Strg+F) filtert die Bilder im gewählten Ordner nach dem Dateinamen. Gleichzeitig zeigen die Zahlen im Ordnerbaum, wie viele Treffer es in jedem Ordner gibt, Ordner mit Treffern sind orange. Bei einem zugeklappten Ordner steht zum Beispiel „(1, darunter 2)“: eine Datei im Ordner selbst, zwei weiter unten.
+Das Suchfeld (Strg+F) filtert die Bilder im gewählten Ordner nach dem Dateinamen. Das **X** im Feld oder Esc leert es wieder, Enter behält die Suche und wechselt zu den Bildern. Gleichzeitig zeigen die Zahlen im Ordnerbaum, wie viele Treffer es in jedem Ordner gibt, Ordner mit Treffern sind orange. Bei einem zugeklappten Ordner steht zum Beispiel „(1, darunter 2)“: eine Datei im Ordner selbst, zwei weiter unten.
 
 ## Drehen
 

@@ -23,6 +23,10 @@ namespace PhotoSorter.Core
         public bool IsCopyRemoved;
         /// <summary>To is a new picture made from From, with this size and date.</summary>
         public string Made;
+        /// <summary>For Made: the angle it was turned by.</summary>
+        public double Angle;
+        /// <summary>Set by undo: where the file or folder is since then. Null if this step was not reverted.</summary>
+        public string Back;
     }
 
     public class Operation
@@ -70,12 +74,12 @@ namespace PhotoSorter.Core
             }
         }
 
-        /// <summary>Returns a German message, or null if the name (without extension) is valid.</summary>
-        public static string CheckName(string name)
+        /// <summary>Returns a German message, or null if the name (without extension) is valid. Only with an extension behind it may a name end with a dot.</summary>
+        public static string CheckName(string name, bool hasExtension = false)
         {
             if (string.IsNullOrWhiteSpace(name)) return "Bitte einen Namen eingeben.";
             if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return "Diese Zeichen sind nicht erlaubt:  \\ / : * ? \" < > |";
-            if (name.EndsWith(".") || name.EndsWith(" ") || name.StartsWith(" ")) return "Der Name darf nicht mit einem Punkt oder Leerzeichen enden oder mit einem Leerzeichen beginnen.";
+            if ((name.EndsWith(".") && !hasExtension) || name.EndsWith(" ") || name.StartsWith(" ")) return "Der Name darf nicht mit einem Punkt oder Leerzeichen enden oder mit einem Leerzeichen beginnen.";
             if (Array.IndexOf(Reserved, name.Split('.')[0].ToUpperInvariant()) >= 0) return "Dieser Name ist unter Windows reserviert.";
             return null;
         }
@@ -507,7 +511,7 @@ namespace PhotoSorter.Core
             List<string> missing = new List<string>();
             for (string d = folder; d != null && !Directory.Exists(d); d = Path.GetDirectoryName(d.TrimEnd('\\'))) missing.Add(d);
             Directory.CreateDirectory(folder);
-            op.CreatedFolders.AddRange(missing);
+            op.CreatedFolders.InsertRange(0, missing); // later ones may be inside earlier ones
         }
 
         static void RemoveCreatedFolder(Operation op)
@@ -606,7 +610,7 @@ namespace PhotoSorter.Core
                     catch (NotSupportedException) { throw new IOException("Windows kann dieses Bildformat nicht öffnen."); }
                     catch (System.Runtime.InteropServices.COMException) { throw new IOException("Das Bild lässt sich nicht lesen."); }
                     catch (OutOfMemoryException) { throw new IOException("Das Bild ist zu groß."); }
-                    op.Steps.Add(new Step { From = file, To = to, IsCopy = true, Made = StampOf(to) });
+                    op.Steps.Add(new Step { From = file, To = to, IsCopy = true, Made = StampOf(to), Angle = tilt });
                     Log("STRAIGHTENED", file, to);
                 });
             }
@@ -641,6 +645,7 @@ namespace PhotoSorter.Core
                     if (s.Turns != 0)
                     {
                         ViewTurns.Add(s.To, -s.Turns);
+                        s.Back = s.From;
                         op.Steps.Add(new Step { From = s.To, To = s.To, Turns = -s.Turns });
                         Log("VIEW_TURNED_BACK", s.To, "");
                         return;
@@ -648,6 +653,7 @@ namespace PhotoSorter.Core
                     if (s.IsRemoved)
                     {
                         Directory.CreateDirectory(s.From);
+                        s.Back = s.From;
                         op.Steps.Add(new Step { From = s.From, To = s.From, IsFolder = true });
                         Log("FOLDER_CREATED", s.From, "");
                         return;
@@ -657,6 +663,7 @@ namespace PhotoSorter.Core
                         Directory.CreateDirectory(Path.GetDirectoryName(s.To));
                         string to = UniquePath(s.To);
                         File.Copy(s.From, to, false);
+                        s.Back = to;
                         op.Steps.Add(new Step { From = s.From, To = to });
                         Log("COPIED", s.From, to);
                         return;
@@ -664,15 +671,80 @@ namespace PhotoSorter.Core
                     if (s.IsCopy)
                     {
                         if (s.Made != null) RemoveMade(s.From, s.To, s.Made); else RemoveCopy(s.From, s.To);
+                        s.Back = s.From;
                         op.Steps.Add(new Step { From = s.To, To = s.To, IsCopy = true });
                         return;
                     }
                     Directory.CreateDirectory(Path.GetDirectoryName(s.From));
-                    if (s.IsFolder) { MoveFolderStep(op, s.To, UniqueFolder(s.From)); return; }
-                    Move(op, s.To, Same(s.From, s.To) ? s.From : UniquePath(s.From));
+                    string back = s.IsFolder ? UniqueFolder(s.From) : Same(s.From, s.To) ? s.From : UniquePath(s.From);
+                    if (s.IsFolder) MoveFolderStep(op, s.To, back); else Move(op, s.To, back);
+                    s.Back = back;
                 });
             }
             RemoveCreatedFolder(source);
+            return op;
+        }
+
+        /// <summary>
+        /// Does an undone operation again, step by step. The result is a normal operation that can be undone.
+        /// Nothing is overwritten: if a name is taken by now, the file gets another one, and the later steps follow it.
+        /// </summary>
+        public static Operation Redo(Operation source)
+        {
+            Operation op = new Operation { Label = source.Label };
+            op.Numbered.AddRange(source.Numbered);
+            op.Dissolved.AddRange(source.Dissolved);
+            // Places that turned out differently this time: from, to.
+            List<KeyValuePair<string, string>> other = new List<KeyValuePair<string, string>>();
+            Func<string, string> now = delegate(string path)
+            {
+                foreach (KeyValuePair<string, string> o in other) if (IsInside(path, o.Key)) path = o.Value + path.Substring(o.Key.Length);
+                return path;
+            };
+            foreach (Step step in source.Steps.Where(s => s.Back != null))
+            {
+                Step s = step;
+                Try(op, s.Back, delegate
+                {
+                    if (s.IsView)
+                    {
+                        ViewTurns.Add(s.From, s.Turns);
+                        op.Steps.Add(new Step { From = s.From, To = s.From, Turns = s.Turns });
+                        Log("VIEW_TURNED", s.From, (s.Turns * 90).ToString());
+                        return;
+                    }
+                    if (s.IsRemoved)
+                    {
+                        DirectoryInfo dir = new DirectoryInfo(now(s.Back));
+                        if (dir.Exists) RemoveOne(op, dir);
+                        return;
+                    }
+                    if (s.IsCopyRemoved)
+                    {
+                        string original = now(s.From), copy = now(s.Back);
+                        if (!File.Exists(copy)) return;
+                        RemoveCopy(original, copy);
+                        op.Steps.Add(new Step { From = original, To = copy, IsCopyRemoved = true });
+                        return;
+                    }
+                    string from = now(s.Back), wanted = now(s.To), folder = Path.GetDirectoryName(wanted);
+                    if (!Directory.Exists(folder)) CreateFolder(op, folder);
+                    // Only upper and lower case may differ: then the name is not taken.
+                    string to = Same(from, wanted) ? wanted : s.IsFolder ? UniqueFolder(wanted) : UniquePath(wanted);
+                    if (s.IsCopy)
+                    {
+                        if (s.Made != null) ImageTools.SaveStraightened(from, to, s.Angle); else File.Copy(from, to, false);
+                        op.Steps.Add(new Step { From = from, To = to, IsCopy = true, Made = s.Made == null ? null : StampOf(to), Angle = s.Angle });
+                        Log(s.Made != null ? "STRAIGHTENED" : "COPIED", from, to);
+                    }
+                    else if (s.IsFolder) MoveFolderStep(op, from, to);
+                    else Move(op, from, to);
+                    if (!Same(to, s.To)) other.Add(new KeyValuePair<string, string>(s.To, to));
+                });
+            }
+            // A folder that was there before and was only made again must survive undo, even if it was empty.
+            op.CreatedFolders.RemoveAll(f => op.Steps.Any(s => s.IsRemoved && Same(s.From, f)));
+            if (op.Steps.Count == 0) RemoveCreatedFolder(op);
             return op;
         }
 

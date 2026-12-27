@@ -320,7 +320,7 @@ try {
     Save-Shot $w '3-moved.png'
     [void]$w.HandleKey('Z', [Windows.Input.ModifierKeys]::Control); Wait-For { $grid.Items.Count -eq 40 }
     Assert-That 'Ctrl+Z brings them back' ($grid.Items.Count -eq 40 -and @(Get-ChildItem $urlaub).Count -eq 0 -and $grid.SelectedItems.Count -eq 3)
-    [void]$w.HandleKey('Home', $none); [void]$w.HandleKey('Space', $none); Wait-Ui 500
+    [void]$w.HandleKey('Home', $none); [void]$w.HandleKey('Enter', $none); Wait-Ui 500
     [void]$w.HandleKey('R', [Windows.Input.ModifierKeys]::Control); [void]$w.HandleKey('R', [Windows.Input.ModifierKeys]::Control); [void]$w.HandleKey('R', [Windows.Input.ModifierKeys]::Control); Wait-For { (Get-RedCorner (Join-Path $photos 'IMG_0001.jpg')) -eq 'BL' }; Wait-Ui 400
     Assert-That 'Three quick turns add up' ((Get-RedCorner (Join-Path $photos 'IMG_0001.jpg')) -eq 'BL')
     Save-Shot $w '4-single.png'
@@ -373,13 +373,15 @@ try {
     $w.FindName('ViewGrid').IsChecked = $true
     # deleting a favourite removes its copy, one undo brings both back
     $fv = Join-Path $root 'favdel'; New-Item -ItemType Directory "$fv\Sub" | Out-Null; 1..3 | ForEach-Object { New-Picture "$fv\f$_.jpg" 300 200 $_; (Get-Item "$fv\f$_.jpg").LastWriteTime = [DateTime]"2021-01-0$_" }; New-Picture "$fv\Sub\s.jpg" 300 200 9; (Get-Item "$fv\Sub\s.jpg").LastWriteTime = [DateTime]'2021-02-01'; Copy-Item "$fv\f3.jpg" "$fv\f3b.jpg"
-    function Get-Fv { (Get-ChildItem $fv -Recurse -File | ForEach-Object { $_.FullName.Substring($fv.Length + 1) } | Sort-Object) -join ',' }
+    function Get-Fv { try { (Get-ChildItem $fv -Recurse -File | ForEach-Object { $_.FullName.Substring($fv.Length + 1) } | Sort-Object) -join ',' } catch { "moving" } }
     $w.OpenRoot($fv); Wait-For { $grid.Items.Count -eq 4 }; $grid.SelectAll(); [void]$grid.SelectedItems.Remove($grid.Items[3]); [void]$w.HandleKey('B', $none); Wait-For { @($grid.Items | Where-Object IsFavorite).Count -eq 4 }; $fvAll = Get-Fv; $copyHash = (Get-FileHash "$fv\_BestOf\f1.jpg").Hash
     $w.SelectIndex(0); Use-FavoriteQuestion 'No' { [void]$w.HandleKey('Delete', $none) }; Assert-That "Deleting a favourite asks, cancel keeps everything: $($fav.Text)" ($fav.Text -like 'Favorit l*f1.jpg*' -and $fav.Chosen -and (Get-Fv) -eq $fvAll -and $grid.Items.Count -eq 4)
     $grid.SelectAll(); Use-FavoriteQuestion 'No' { [void]$w.HandleKey('Delete', $none) }; Assert-That "Deleting several favourites asks once: $($fav.Text)" ($fav.Text -like '4 Favoriten*' -and (Get-Fv) -eq $fvAll)
     $w.SelectIndex(0); Use-FavoriteQuestion 'Yes' { [void]$w.HandleKey('Delete', $none) }; Wait-For { (Test-Path "$fv\__ToDelete\f1.jpg") -and -not (Test-Path "$fv\_BestOf\f1.jpg") }; Wait-Ui 200
     Assert-That "Deleting a favourite: original to __ToDelete, copy is gone: $(Get-Fv)" ((Get-Fv) -eq '__ToDelete\f1.jpg,_BestOf\f2.jpg,_BestOf\f3.jpg,f2.jpg,f3.jpg,f3b.jpg,Sub\s.jpg' -and $w.FindName('ToastText').Text -like '*Favorit entfernt')
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Fv) -eq $fvAll }; Wait-Ui 200; Assert-That 'One undo brings original, copy and star back' ((Get-Fv) -eq $fvAll -and (Get-FileHash "$fv\_BestOf\f1.jpg").Hash -eq $copyHash -and $grid.Items[0].IsFavorite)
+    [void]$w.HandleKey('Y', $ctrl); Wait-For { (Test-Path "$fv\__ToDelete\f1.jpg") -and -not (Test-Path "$fv\_BestOf\f1.jpg") }; Wait-Ui 300; $again = (Get-Fv) -eq '__ToDelete\f1.jpg,_BestOf\f2.jpg,_BestOf\f3.jpg,f2.jpg,f3.jpg,f3b.jpg,Sub\s.jpg' -and $grid.Items.Count -eq 3
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Fv) -eq $fvAll }; Wait-For { $grid.Items.Count -eq 4 }; Assert-That 'Redo deletes the favourite with its copy again, undo brings both back' ($again -and (Get-Fv) -eq $fvAll -and $grid.Items[0].IsFavorite)
     $w.SelectIndex(3); Use-FavoriteQuestion 'Yes' { [void]$w.HandleKey('Delete', $none) }; Wait-For { Test-Path "$fv\__ToDelete\f3b.jpg" }; Wait-Ui 200; Assert-That 'The same picture beside it keeps its star' ((Test-Path "$fv\_BestOf\f3.jpg") -and $grid.Items[2].IsFavorite); [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 4 }
     $fb = [IO.File]::ReadAllBytes("$fv\_BestOf\f2.jpg"); $fb[$fb.Length - 3] = $fb[$fb.Length - 3] -bxor 1; [IO.File]::WriteAllBytes("$fv\_BestOf\f2.jpg", $fb); (Get-Item "$fv\_BestOf\f2.jpg").LastWriteTime = [DateTime]'2021-01-02'
     $w.SelectIndex(1); Use-FavoriteQuestion 'Yes' { [void]$w.HandleKey('Delete', $none) }; Wait-For { Test-Path "$fv\__ToDelete\f2_2.jpg" }; Wait-Ui 200; Assert-That 'An edited copy is not lost, it goes to __ToDelete' ((Test-Path "$fv\__ToDelete\f2_2.jpg") -and (Test-Path "$fv\__ToDelete\f2.jpg") -and -not (Test-Path "$fv\_BestOf\f2.jpg")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Fv) -eq $fvAll }
@@ -522,6 +524,13 @@ try {
     Send-N 'Ita'; $typed = $script:closed; $grid.UnselectAll(); 0..1 | ForEach-Object { [void]$grid.SelectedItems.Add($grid.Items[$_]) }; Send-N ''; Wait-For { @(Get-ChildItem "$many\Gruppe-03" -File -EA SilentlyContinue).Count -eq 2 }
     Assert-That 'N, N moves the files into the suggested folder' ($typed -eq $false -and $script:closed -and @(Get-ChildItem "$many\Gruppe-03" -File -EA SilentlyContinue).Count -eq 2); [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 4 }
 
+    # Group-key: space does the same at once, also with a single file
+    $grid.UnselectAll(); 0..1 | ForEach-Object { [void]$grid.SelectedItems.Add($grid.Items[$_]) }; $sp = [PhotoSorter.Dialogs.NewFolderDialog].GetMethod('Suggestion', [Reflection.BindingFlags]'Static,NonPublic').Invoke($null, @(,[Collections.Generic.List[string]]@(Get-ChildItem $many -Directory | ForEach-Object Name))); [void]$w.HandleKey('Space', $none) # Group-key
+    Wait-For { $grid.Items.Count -eq 2 -and @(Get-ChildItem "$many\$sp" -File -EA SilentlyContinue).Count -eq 2 }; Assert-That "Space moves the files into a new folder at once: $sp" ($w.FindName('ViewGrid').IsChecked -and @(Get-ChildItem "$many\$sp" -File -EA SilentlyContinue).Count -eq 2)
+    $dirs = @(Get-ChildItem $many -Directory).Count; $grid.UnselectAll(); [void]$w.HandleKey('Space', $none); Wait-Ui 200; $noFile = @(Get-ChildItem $many -Directory).Count -eq $dirs # Group-key
+    $grid.SelectedIndex = 0; [void]$w.HandleKey('Space', $none); Wait-For { @(Get-ChildItem $many -File).Count -eq 1 }; Assert-That 'Space also moves a single file, but does nothing without one' ($noFile -and @(Get-ChildItem $many -File).Count -eq 1 -and @(Get-ChildItem $many -Directory).Count -eq $dirs + 1) # Group-key
+    1..2 | ForEach-Object { [void]$w.HandleKey('Z', $ctrl) }; Wait-For { $grid.Items.Count -eq 4 }; Assert-That 'Undo brings them back after space' ($grid.Items.Count -eq 4)
+
     # new folders are always made inside the open one
     New-Item -ItemType Directory (Join-Path $many 'Tag\x1\x2\x3') -Force | Out-Null; 1..3 | ForEach-Object { New-Picture (Join-Path $many "Neben$_.jpg") 300 200 $_; }
     New-Item -ItemType Directory (Join-Path $many 'Blatt') | Out-Null; Get-ChildItem $many -Filter 'Neben*' | Move-Item -Destination (Join-Path $many 'Blatt')
@@ -548,7 +557,7 @@ try {
     [void]$w.HandleKey('Down', $none); Wait-For { $grid.Items.Count -eq 3 }; [void]$w.HandleKey('Right', $none); $s0 = $grid.SelectedIndex; [void]$w.HandleKey('Up', $none); Wait-Ui 100
     Assert-That 'After left or right the arrows are about files again' ((Get-Open) -eq 'B' -and $s0 -eq 1 -and -not (Test-FolderKeys))
     # Esc: single view, grid, folder
-    [void]$w.HandleKey('Space', $none); [void]$w.HandleKey('Escape', $none); Wait-Ui 100; $e1 = $w.FindName('ViewGrid').IsChecked -and $grid.SelectedItems.Count -eq 1 -and -not (Test-FolderKeys)
+    [void]$w.HandleKey('Enter', $none); [void]$w.HandleKey('Escape', $none); Wait-Ui 100; $e1 = $w.FindName('ViewGrid').IsChecked -and $grid.SelectedItems.Count -eq 1 -and -not (Test-FolderKeys)
     [void]$w.HandleKey('Escape', $none); Wait-Ui 100; $e2 = $grid.SelectedItems.Count -eq 0 -and (Test-FolderKeys); [void]$w.HandleKey('Right', $none); $e3 = $grid.SelectedIndex -eq 0
     [void]$w.HandleKey('Escape', $none); [void]$w.HandleKey('Down', $none); Assert-That 'Esc in the grid goes to the open folder, right goes back to the files' ($e1 -and $e2 -and $e3 -and (Get-Open) -eq 'C')
     $w.OpenRoot($many); Wait-For { Get-Node 'Tag' }
@@ -703,6 +712,12 @@ try {
     Assert-That 'Opened folder: hits stand at the subfolder' ((Get-Node 'tief').CountText -eq ' (2)' -and (Get-Node 'Nord').CountText -eq ' (1)')
     $w.FindName('FilterVideos').IsChecked = $true; Wait-For { (Get-Node 'tief').CountText -eq ' (1)' }; Assert-That 'Search respects the type filter' ((Get-Node 'tief').CountText -eq ' (1)' -and (Get-Node 'search').CountText -eq ' (0)'); $w.FindName('FilterAll').IsChecked = $true
     (Get-Node 'tief').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; Assert-That 'Search stays when changing the folder' ($grid.Items.Count -eq 2 -and $box2.Text -eq 'hund')
+    # clearing the search: X in the field or Esc
+    (Get-Node 'search').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }; $clear = $w.FindName('ClearSearchButton'); $seen = $clear.Visibility; Save-Shot $w '74-search-x.png'; Invoke-Button 'ClearSearchButton'; Wait-For { (Get-Node 'Sued').CountText -eq ' (1)' }
+    Assert-That 'X clears the search and disappears' ($seen -eq 'Visible' -and $box2.Text -eq '' -and $clear.Visibility -eq 'Collapsed' -and $grid.Items.Count -eq 2 -and -not (Get-Node 'search').HasHits)
+    function Send-SearchKey($Key) { $box2.Text = 'hund'; Wait-Ui 100; [void][Windows.Input.Keyboard]::Focus($box2); $had = [object]::ReferenceEquals([Windows.Input.Keyboard]::FocusedElement, $box2); $ke = New-Object Windows.Input.KeyEventArgs ([Windows.Input.Keyboard]::PrimaryDevice), ([Windows.PresentationSource]::FromVisual($w)), 0, ([Windows.Input.Key]$Key); $ke.RoutedEvent = [Windows.Input.Keyboard]::PreviewKeyDownEvent; Invoke-Handler 'OnKey' $w $ke; "$had/$($box2.Text)" }
+    $enter = Send-SearchKey 'Enter'; $esc = Send-SearchKey 'Escape'; Assert-That "Enter keeps the search, Esc clears it: $enter $esc" ($enter -eq 'True/hund' -and $esc -eq 'True/')
+    $box2.Text = 'hund'; (Get-Node 'tief').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }
     $box2.Text = ''; Wait-For { (Get-Node 'search').CountText -eq ' (2)' }; Assert-That 'Without search all files count again' ((Get-Node 'search').CountText -eq ' (2)' -and (Get-Node 'Sued').CountText -eq ' (1)' -and -not (Get-Node 'Nord').HasHits)
 
     # settings: every key can be changed, only changes are written
@@ -869,6 +884,27 @@ try {
     Assert-That 'New file: folder is not finished any more, the one it came from still is' (-not (Get-Node 'Ziel').IsDone -and (Get-Node 'Quelle').IsDone -and [PhotoSorter.Core.Settings]::Load().DoneFolders -notcontains "$fin\Ziel")
     [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$fin\Quelle\b.txt" }; Wait-Ui 300; Assert-That 'Undo: both folders are finished again' ((Get-Node 'Ziel').IsDone -and (Get-Node 'Quelle').IsDone)
 
+    # redo: every kind of change gives the same result again and can be undone again
+    $rd = Join-Path $root 'nochmal'; New-Item -ItemType Directory "$rd\A\Tief", "$rd\B", "$rd\Leer\Innen" | Out-Null; 'A\1.txt', 'A\2.txt', 'A\Tief\1.txt', 'B\3.txt' | ForEach-Object { [IO.File]::WriteAllText("$rd\$_", $_) }
+    function Get-Rd { (Get-ChildItem $rd -Recurse | Sort-Object FullName | ForEach-Object { $_.FullName + '|' + $(if (-not $_.PSIsContainer) { [IO.File]::ReadAllText($_.FullName) }) }) -join "`n" }
+    $fo = [PhotoSorter.Core.FileOps]; $wrong = @(); $rd0 = Get-Rd
+    $kinds = [ordered]@{ Move = { $fo::MoveTo([string[]]@("$rd\A\1.txt", "$rd\A\2.txt"), "$rd\Neu\Ziel", 'x') }; Copy = { $fo::CopyTo([string[]]@("$rd\A\1.txt"), "$rd\_BestOf", 'x') }
+        Swap = { $fo::Rename([string[]]@("$rd\A\1.txt", "$rd\A\2.txt"), [string[]]@('2.txt', '1.txt')) }; Case = { $fo::RenameFolder("$rd\A", 'a') }; Folder = { $fo::MoveFolder("$rd\A", "$rd\B") }
+        Dissolve = { $fo::DissolveFolder("$rd\A") }; Flatten = { $fo::Flatten($rd) }; Empty = { $fo::DeleteFolder("$rd\Leer", "$rd\__ToDelete") }; Delete = { $fo::DeleteFolder("$rd\A", "$rd\__ToDelete") } }
+    foreach ($k in $kinds.Keys) { $o = & $kinds[$k]; $rd1 = Get-Rd; [void]$fo::Undo($o); $u1 = Get-Rd; $o2 = $fo::Redo($o); $rd2 = Get-Rd; [void]$fo::Undo($o2); $u2 = Get-Rd
+        if ($rd1 -ceq $rd0 -or $u1 -cne $rd0 -or $rd2 -cne $rd1 -or $u2 -cne $rd0 -or $o2.Errors.Count) { $wrong += $k } }
+    Assert-That "Redo repeats every kind of change: $wrong" ($wrong.Count -eq 0)
+    $o = $fo::MoveTo([string[]]@("$rd\A\1.txt"), "$rd\B", 'x'); [void]$fo::Undo($o); [IO.File]::WriteAllText("$rd\B\1.txt", 'fremd'); $o2 = $fo::Redo($o)
+    Assert-That 'Redo overwrites nothing' ([IO.File]::ReadAllText("$rd\B\1.txt") -eq 'fremd' -and [IO.File]::ReadAllText("$rd\B\1_2.txt") -eq 'A\1.txt'); [void]$fo::Undo($o2); Remove-Item "$rd\B\1.txt"
+    # with the keys, two steps back and forth without a pause
+    $w.OpenRoot($rd); Wait-For { Get-Node 'B' }; $w.AssignKey("$rd\B", 1); (Get-Node 'A').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; $w.SelectIndex(0); [void]$w.HandleKey('D1', $none); [void]$w.HandleKey('D1', $none); Wait-For { Test-Path "$rd\B\2.txt" }; Wait-Ui 300
+    'Z', 'Z', 'Y', 'Y' | ForEach-Object { [void]$w.HandleKey($_, $ctrl) }; Wait-Ui 800; $both = (Test-Path "$rd\B\1.txt") -and (Test-Path "$rd\B\2.txt") -and $grid.Items.Count -eq 0
+    'Z', 'Z', 'Y' | ForEach-Object { [void]$w.HandleKey($_, $ctrl) }; Wait-Ui 800; Assert-That 'Ctrl+Y repeats what Ctrl+Z took back, step by step' ($both -and (Test-Path "$rd\B\1.txt") -and (Test-Path "$rd\A\2.txt") -and $grid.Items.Count -eq 1 -and $w.FindName('ToastText').Text -like 'Wiederholt:*')
+    $w.SelectIndex(0); [void]$w.HandleKey('Delete', $none); Wait-For { Test-Path "$rd\__ToDelete\2.txt" }; Wait-Ui 300; [void]$w.HandleKey('Y', $ctrl); Wait-Ui 300
+    Assert-That 'After a new change there is nothing to repeat' ((Test-Path "$rd\__ToDelete\2.txt") -and $w.FindName('ToastText').Text -like 'Nichts zu wiederholen*')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 1 }; $w.DissolveFolder("$rd\A"); Wait-For { -not (Test-Path "$rd\A") }; Wait-Ui 300; [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$rd\A\2.txt" }; Wait-Ui 300; (Get-Node 'A').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }
+    [void]$w.HandleKey('Y', $ctrl); Wait-For { -not (Test-Path "$rd\A") }; Wait-Ui 400; Assert-That 'Redo with the open folder gone shows the one above' ($grid.Items.Count -eq 1 -and (Get-Node 'nochmal').IsSelected -and (Test-Path "$rd\Tief\1.txt"))
+
     # several folders at once
     $pk = Join-Path $root 'mehrere'; 'A', 'A\Tief', 'B', 'C', 'D', 'Ziel' | ForEach-Object { New-Item -ItemType Directory "$pk\$_" -Force | Out-Null; [IO.File]::WriteAllText("$pk\$_\$($_.Replace('\', '-')).txt", $_) }
     function Get-Pk { try { (Get-ChildItem $pk -Recurse | ForEach-Object { $_.FullName.Substring($pk.Length + 1) } | Sort-Object) -join ',' } catch { 'moving' } }
@@ -892,6 +928,7 @@ try {
     [void]$w.HandleKey('F2', $none); Assert-That 'F2 needs a single folder' ($w.FindName('ToastText').Text -like '*einzelnen Ordner*')
     [void]$w.HandleKey('Delete', $none); Wait-For { (Test-Path "$pk\__ToDelete\C\C.txt") -and (Test-Path "$pk\__ToDelete\D\D.txt") }; Wait-Ui 300; Assert-That 'Delete takes all of them' (-not (Test-Path "$pk\C") -and -not (Test-Path "$pk\D") -and (Test-Path "$pk\B"))
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pk) -eq $pkAll }; Wait-Ui 300; $w.OpenRoot($pk); Wait-For { Get-Node 'Tief' }
+    $w.PickFolder("$pk\C"); $w.PickFolder("$pk\D"); [void]$w.HandleKey('Space', $none); Wait-For { Test-Path "$pk\Gruppe-01\D\D.txt" }; Assert-That 'Space puts the folders into a new one at once' ((Test-Path "$pk\Gruppe-01\C\C.txt") -and (Test-Path "$pk\Gruppe-01\D\D.txt")); [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$pk\D\D.txt" }; Wait-Ui 300
     $w.PickFolder("$pk\C"); $w.PickFolder("$pk\D"); Use-Dialog 'Beide' { [void]$w.HandleKey('N', $none) }; Wait-For { Test-Path "$pk\Beide\D\D.txt" }; Assert-That 'N puts the folders into a new one' ((Test-Path "$pk\Beide\C\C.txt") -and (Test-Path "$pk\Beide\D\D.txt"))
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pk) -eq $pkAll }; Wait-Ui 300; Assert-That "Undo removes the new folder: $(Get-Pk)" ((Get-Pk) -eq $pkAll)
     Invoke-Handler 'OnTreeDrop' $tree (New-Drop 'PhotoSorterFolder' "$pk\C|$pk\D" (Get-Visual (Get-Node 'B'))); Wait-For { Test-Path "$pk\B\D\D.txt" }; Wait-Ui 300; Assert-That 'Dragging takes all of them' ((Test-Path "$pk\B\C\C.txt") -and (Test-Path "$pk\B\D\D.txt")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pk) -eq $pkAll }; Wait-Ui 300
@@ -904,7 +941,7 @@ try {
     [void]$w.HandleKey('X', $none); Wait-Ui 200; Assert-That 'X on the top folder does nothing' ((Get-Dis) -eq $disBefore)
     (Get-Node '_BestOf').IsSelected = $true; Wait-Ui 200; [void]$w.HandleKey('X', $none); Wait-Ui 200; Assert-That 'X refuses function folders' ((Get-Dis) -eq $disBefore -and $w.FindName('ToastText').Text -like '*Funktion*')
     (Get-Node 'Weg').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; [void]$w.HandleKey('H', $none); Wait-Ui 100; [void]$w.HandleKey('X', $none); Wait-Ui 200; Assert-That 'X refuses the main folder' ((Get-Dis) -eq $disBefore); [void]$w.HandleKey('H', $none); Wait-Ui 200
-    [void]$w.HandleKey('Space', $none); Wait-Ui 200; $wasSingle = $w.FindName('ViewSingle').IsChecked
+    [void]$w.HandleKey('Enter', $none); Wait-Ui 200; $wasSingle = $w.FindName('ViewSingle').IsChecked
     [void]$w.HandleKey('X', $none); Wait-For { -not (Test-Path "$dis\Weg") }; Wait-For { $grid.Items.Count -eq 3 }; Save-Shot $w '42-dissolve.png'
     Assert-That 'X in the single view leads to the grid of the folder above' ($wasSingle -and $w.FindName('ViewGrid').IsChecked -and $grid.IsVisible)
     Assert-That 'After X the keys are about folders' ($w.GetType().GetField('clickedFolder', $flags).GetValue($w) -eq $dis)
@@ -1170,7 +1207,10 @@ try {
     $w.SelectIndex(0); Wait-For { $level.IsEnabled }; Wait-Ui 300; Save-Shot $w '60-tilted.png'; Invoke-Button 'StraightenButton'; Wait-For { $grid.Items.Count -eq 4 -and $grid.SelectedItem.FilePath -eq $r1 }; Wait-Ui 600; Save-Shot $w '61-level.png'
     Assert-That 'Button makes a straight copy and selects it, the file stays' ($offVideo -and (Test-Path $r1) -and $grid.SelectedItem.FilePath -eq $r1 -and $grid.SelectedItems.Count -eq 1 -and (Get-Bytes "$sd\1.jpg") -eq $sb -and $w.FindName('ToastText').Text -like 'Kopie*(rotated)*')
     [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 3 -and $grid.SelectedItem.Name -eq '1.jpg' }; Assert-That 'Undo removes the copy and goes back to the original' (-not (Test-Path $r1) -and $grid.SelectedItem.Name -eq '1.jpg')
-    [void]$w.HandleKey('Space', $none); Wait-Ui 300; [void]$w.HandleKey('G', $ctrl); Wait-For { $grid.SelectedItem.FilePath -eq $r1 }; Wait-Ui 300; Assert-That 'Single view shows the copy' ($w.FindName('ViewSingle').IsChecked -and $grid.SelectedItem.FilePath -eq $r1); Save-Shot $w '61-single.png'
+    [void]$w.HandleKey('Y', $ctrl); Wait-For { $grid.Items.Count -eq 4 -and $grid.SelectedItem.FilePath -eq $r1 }; Wait-Ui 200; $made = (Test-Path $r1) -and $grid.SelectedItem.FilePath -eq $r1; [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 3 }; Assert-That 'Redo makes the straight copy again, undo removes it' ($made -and -not (Test-Path $r1))
+    $vt = [PhotoSorter.Core.ImageTools]; $w.SelectIndex(0); $t0 = $vt::ShownTurns("$sd\1.jpg"); [void]$w.HandleKey('R', $ctrl); Wait-Ui 300; $t1 = $vt::ShownTurns("$sd\1.jpg"); [void]$w.HandleKey('Z', $ctrl); Wait-Ui 300; $t2 = $vt::ShownTurns("$sd\1.jpg"); [void]$w.HandleKey('Y', $ctrl); Wait-Ui 300; $t3 = $vt::ShownTurns("$sd\1.jpg"); [void]$w.HandleKey('Z', $ctrl); Wait-Ui 300
+    Assert-That 'Redo turns a picture again' ($t0 -ne $t1 -and $t2 -eq $t0 -and $t3 -eq $t1); $w.SelectIndex(0)
+    [void]$w.HandleKey('Enter', $none); Wait-Ui 300; [void]$w.HandleKey('G', $ctrl); Wait-For { $grid.SelectedItem.FilePath -eq $r1 }; Wait-Ui 300; Assert-That 'Single view shows the copy' ($w.FindName('ViewSingle').IsChecked -and $grid.SelectedItem.FilePath -eq $r1); Save-Shot $w '61-single.png'
     [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 3 }; [void]$w.HandleKey('Escape', $none); Wait-Ui 200
     $grid.SelectAll(); [void]$w.HandleKey('G', $ctrl); Wait-For { $grid.Items.Count -eq 5 -and $grid.SelectedItems.Count -eq 2 }; $both = (Test-Path $r1) -and (Test-Path $r2) -and $grid.SelectedItems.Count -eq 2
     [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 3 }; Assert-That 'Several at once, one undo' ($both -and -not (Test-Path $r1) -and -not (Test-Path $r2))
@@ -1207,7 +1247,7 @@ try {
     $box.SelectedIndex = 3; Wait-Ui 200; Assert-That 'Without camera' ($grid.Items.Count -eq 1 -and $grid.Items[0].Name -eq '4.jpg')
 
     # single picture as large as possible, strip toggle, full screen
-    [void]$w.HandleKey('Space', $none); Wait-Ui 500; $big = $w.FindName('Big'); $img = $big.Child; $bar = $w.FindName('StripToggle')
+    [void]$w.HandleKey('Enter', $none); Wait-Ui 500; $big = $w.FindName('Big'); $img = $big.Child; $bar = $w.FindName('StripToggle')
     if (-not $bar.IsChecked) { $bar.IsChecked = $true; $bar.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 300 }
     function Test-Fill { [Math]::Abs($img.ActualWidth - $big.ActualWidth) -lt 2 -or [Math]::Abs($img.ActualHeight - $big.ActualHeight) -lt 2 }
     Assert-That 'Small picture fills the area' ($img.ActualWidth -gt 400 -and (Test-Fill)); Save-Shot $w '21-single.png'
@@ -1215,13 +1255,13 @@ try {
     Assert-That 'Strip hidden, picture area grows' ($strip.Visibility -eq 'Collapsed' -and $big.ActualHeight -gt $before + 90)
     $bar.IsChecked = $true; $bar.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 200; Assert-That 'Strip shown again' ($strip.Visibility -eq 'Visible')
     $box.SelectedIndex = 0; [void]$w.HandleKey('Escape', $none); Wait-Ui 200; $size = $w.ActualWidth; $state = $w.WindowState
-    [void]$w.HandleKey('Space', $none); Wait-Ui 200; $w.SetFullscreen($true); Wait-Ui 400
+    [void]$w.HandleKey('Enter', $none); Wait-Ui 200; $w.SetFullscreen($true); Wait-Ui 400
     Assert-That 'Full screen keeps all panels, frame and title bar are gone' ($w.WindowStyle -eq 'None' -and $w.WindowState -eq 'Maximized' -and -not @('LeftBar', 'CentreBar', 'RightBar', 'LeftPanel', 'RightPanel', 'StatusBar', 'Strip' | Where-Object { -not $w.FindName($_).IsVisible -or $w.FindName($_).ActualHeight -lt 20 }) -and $w.ActualHeight -ge [Windows.SystemParameters]::PrimaryScreenHeight); Save-Shot $w '22-full.png'
     $at = $grid.SelectedIndex; [void]$w.HandleKey('Home', $none); [void]$w.HandleKey('Right', $none); Assert-That 'Arrows work in full screen' ($grid.SelectedIndex -eq 1)
     [void]$w.HandleKey('Escape', $none); Wait-Ui 200; Assert-That 'First Esc: grid, still full screen' ($grid.Visibility -eq 'Visible' -and $w.WindowStyle -eq 'None')
     [void]$w.HandleKey('Escape', $none); Wait-Ui 300
     Assert-That 'Esc restores window and grid' ($w.WindowStyle -eq 'SingleBorderWindow' -and $w.WindowState -eq $state -and $w.ActualWidth -eq $size -and $grid.Visibility -eq 'Visible' -and $w.FindName('LeftPanel').ActualWidth -gt 200 -and $w.FindName('RightPanel').ActualWidth -gt 250)
-    $w.SelectIndex(0); [void]$w.HandleKey('Space', $none); Wait-Ui 500; $shown = $big.Source; [void]$w.HandleKey('Escape', $none); Wait-Ui 100; $w.SelectIndex(1); $w.FindName('ViewSingle').IsChecked = $true
+    $w.SelectIndex(0); [void]$w.HandleKey('Enter', $none); Wait-Ui 500; $shown = $big.Source; [void]$w.HandleKey('Escape', $none); Wait-Ui 100; $w.SelectIndex(1); $w.FindName('ViewSingle').IsChecked = $true
     Assert-That 'Single view starts with the thumbnail of the chosen picture, not with the last one' ($shown -and [object]::ReferenceEquals($big.Source, $grid.Items[1].Thumb) -and -not [object]::ReferenceEquals($big.Source, $shown)); Wait-Ui 400
     Assert-That 'Single view: the sharp picture follows' ($big.Source -and -not [object]::ReferenceEquals($big.Source, $grid.Items[1].Thumb)); [void]$w.HandleKey('Escape', $none); Wait-Ui 200
 
@@ -1229,7 +1269,7 @@ try {
     $turn = New-Object Windows.Input.MouseWheelEventArgs ([Windows.Input.InputManager]::Current.PrimaryMouseDevice), 0, 120; $turn.RoutedEvent = [Windows.UIElement]::MouseWheelEvent; $big.RaiseEvent($turn); Assert-That 'Wheel zooms the single picture' $big.IsZoomed; $big.Reset()
 
     # arrows in the single view are off at both ends
-    $prev = $w.FindName('PreviousButton'); $next = $w.FindName('NextButton'); $w.SelectIndex(0); [void]$w.HandleKey('Space', $none); Wait-Ui 300; $first = -not $prev.IsEnabled -and $next.IsEnabled
+    $prev = $w.FindName('PreviousButton'); $next = $w.FindName('NextButton'); $w.SelectIndex(0); [void]$w.HandleKey('Enter', $none); Wait-Ui 300; $first = -not $prev.IsEnabled -and $next.IsEnabled
     [void]$w.HandleKey('Right', $none); $mid = $prev.IsEnabled -and $next.IsEnabled; [void]$w.HandleKey('End', $none); Wait-Ui 300; Save-Shot $w '43-last.png'
     Assert-That 'Arrow buttons are off at the first and last picture' ($first -and $mid -and $prev.IsEnabled -and -not $next.IsEnabled); [void]$w.HandleKey('Escape', $none); Wait-Ui 200
 
@@ -1254,7 +1294,7 @@ try {
         Assert-That "Plus and minus change the speed: $([Math]::Round($fast, 2)), $([Math]::Round($slow, 2))" ($t2 -eq "2$([char]0xD7)" -and $fast -gt 1.6 -and $fast -lt 2.4 -and $slow -gt 0.3 -and $slow -lt 0.7 -and $top -eq 4 -and $low -eq 0.25)
         $sb.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 200; [void]$w.HandleKey('OemPlus', $none); Assert-That 'Back to normal speed' ($pl.Speed -eq 1 -and $sb.Content -eq "1$([char]0xD7)")
         [void]$w.HandleKey('Escape', $none); Wait-Ui 200; [void]$w.HandleKey('OemPlus', $none); Assert-That 'In the grid the keys do nothing' ($pl.Speed -eq 1)
-        [void]$w.HandleKey('Space', $none); Wait-For { $pl.Position.TotalSeconds -gt 0.3 }
+        [void]$w.HandleKey('Enter', $none); Wait-For { $pl.Position.TotalSeconds -gt 0.3 }
         [void]$w.HandleKey('Space', $none); Wait-Ui 100; $p1 = $pl.Position; Wait-Ui 400; Assert-That 'Space pauses' ($pl.Position -eq $p1 -and $grid.Visibility -ne 'Visible')
         function Push-Mouse($El) { $m = New-Object Windows.Input.MouseButtonEventArgs ([Windows.Input.Mouse]::PrimaryDevice), 0, ([Windows.Input.MouseButton]::Left); $m.RoutedEvent = [Windows.UIElement]::PreviewMouseLeftButtonDownEvent; $El.RaiseEvent($m) }
         Push-Mouse $pl; Wait-For { $pl.Position -gt $p1 }; $runs = $pl.Position -gt $p1; Push-Mouse $w.FindName("Big"); Wait-Ui 100; $p1 = $pl.Position; Wait-Ui 400; Assert-That "A click on the video plays and pauses" ($runs -and $pl.Position -eq $p1)
@@ -1316,7 +1356,7 @@ try {
     # menu on a picture
     $w.SelectIndex(0); $e = $menuCtor.Invoke([object[]]@($grid.PSObject.BaseObject, $true)); $w.GetType().GetMethod('OnGridMenu', $flags).Invoke($w, [object[]]@($grid.PSObject.BaseObject, $e.PSObject.BaseObject))
     $gm = $grid.ContextMenu; $gt = ($gm.Items | ForEach-Object { if ($_ -is [Windows.Controls.Separator]) { '-' } else { $_.Header.Text + '|' + $_.InputGestureText } }) -join ';'
-    Assert-That "Menu on a picture: $gt" ($gt -eq 'Einzelbildanzeige|Leertaste;Favorit|B / Einfg;-;Umbenennen|F2;Ähnliche Bilder|S;Löschen|Entf;-;Nach links drehen|Strg+L;Nach rechts drehen|Strg+R;Gerade ausrichten|Strg+G;-;Mit Standardprogramm öffnen|;Im Windows-Explorer öffnen|')
+    Assert-That "Menu on a picture: $gt" ($gt -eq 'Einzelbildanzeige|Enter;Favorit|B / Einfg;-;Umbenennen|F2;Ähnliche Bilder|S;Löschen|Entf;-;Nach links drehen|Strg+L;Nach rechts drehen|Strg+R;Gerade ausrichten|Strg+G;-;Mit Standardprogramm öffnen|;Im Windows-Explorer öffnen|')
     $gm.IsOpen = $true; Wait-Ui 300; Save-Shot ([pscustomobject]@{ Content = [Windows.Media.VisualTreeHelper]::GetChild($gm, 0); Background = $w.Background }) '71-picture-menu.png'; $gm.IsOpen = $false
 
     # --- tidy up buttons
@@ -1386,6 +1426,12 @@ try {
 
     $items = New-Object 'Collections.Generic.List[PhotoSorter.Core.PhotoItem]'; $grid.Items | Select-Object -First 5 | ForEach-Object { $items.Add($_) }
     $r = New-Object PhotoSorter.Dialogs.RenameDialog (,$items); Show-Hidden $r; Wait-Ui 200; Save-Shot $r '5-rename.png'; $r.Close()
+    # names ending with dots, on a real file
+    $dn = Join-Path $root 'punkte'; New-Item -ItemType Directory $dn | Out-Null; New-Picture "$dn\a.jpg" 300 200 1; [IO.File]::WriteAllText("$dn\ohne", 'x')
+    function Try-Name($File, $Name) { $one = New-Object 'Collections.Generic.List[PhotoSorter.Core.PhotoItem]'; $one.Add((New-Object PhotoSorter.Core.PhotoItem ([IO.FileInfo]"$dn\$File"))); $q = New-Object PhotoSorter.Dialogs.RenameDialog (,$one); $q.FindName('Input').Text = $Name; if ($q.FindName('Ok').IsEnabled) { $q.NewNames[0] } else { 'nein' }; $q.Close() }
+    $tried = (Try-Name 'a.jpg' 'Und dann...'), (Try-Name 'a.jpg' 'Name.  '), (Try-Name 'a.jpg' 'Name  '), (Try-Name 'a.jpg' '  '), (Try-Name 'ohne' 'Name.'), (Try-Name 'ohne' 'Neu')
+    Assert-That "File names may end with dots, spaces at the end are dropped: $($tried -join '|')" (($tried -join '|') -eq 'Und dann....jpg|Name..jpg|Name.jpg|nein|nein|Neu')
+    $dr = $ops::Rename([string[]]@("$dn\a.jpg"), [string[]]@($tried[0])); $there = [IO.File]::Exists("$dn\Und dann....jpg"); [void]$ops::Undo($dr); Assert-That 'Renaming to such a name and undo' ($there -and (Test-Path "$dn\a.jpg") -and $ops::CheckName('Ordner.'))
     $z = New-Object PhotoSorter.Dialogs.NewFolderDialog ([string[]]@('Familie')), 3; Show-Hidden $z; $z.FindName('Input').Text = 'familie'
     Assert-That 'New folder: duplicate rejected' (-not $z.FindName('Ok').IsEnabled); $z.FindName('Input').Text = 'Wandern'
     Assert-That 'New folder: valid name accepted' ($z.FindName('Ok').IsEnabled); Wait-Ui 200; Save-Shot $z '6-newfolder.png'; $z.Close()

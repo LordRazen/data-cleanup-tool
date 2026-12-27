@@ -72,7 +72,10 @@
         </Border>
         <Border x:Name="CentreBar" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
             <DockPanel Margin="10,5,6,5">
-                <TextBox x:Name="Search" DockPanel.Dock="Left" Tag="Dateinamen durchsuchen" Width="200" VerticalAlignment="Top" Margin="0,5,4,5" TextChanged="OnSearch" ToolTip="Filtert den gewählten Ordner. Die Zahlen im Ordnerbaum zeigen die Treffer in allen Ordnern (Strg+F)." />
+                <Grid DockPanel.Dock="Left" Width="200" VerticalAlignment="Top" Margin="0,5,4,5">
+                <TextBox x:Name="Search" Tag="Dateinamen durchsuchen" Padding="0,0,22,0" TextChanged="OnSearch" ToolTip="Filtert den gewählten Ordner. Die Zahlen im Ordnerbaum zeigen die Treffer in allen Ordnern (Strg+F)." />
+                <Button x:Name="ClearSearchButton" Style="{StaticResource Icon}" Content="&#xE711;" FontSize="11" Width="28" Height="28" Margin="0,0,3,0" HorizontalAlignment="Right" VerticalAlignment="Center" Focusable="False" Visibility="Collapsed" ToolTip="Suche leeren (Esc im Suchfeld)" Click="OnClearSearch" />
+                </Grid>
                 <ToggleButton x:Name="FavoritesToggle" DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,5,0,5" Checked="OnFavoritesFilter" Unchecked="OnFavoritesFilter" ToolTip="Zeigt nur die Favoriten im gewählten Ordner. Die Zahlen im Ordnerbaum zeigen die Favoriten in allen Ordnern.">
                     <ToggleButton.Style>
                         <Style TargetType="ToggleButton" BasedOn="{StaticResource IconToggle}">
@@ -108,7 +111,7 @@
                         <Border Style="{StaticResource SegmentHost}">
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton x:Name="ViewGrid" Style="{StaticResource Segment}" Content="Raster" GroupName="View" IsChecked="True" Checked="OnView" ToolTip="Esc" />
-                                <RadioButton x:Name="ViewSingle" Style="{StaticResource Segment}" Content="Einzelbild" GroupName="View" Checked="OnView" ToolTip="Leertaste oder Enter" />
+                                <RadioButton x:Name="ViewSingle" Style="{StaticResource Segment}" Content="Einzelbild" GroupName="View" Checked="OnView" ToolTip="Taste: Enter" />
                             </StackPanel>
                         </Border>
                         <ToggleButton x:Name="StripToggle" Style="{StaticResource IconToggle}" Content="&#xE8B9;" IsEnabled="False" Margin="4,0,0,0" ToolTip="Vorschauleiste im Einzelbild ein- oder ausblenden" ToolTipService.ShowOnDisabled="True" Click="OnStripToggle" />
