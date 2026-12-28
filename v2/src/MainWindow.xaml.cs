@@ -164,6 +164,15 @@ namespace PhotoSorter
             MainSection.Visibility = MainHead.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             ReferenceSection.Visibility = ReferenceHead.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             ArrangeSections();
+            // The space is shared by what the sections need. Their folding has its own steps, see ShowTreeHeight.
+            Tree.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler(delegate(object s, ScrollChangedEventArgs e)
+            {
+                ScrollViewer v = e.OriginalSource as ScrollViewer;
+                if (v == null || e.ExtentHeightChange == 0) return;
+                treeContent = v.ExtentHeight;
+                if (foldingTree == null) ArrangeSections();
+            }));
+            ReferenceSection.SizeChanged += delegate { if (foldingTree == null) ArrangeSections(); };
             UpdateSearchButtons();
             Big.Zoomed += OnZoomed;
             // The large picture can be dragged, too. While zoomed in, dragging pans.
@@ -1191,7 +1200,32 @@ namespace PhotoSorter
             ArrangeSections();
         }
 
-        /// <summary>An open folder tree always keeps some lines, the functions get what they need of the rest.</summary>
+        /// <summary>Height of all lines of the folder tree together.</summary>
+        double treeContent;
+
+        /// <summary>Height for the contents of the tree and the main functions together: without the headings and the reference functions.</summary>
+        double SharedHeight
+        {
+            get
+            {
+                double reference = ReferenceSection.Visibility == Visibility.Visible ? ReferenceSection.ActualHeight : 0;
+                // 1 is the line above the functions.
+                return LeftPanel.ActualHeight - FolderHead.Height - MainHead.Height - ReferenceHead.Height - reference - 1;
+            }
+        }
+
+        /// <summary>
+        /// The most the list of the main functions may take. With a closed tree that is everything. Otherwise both take what they need, and if
+        /// that is too much, each may have at least half. The one that needs less leaves the rest to the other.
+        /// </summary>
+        double MainLimit(bool treeOpen)
+        {
+            double shared = SharedHeight;
+            // 20 is the padding of the tree.
+            return Math.Max(SectionMinimum, Math.Floor(treeOpen ? Math.Max(shared / 2, shared - Math.Max(SectionMinimum, treeContent + 20)) : shared));
+        }
+
+        /// <summary>Every open section is as high as its content. If the side is too low for all of them, their contents scroll.</summary>
         void ArrangeSections()
         {
             // Ends a running animation, this is its final state.
@@ -1206,9 +1240,8 @@ namespace PhotoSorter
             // Nothing in the closed section may get the keyboard focus.
             Tree.IsTabStop = open;
             KeyboardNavigation.SetTabNavigation(Tree, open ? KeyboardNavigationMode.Once : KeyboardNavigationMode.None);
-            Functions.MaxHeight = Math.Max(120, LeftPanel.ActualHeight - FolderHead.Height - (open ? TreeMinimum : 0));
-            // With its heading the section takes at most half of the side, the list below the heading scrolls.
-            MainScroll.MaxHeight = Math.Max(80, Math.Floor(LeftPanel.ActualHeight / 2) - MainHead.Height);
+            MainScroll.MaxHeight = MainLimit(open);
+            Functions.MaxHeight = Math.Max(120, LeftPanel.ActualHeight - FolderHead.Height - (open ? SectionMinimum : 0));
         }
 
         /// <summary>At its end the list hands the wheel on, for a window so low that the functions as a whole have to scroll.</summary>
@@ -1219,8 +1252,8 @@ namespace PhotoSorter
             e.Handled = true;
         }
 
-        /// <summary>The functions leave at least this much to an open folder tree.</summary>
-        const double TreeMinimum = 170;
+        /// <summary>An open folder tree and the list of the main functions never get lower than this.</summary>
+        const double SectionMinimum = 80;
 
         static DoubleAnimation FoldTo(double from, double to)
         {
@@ -1265,13 +1298,14 @@ namespace PhotoSorter
             FolderRow.Height = new GridLength(height);
             // 1 is the line above the functions. Without it the side would be too high.
             Functions.MaxHeight = Math.Max(120, LeftPanel.ActualHeight - FolderHead.Height - height - 1);
+            MainScroll.MaxHeight = Math.Max(SectionMinimum, SharedHeight - height);
         }
 
         void FoldTree()
         {
             bool open = FolderHead.IsChecked == true;
-            double from = FolderRow.ActualHeight, room = LeftPanel.ActualHeight - FolderHead.Height;
-            double to = open ? Math.Max(TreeMinimum, room - Functions.ExtentHeight) - 1 : 0;
+            double from = FolderRow.ActualHeight, main = MainHead.IsChecked == true ? Math.Min(MainLimit(true), MainScroll.ExtentHeight) : 0;
+            double to = open ? Math.Max(SectionMinimum, SharedHeight - main) : 0;
             DoubleAnimation a = FoldTo(from, to);
             a.Completed += delegate { if (foldingTree == a) ArrangeSections(); };
             foldingTree = a;
@@ -1634,14 +1668,9 @@ namespace PhotoSorter
             else if (!raw) ShowToast("„" + RejectName + "“ gibt es nicht, nichts zu löschen.", false);
         }
 
-        /// <summary>Runs the chosen functions on the main folder, whatever folder is open. One undo reverts all of them.</summary>
-        public async Task Initialize(InitSteps steps)
+        /// <summary>Runs work in the background, with progress and a button that cancels. It gets: is it cancelled, tell the step, tell the search.</summary>
+        async Task<Operation> RunInit(Func<Func<bool>, Action<string>, Action<DuplicateSearch>, Operation> work)
         {
-            string root = BaseFolder;
-            if (root == null || searching != null || initializing != null) return;
-            if ((steps & InitSteps.Flatten) != 0 && IsAroundWindows(root)) return;
-            string videos = TidyFolder("_Videos"), raw = TidyFolder("_RAW"), other = TidyFolder(OtherName), doublets = DoubletPath, unedited = UneditedPath;
-            List<KeyValuePair<string, int>> numbered = settings.NumberedInside(root).Where(p => !FileOps.Same(p.Key, root)).ToList();
             CancellationTokenSource cancel = initializing = new CancellationTokenSource();
             Func<bool> stop = () => cancel.IsCancellationRequested;
             UpdateSearchButtons();
@@ -1661,43 +1690,7 @@ namespace PhotoSorter
                 WorkBar.Value = s == null ? 0 : s.Progress;
             };
             timer.Start();
-            Operation op;
-            try
-            {
-                op = await Run(delegate
-                {
-                    Operation total = new Operation();
-                    List<string> lines = new List<string>();
-                    Action<InitSteps, string, Func<Operation>> step = delegate(InitSteps which, string text, Func<Operation> work)
-                    {
-                        if ((steps & which) == 0 || stop()) return;
-                        Volatile.Write(ref doing, text + " …");
-                        Operation done = work();
-                        FileOps.Append(total, done);
-                        if (done.Steps.Count > 0) lines.Add(done.Label);
-                    };
-                    step(InitSteps.Flatten, "Alles kommt in den Hauptordner", delegate { Operation done = FileOps.Flatten(root); done.Numbered = numbered; return done; });
-                    // Cleanup before the collections: renamed videos are collected with the others.
-                    step(InitSteps.JpgVideos, "Videos mit Bild-Endung werden gesucht", () => FixVideosIn(root, stop));
-                    step(InitSteps.Duplicates, "Doubletten werden gesucht", delegate
-                    {
-                        DuplicateSearch s = new DuplicateSearch(DuplicateSearch.FilesBelow(root, stop), stop);
-                        Volatile.Write(ref search, s);
-                        s.Run();
-                        Volatile.Write(ref search, null);
-                        if (s.Unreadable > 0) lines.Add(s.Unreadable + (s.Unreadable == 1 ? " Datei konnte" : " Dateien konnten") + " nicht gelesen werden.");
-                        return stop() ? new Operation() : MoveDuplicates(s, doublets);
-                    });
-                    step(InitSteps.Unedited, "iPhone-Originale werden aussortiert", () => SortUneditedIn(root, unedited));
-                    step(InitSteps.Videos, "Videos werden verschoben", () => TidyIn("_Videos", root, videos));
-                    step(InitSteps.Raw, "RAW-Dateien werden verschoben", () => TidyIn("_RAW", root, raw));
-                    step(InitSteps.Other, "Sonstiges wird verschoben", () => TidyIn(OtherName, root, other));
-                    if (total.Steps.Count == 0) lines.Insert(0, "Nichts zu tun, alles liegt schon richtig.");
-                    if (stop()) { if (total.Steps.Count == 0) lines.Clear(); lines.Add("Abgebrochen." + (total.Steps.Count == 0 ? "" : " Was schon verschoben ist, macht Strg+Z rückgängig.")); }
-                    total.Label = string.Join("\n", lines);
-                    return total;
-                });
-            }
+            try { return await Run(() => work(stop, text => Volatile.Write(ref doing, text + " …"), s => Volatile.Write(ref search, s))); }
             finally
             {
                 timer.Stop();
@@ -1705,6 +1698,68 @@ namespace PhotoSorter
                 WorkPanel.Visibility = Visibility.Collapsed;
                 UpdateSearchButtons();
             }
+        }
+
+        /// <summary>The chosen functions one after another in this folder. lines gets what they did.</summary>
+        static Operation RunSteps(InitSteps steps, string root, string videos, string raw, string other, string doublets, string unedited, List<KeyValuePair<string, int>> numbered,
+            Func<bool> stop, Action<string> say, Action<DuplicateSearch> searches, List<string> lines)
+        {
+            Operation total = new Operation();
+            Action<InitSteps, string, Func<Operation>> step = delegate(InitSteps which, string text, Func<Operation> work)
+            {
+                if ((steps & which) == 0 || stop()) return;
+                say(text);
+                Operation done = work();
+                FileOps.Append(total, done);
+                if (done.Steps.Count > 0) lines.Add(done.Label);
+            };
+            step(InitSteps.Flatten, "Alles kommt in den Hauptordner", delegate { Operation done = FileOps.Flatten(root); done.Numbered = numbered; return done; });
+            // Cleanup before the collections: renamed videos are collected with the others.
+            step(InitSteps.JpgVideos, "Videos mit Bild-Endung werden gesucht", () => FixVideosIn(root, stop));
+            step(InitSteps.Duplicates, "Doubletten werden gesucht", delegate
+            {
+                DuplicateSearch s = new DuplicateSearch(DuplicateSearch.FilesBelow(root, stop), stop);
+                searches(s);
+                s.Run();
+                searches(null);
+                if (s.Unreadable > 0) lines.Add(s.Unreadable + (s.Unreadable == 1 ? " Datei konnte" : " Dateien konnten") + " nicht gelesen werden.");
+                return stop() ? new Operation() : MoveDuplicates(s, doublets);
+            });
+            step(InitSteps.Unedited, "iPhone-Originale werden aussortiert", () => SortUneditedIn(root, unedited));
+            step(InitSteps.Videos, "Videos werden verschoben", () => TidyIn("_Videos", root, videos));
+            step(InitSteps.Raw, "RAW-Dateien werden verschoben", () => TidyIn("_RAW", root, raw));
+            step(InitSteps.Other, "Sonstiges wird verschoben", () => TidyIn(OtherName, root, other));
+            return total;
+        }
+
+        /// <summary>
+        /// Runs the same functions in one date folder as if it were the main folder. Without "Alles in den Hauptordner": in a folder that was
+        /// there before, it would undo the sorting of the user and bring back what was deleted.
+        /// </summary>
+        static Operation InitDateFolder(string root, Func<bool> stop, Action<string> say, Action<DuplicateSearch> searches)
+        {
+            string rejected = Path.Combine(root, RejectName), name = Path.GetFileName(root);
+            return RunSteps(InitSteps.All & ~InitSteps.Flatten, root, Path.Combine(root, "_Videos"), Path.Combine(root, "_RAW"), Path.Combine(rejected, OtherName), Path.Combine(rejected, DoubletName),
+                Path.Combine(rejected, UneditedName), null, stop, text => say(name + ": " + text), searches, new List<string>());
+        }
+
+        /// <summary>Runs the chosen functions on the main folder, whatever folder is open. One undo reverts all of them.</summary>
+        public async Task Initialize(InitSteps steps)
+        {
+            string root = BaseFolder;
+            if (root == null || searching != null || initializing != null) return;
+            if ((steps & InitSteps.Flatten) != 0 && IsAroundWindows(root)) return;
+            string videos = TidyFolder("_Videos"), raw = TidyFolder("_RAW"), other = TidyFolder(OtherName), doublets = DoubletPath, unedited = UneditedPath;
+            List<KeyValuePair<string, int>> numbered = settings.NumberedInside(root).Where(p => !FileOps.Same(p.Key, root)).ToList();
+            Operation op = await RunInit(delegate(Func<bool> stop, Action<string> say, Action<DuplicateSearch> searches)
+            {
+                List<string> lines = new List<string>();
+                Operation total = RunSteps(steps, root, videos, raw, other, doublets, unedited, numbered, stop, say, searches, lines);
+                if (total.Steps.Count == 0) lines.Insert(0, "Nichts zu tun, alles liegt schon richtig.");
+                if (stop()) { if (total.Steps.Count == 0) lines.Clear(); lines.Add("Abgebrochen." + (total.Steps.Count == 0 ? "" : " Was schon verschoben ist, macht Strg+Z rückgängig.")); }
+                total.Label = string.Join("\n", lines);
+                return total;
+            });
             Finish(op, true);
             if (op.Steps.Count == 0 && op.Errors.Count == 0) ShowToast(op.Label, false);
             // Another folder may have been opened meanwhile.
@@ -1785,11 +1840,12 @@ namespace PhotoSorter
         }
 
         /// <summary>Files in the subfolders that are named after a date, with their capture time.</summary>
-        static List<PhotoItem> ReadSorted(string root)
+        static List<PhotoItem> ReadSorted(string root, IEnumerable<string> names)
         {
             List<PhotoItem> files = new List<PhotoItem>();
-            foreach (string name in FoldersIn(root).Where(GroupDateDialog.IsDateFolder))
-                try { files.AddRange(Scan(Path.Combine(root, name))); }
+            // An initialized folder keeps its videos and RAW files one level deeper.
+            foreach (string path in names.SelectMany(n => new[] { n, Path.Combine(n, "_Videos"), Path.Combine(n, "_RAW") }).Select(n => Path.Combine(root, n)).Where(Directory.Exists))
+                try { files.AddRange(Scan(path)); }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
             Parallel.ForEach(files, new ParallelOptions { MaxDegreeOfParallelism = 4 }, ReadTaken);
@@ -1820,35 +1876,60 @@ namespace PhotoSorter
             else
             {
                 bool oneDay = GroupDateDialog.IsDayFolder(Path.GetFileName(folder)) && !FileOps.Same(folder, FunctionRoot);
-                List<PhotoItem> loose = oneDay ? new List<PhotoItem>() : all.ToList(), sorted = all.ToList();
+                List<PhotoItem> loose = oneDay ? new List<PhotoItem>() : all.ToList();
+                string opened = folder;
                 if (oneDay) root = Path.GetDirectoryName(folder);
-                else
-                {
-                    Status.Text = "Vorhandene Datumsordner werden gelesen …";
-                    sorted = await Task.Run(() => ReadSorted(root));
-                    UpdateInfo();
-                    if (!FileOps.Same(folder, root)) return;
-                }
+                Status.Text = "Vorhandene Datumsordner werden gelesen …";
+                List<PhotoItem> sorted = await Task.Run(() => ReadSorted(root, oneDay ? new List<string> { Path.GetFileName(opened) } : FoldersIn(root).Where(GroupDateDialog.IsDateFolder).ToList()));
+                UpdateInfo();
+                if (!FileOps.Same(folder, opened)) return;
                 if (loose.Concat(sorted).All(p => p.Taken == null)) { ShowToast("Keine Datei in diesem Ordner hat ein Aufnahmedatum.", false); return; }
-                if (loose.All(p => p.Taken == null) && sorted.All(p => p.Taken == null || p.Taken.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).StartsWith(Path.GetFileName(Path.GetDirectoryName(p.FilePath)), StringComparison.Ordinal)))
+                if (loose.All(p => p.Taken == null) && sorted.All(p => p.Taken == null || p.Taken.Value.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).StartsWith(GroupDateDialog.FolderOf(p), StringComparison.Ordinal)))
                 {
                     ShowToast("Alle Dateien mit Aufnahmedatum liegen schon im richtigen Ordner.", false);
                     return;
                 }
                 dlg = new GroupDateDialog(loose, sorted, FoldersIn(root), oneDay);
+                if (FolderNode.IsSystemName(Path.GetFileName(root))) dlg.NoInit();
             }
             dlg.Owner = this;
             bool ok = dlg.ShowDialog() == true;
             PhotoGrid.Focus();
             if (!ok) return;
             List<KeyValuePair<string, List<string>>> groups = dlg.Groups;
+            bool init = dlg.Initializes;
+            if (init && (searching != null || initializing != null)) { ShowToast("Warte, bis die laufende Suche fertig ist.", false); return; }
             int version = scanVersion;
-            Operation op = await Run(delegate
+            Func<Operation> move = delegate
             {
                 Operation total = new Operation();
-                foreach (KeyValuePair<string, List<string>> g in groups) FileOps.Append(total, FileOps.MoveTo(g.Value, Path.Combine(root, g.Key), ""));
-                int folders = total.Steps.Select(s => Path.GetDirectoryName(s.To)).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                int folders = 0;
+                foreach (KeyValuePair<string, List<string>> g in groups)
+                {
+                    int before = total.Steps.Count;
+                    // A video from _Videos of one day goes to _Videos of the other.
+                    foreach (IGrouping<string, string> c in g.Value.GroupBy(f => FileOps.Same(Path.GetDirectoryName(f), root.TrimEnd('\\')) ? "" : GroupDateDialog.CollectionOf(f) ?? ""))
+                        FileOps.Append(total, FileOps.MoveTo(c.ToList(), Path.Combine(root, g.Key, c.Key).TrimEnd('\\'), ""));
+                    if (total.Steps.Count > before) folders++;
+                }
                 total.Label = (total.Steps.Count == 1 ? "1 Datei" : total.Steps.Count + " Dateien") + " nach " + (byCamera ? "Aufnahmegerät" : "Datum") + " in " + folders + " Ordner verschoben";
+                return total;
+            };
+            Operation op = !init ? await Run(move) : await RunInit(delegate(Func<bool> stop, Action<string> say, Action<DuplicateSearch> searches)
+            {
+                say("Dateien werden nach Datum verschoben");
+                Operation total = move();
+                string label = total.Label;
+                HashSet<string> moved = new HashSet<string>(total.Steps.Select(s => s.To), StringComparer.OrdinalIgnoreCase);
+                int sortedIn = 0;
+                foreach (string dir in groups.Select(g => Path.Combine(root, g.Key)).Where(d => moved.Any(m => FileOps.IsInside(m, d))))
+                {
+                    if (stop()) break;
+                    Operation done = InitDateFolder(dir, stop, say, searches);
+                    sortedIn += done.Steps.Count;
+                    FileOps.Append(total, done);
+                }
+                total.Label = label + (stop() ? "\nInitialisierung abgebrochen. Strg+Z macht alles rückgängig." : "\nOrdner initialisiert: " + (sortedIn == 0 ? "nichts zu tun" : sortedIn == 1 ? "1 Schritt" : sortedIn + " Schritte"));
                 return total;
             });
             Finish(op, true);

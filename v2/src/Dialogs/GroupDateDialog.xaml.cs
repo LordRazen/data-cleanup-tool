@@ -35,7 +35,24 @@ namespace PhotoSorter.Dialogs
         public static bool IsDateFolder(string name) { return Regex.IsMatch(name, @"^\d{4}(-\d\d(-\d\d)?)?$"); }
         public static bool IsDayFolder(string name) { return name.Length == 10 && IsDateFolder(name); }
 
-        static string FolderOf(PhotoItem p) { return System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(p.FilePath)); }
+        /// <summary>Not offered where it makes no sense, e.g. in _Videos.</summary>
+        public void NoInit() { Init.IsChecked = false; Init.Visibility = Visibility.Collapsed; }
+        public bool Initializes { get { return Init.IsChecked == true; } }
+
+        /// <summary>_Videos or _RAW if a date folder was initialized and the file is in there, otherwise null.</summary>
+        public static string CollectionOf(string file)
+        {
+            string name = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(file));
+            return FileOps.Same(name, "_Videos") || FileOps.Same(name, "_RAW") ? name : null;
+        }
+
+        /// <summary>The date folder of a file that is directly in it or in its collection.</summary>
+        public static string FolderOf(PhotoItem p)
+        {
+            string dir = System.IO.Path.GetDirectoryName(p.FilePath);
+            return System.IO.Path.GetFileName(CollectionOf(p.FilePath) == null ? dir : System.IO.Path.GetDirectoryName(dir));
+        }
+
         string KeyOf(PhotoItem p) { return p.Taken.Value.ToString(Format, CultureInfo.InvariantCulture); }
 
         /// <summary>Files in the wrong folder. Only folders of the chosen unit count.</summary>
@@ -63,6 +80,7 @@ namespace PhotoSorter.Dialogs
             {
                 Title = Heading.Text = "Nach Aufnahmegerät gruppieren";
                 Units.Visibility = Visibility.Collapsed;
+                NoInit();
             }
             ShellInterop.UseDarkTitleBar(this);
             Loaded += delegate { Ok.Focus(); };

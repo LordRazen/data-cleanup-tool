@@ -236,7 +236,7 @@
                         </DockPanel>
                     </Button>
                     <Button x:Name="GroupDate" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnGroupDate">
-                        <Button.ToolTip><c:Tip Title="Nach Datum gruppieren" Text="Verschiebt die Bilder und Videos des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum, zum Beispiel „2024-07-15“. Du wählst vorher Tag, Monat oder Jahr.&#10;Sortiert auch nach: Vorhandene Ordner werden mitbenutzt, und falsch einsortierte Dateien darin kommen in den richtigen.&#10;Dateien ohne Aufnahmedatum bleiben, wo sie sind.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <Button.ToolTip><c:Tip Title="Nach Datum gruppieren" Text="Verschiebt die Bilder und Videos des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum, zum Beispiel „2024-07-15“. Du wählst vorher Tag, Monat oder Jahr.&#10;Sortiert auch nach: Vorhandene Ordner werden mitbenutzt, und falsch einsortierte Dateien darin kommen in den richtigen.&#10;Auf Wunsch wird jeder Datumsordner gleich initialisiert.&#10;Dateien ohne Aufnahmedatum bleiben, wo sie sind.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
                         <DockPanel>
                             <TextBlock Text="&#xE787;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBlock Text="Nach Datum gruppieren" TextTrimming="CharacterEllipsis" />

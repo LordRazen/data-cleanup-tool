@@ -795,7 +795,7 @@ try {
     # sections of functions can be closed
     $heads = 'MainHead', 'ReferenceHead' | ForEach-Object { $w.FindName($_) }; $fh = $w.FindName('FolderHead'); $treeBefore = $tree.ActualHeight; $openAll = $w.FindName('Initializer').IsVisible -and $w.FindName('TidyVideos').IsVisible -and $w.FindName('FindInReference').IsVisible
     function Switch-Head($H, $Wait = 450) { $H.IsChecked = -not $H.IsChecked; $H.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui $Wait }
-    Assert-That 'The tree keeps its space with all sections open' ($tree.ActualHeight -gt 150)
+    Assert-That 'The tree keeps its space with all sections open' ($tree.ActualHeight -ge 79)
     Assert-That 'Headings use the whole width of the side' ([Math]::Abs($heads[0].ActualWidth - $w.FindName('LeftPanel').ActualWidth) -lt 1)
     # Closes and opens again during the animation. Counts the heights in between instead of looking at a fixed time, which fails on a busy computer.
     $between = New-Object Collections.ArrayList
@@ -810,19 +810,24 @@ try {
     Switch-Head $heads[1]; $none3 = -not ($w.FindName('Initializer').IsVisible -or $w.FindName('FindInReference').IsVisible); $heads | ForEach-Object { Switch-Head $_ }
     Assert-That 'All sections close and open again' ($none3 -and $w.FindName('Initializer').IsVisible -and $w.FindName('TidyVideos').IsVisible -and [PhotoSorter.Core.Settings]::Load().ClosedSections.Count -eq 0)
 
-    # the main functions take at most half of the side, only the list below the heading scrolls
+    # sections are as high as their content, only the lists below the headings scroll
     $ms2 = $w.FindName('MainScroll'); $side = $w.FindName('LeftPanel'); $part = $w.FindName('MainSection').ActualHeight + $heads[0].ActualHeight; $headAt = { $heads[0].TranslatePoint((New-Object Windows.Point 0, 0), $side).Y }; $h1 = & $headAt
     $ms2.ScrollToEnd(); Wait-Ui 150; $h2 = & $headAt; $lastY = $w.FindName('FlattenAll').TranslatePoint((New-Object Windows.Point 0, $w.FindName('FlattenAll').ActualHeight), $ms2).Y; Save-Shot $w '77-functions-end.png'
-    Assert-That "Main functions: half of the side at most, scrolled below the heading: $part of $($side.ActualHeight)" ($part -le $side.ActualHeight / 2 + 1 -and $part -gt $side.ActualHeight / 2 - 2 -and $ms2.ComputedVerticalScrollBarVisibility -eq 'Visible' -and $ms2.VerticalOffset -gt 0 -and $h1 -eq $h2 -and $lastY -le $ms2.ActualHeight -and $heads[0].ActualWidth -gt $ms2.ViewportWidth)
+    Assert-That "Main functions: more than half beside a short tree, scrolled below the heading: $part of $($side.ActualHeight), tree $($tree.ActualHeight)" ($part -gt $side.ActualHeight / 2 + 50 -and [Math]::Abs($tree.ActualHeight - 80) -le 2 -and $ms2.ComputedVerticalScrollBarVisibility -eq 'Visible' -and $ms2.VerticalOffset -gt 0 -and $h1 -eq $h2 -and $lastY -le $ms2.ActualHeight -and $heads[0].ActualWidth -gt $ms2.ViewportWidth)
     $ms2.ScrollToHome(); $many2 = @($ms2.Content.Children | Select-Object -Skip 6 | Where-Object Visibility -eq 'Visible'); $many2 | ForEach-Object { $_.Visibility = 'Collapsed' }; Wait-Ui 150; $few = $ms2.ComputedVerticalScrollBarVisibility; $fewH = $w.FindName('MainSection').ActualHeight; $many2 | ForEach-Object { $_.Visibility = 'Visible' }; Wait-Ui 150
     Assert-That "Without need there is no scroll bar and no empty space: $fewH" ($few -ne 'Visible' -and $fewH -lt 300 -and $ms2.ComputedVerticalScrollBarVisibility -eq 'Visible')
     Assert-That 'The functions as a whole have no scroll bar' ($w.FindName('Functions').ComputedVerticalScrollBarVisibility -ne 'Visible')
     Assert-That 'Folder heading is above the scrolled tree' ($tree.TranslatePoint((New-Object Windows.Point 0, 0), $w.FindName('LeftPanel')).Y -ge $fh.ActualHeight)
+    # many folders: both share the space and scroll
+    $lots = Join-Path $root 'viele'; 1..40 | ForEach-Object { New-Item -ItemType Directory ("$lots\Ordner {0:00}" -f $_) | Out-Null }; $w.OpenRoot($lots); Wait-For { Get-Node 'Ordner 40' }; Wait-Ui 400; $mainH = $ms2.ActualHeight; $treeH = $tree.ActualHeight; Save-Shot $w '80-many-folders.png'
+    $rh = $heads[1].TranslatePoint((New-Object Windows.Point 0, $heads[1].ActualHeight), $side).Y; Assert-That "Many folders: tree and functions share the space: $treeH, $mainH" ([Math]::Abs($mainH - $treeH) -le 3 -and $ms2.ComputedVerticalScrollBarVisibility -eq 'Visible' -and $rh -lt $side.ActualHeight)
+    Switch-Head $heads[0]; $treeAlone = $tree.ActualHeight; Switch-Head $heads[0]; Switch-Head $fh; $mainAlone = $ms2.ActualHeight; Switch-Head $fh; Assert-That "One section alone gets the space of the other: $treeAlone, $mainAlone" ($treeAlone -gt $treeH + $mainH - 5 -and $mainAlone -gt [Math]::Min($ms2.ExtentHeight, $treeH + $mainH) - 5 -and [Math]::Abs($ms2.ActualHeight - $mainH) -le 2)
+    $w.OpenRoot($sim); Wait-For { $grid.Items.Count -eq 19 }; Wait-Ui 300
     $sel = $w.FindName('Functions').ActualHeight; Switch-Head $fh; Save-Shot $w '43-folders-closed.png'
     Switch-Head $heads[0]; $y = $fh, $heads[0], $heads[1] | ForEach-Object { $_.TranslatePoint((New-Object Windows.Point 0, 0), $w.FindName('LeftPanel')).Y }; Save-Shot $w '45-all-closed.png'; Switch-Head $heads[0]
     Assert-That 'Closed headings have the same distance' ([Math]::Abs(($y[1] - $y[0]) - ($y[2] - $y[1])) -lt 0.01)
     Assert-That 'Folders close, the functions move up' ($w.FindName('FolderRow').ActualHeight -le 1 -and $heads[0].TranslatePoint((New-Object Windows.Point 0, 0), $side).Y -le $fh.ActualHeight + 1 -and [PhotoSorter.Core.Settings]::Load().ClosedSections -contains 'FolderHead')
-    Switch-Head $fh; Assert-That 'Folders open again' ($tree.ActualHeight -gt 100)
+    Switch-Head $fh; Assert-That 'Folders open again' ($tree.ActualHeight -ge 79)
     $tips = 'FolderHead', 'MainHead', 'ReferenceHead', 'Initializer', 'Finalizer', 'TidyVideos', 'TidyRaw', 'TidyOther', 'FixVideos', 'CleanRaw', 'FindDuplicates', 'SortUnedited', 'GroupSimilar', 'GroupDate', 'GroupCamera', 'ShiftTime', 'FlattenAll', 'FindInReference' | Where-Object { $t = $w.FindName($_).ToolTip; -not ($t -is [PhotoSorter.Controls.Tip] -and $t.MaxWidth -eq 320 -and $t.Title -and $t.Children.Count -ge 2) }
     Assert-That 'All functions have the same kind of tooltip' (-not $tips)
 
@@ -979,7 +984,7 @@ try {
     $gdSeen = @{}
     function Use-GroupDate([scriptblock]$Act) {
         $gt = New-Object Windows.Threading.DispatcherTimer; $gt.Interval = [TimeSpan]::FromMilliseconds(50)
-        $gt.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.GroupDateDialog] -and $_.IsLoaded } | Select-Object -First 1; if (-not $d) { return }; $gt.Stop(); try { & $Act $d } catch { Write-Host $_ } finally { if ($d.IsVisible) { $d.Close() } } }.GetNewClosure())
+        $gt.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.GroupDateDialog] -and $_.IsLoaded } | Select-Object -First 1; if (-not $d) { return }; $gt.Stop(); try { $gdSeen.Init = $d.FindName('Init').IsChecked; if (-not $gdSeen.With) { $d.FindName('Init').IsChecked = $false }; & $Act $d } catch { Write-Host $_ } finally { if ($d.IsVisible) { $d.Close() } } }.GetNewClosure())
         $gt.Start(); $w.FindName('GroupDate').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 600
     }
     Use-GroupDate { param($d) $gdSeen.Day = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $gdSeen.Note = $d.FindName('Note').Text; $d.UpdateLayout(); Save-Shot $d '44-date.png'; $d.FindName('Month').IsChecked = $true; $gdSeen.Month = ($d.Groups | ForEach-Object Key) -join ','; $d.FindName('Year').IsChecked = $true; $gdSeen.Year = ($d.Groups | ForEach-Object Key) -join ',' }
@@ -995,7 +1000,7 @@ try {
     function New-Mp4($Path, [DateTime]$Utc) { $s = [uint32]($Utc - [DateTime]'1904-01-01').TotalSeconds; $sb = [BitConverter]::GetBytes($s); [Array]::Reverse($sb); $mv = [byte[]]((0, 0, 0, 0) + $sb + (New-Object byte[] 92)); $all1 = [byte[]]((0, 0, 0, 16) + [Text.Encoding]::ASCII.GetBytes('ftypisom') + (0, 0, 0, 0) + (0, 0, 0, 116) + [Text.Encoding]::ASCII.GetBytes('moov') + (0, 0, 0, 108) + [Text.Encoding]::ASCII.GetBytes('mvhd') + $mv); [IO.File]::WriteAllBytes($Path, $all1) }
     New-Mp4 "$ga\film.mp4" ([DateTime]'2022-12-31 12:00'); New-Mp4 "$ga\VID_20230708_235900.mp4" ([DateTime]'2023-07-09 12:00'); [IO.File]::WriteAllText("$ga\alt.avi", 'x'); New-Mp4 "$ga\null.mp4" ([DateTime]'1904-01-01')
     $rec = [PhotoSorter.Core.VideoFile]::Recorded("$ga\film.mp4"); Assert-That "Video: time of the header in local time: $rec" ($rec -eq ([DateTime]::SpecifyKind([DateTime]'2022-12-31 12:00', 'Utc')).ToLocalTime())
-    function Get-Ga { (Get-ChildItem $ga -Recurse -File | ForEach-Object { $_.FullName.Substring($ga.Length + 1) } | Sort-Object) -join ',' }
+    function Get-Ga { try { (Get-ChildItem $ga -Recurse -File | ForEach-Object { $_.FullName.Substring($ga.Length + 1) } | Sort-Object) -join ',' } catch { 'moving' } }
     $okClick = { param($d) $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
     $ga0 = Get-Ga; $w.OpenRoot($ga); Wait-For { $grid.Items.Count -eq 5 }; $w.MarkBase($ga); Wait-For { $w.FindName('GroupDate').IsEnabled }
     Use-GroupDate { param($d) $gdSeen.Again = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $d.UpdateLayout(); Save-Shot $d '79-again.png'; $d.FindName('Again').IsChecked = $false; $gdSeen.Only = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $d.FindName('Year').IsChecked = $true; $d.FindName('Again').IsChecked = $true; $gdSeen.AgainYear = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ',' }
@@ -1006,6 +1011,16 @@ try {
     (Get-Node '2022-12-31').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; Use-GroupDate { param($d) $gdSeen.One = $d.FindName('Units').Visibility; & $okClick $d }; Wait-For { $grid.Items.Count -eq 1 }; Wait-Ui 300
     Assert-That 'From an open day folder files go to the folder beside it' ((Test-Path "$ga\2023-07-08 Fest\falsch.jpg") -and (Test-Path "$ga\2022-12-31\richtig.jpg") -and "$($gdSeen.One)" -eq 'Collapsed' -and $grid.Items.Count -eq 1)
     Invoke-Button 'GroupDate'; Wait-Ui 400; Assert-That 'Nothing to correct: a message instead of the dialog' ($w.FindName('ToastText').Text -like 'Alle Dateien mit*')
+
+    # every date folder is initialized
+    $gi = Join-Path $root 'init'; New-Item -ItemType Directory "$gi\2022-12-31\_Videos", "$gi\2023-07-08\Eigene" | Out-Null; Copy-Item $eins "$gi\a.jpg"; Copy-Item $eins "$gi\b.jpg"; Copy-Item "$gd\drei.jpg" "$gi\c.jpg"; Copy-Item "$gd\drei.jpg" "$gi\2023-07-08\Eigene\x.jpg"
+    [IO.File]::WriteAllBytes("$gi\roh.ARW", $(($jbb = [IO.File]::ReadAllBytes($eins)); $jbb + [byte[]](1, 2))); New-Mp4 "$gi\film.mp4" ([DateTime]'2022-12-31 12:00'); New-Mp4 "$gi\2022-12-31\_Videos\VID_20230708_100000.mp4" ([DateTime]'2023-07-08 12:00'); [IO.File]::WriteAllText("$gi\2023-07-08\notiz.txt", 'n')
+    function Get-Gi { try { (Get-ChildItem $gi -Recurse -File | ForEach-Object { $_.FullName.Substring($gi.Length + 1) } | Sort-Object) -join ',' } catch { 'moving' } }
+    $gi0 = Get-Gi; $w.OpenRoot($gi); Wait-For { $grid.Items.Count -eq 5 }; $w.MarkBase($gi); Wait-For { $w.FindName('GroupDate').IsEnabled }; $gdSeen.With = $true
+    Use-GroupDate { param($d) $d.UpdateLayout(); Save-Shot $d '81-date-init.png'; & $okClick $d }; Wait-For { $w.FindName('ToastText').Text -like '*initialisiert*' }; Wait-Ui 400; $gdSeen.With = $false; $gi1 = Get-Gi
+    $want = ((('2022-12-31\_Videos\film.mp4', '2022-12-31\c.jpg', '2023-07-08\__ToDelete\Doublets\b.jpg', '2023-07-08\__ToDelete\Sonstiges\notiz.txt', '2023-07-08\_RAW\roh.ARW', '2023-07-08\_Videos\VID_20230708_100000.mp4', '2023-07-08\a.jpg', '2023-07-08\Eigene\x.jpg') | Sort-Object) -join ',')
+    Assert-That "Date folders are initialized, on by default, own subfolders stay: $gi1" ($gdSeen.Init -and $gi1 -eq $want)
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gi) -eq $gi0 }; Wait-Ui 300; Assert-That 'One undo for grouping and initializing' ((Get-Gi) -eq $gi0 -and $grid.Items.Count -eq 5 -and -not (Test-Path "$gi\2023-07-08\_RAW"))
 
     # group by camera: one folder for each model, files without one stay
     $gc = Join-Path $root 'geraete'; New-Item -ItemType Directory $gc | Out-Null; 'a', 'b', 'c' | ForEach-Object { Save-Oriented "$root\gd.jpg" "$gc\$_.jpg" 1 }; New-Picture "$gc\ohne.jpg" 60 40 2; [IO.File]::WriteAllText("$gc\film.mp4", 'x')
