@@ -54,7 +54,7 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | Leertaste | ausgewählte Bilder sofort in einen neuen Ordner verschieben, wie zweimal N, aber auch bei nur einem Bild: Der Ordner heißt `Gruppe-01`, `Gruppe-02` usw. Strg+Z holt die Bilder zurück. Läuft im Einzelbild ein Video, hält die Leertaste es an und spielt es weiter |
 | Enter | Einzelbild ein und aus |
 | + / - | Video im Einzelbild schneller / langsamer, auch auf dem Ziffernblock |
-| F11 | Vollbild ein und aus: das ganze Programm ohne Titelleiste und Taskleiste. Esc im Raster beendet es auch |
+| F11 | Vollbild ein und aus: ohne Titelleiste, Taskleiste, obere Leiste, Statusleiste und Bilddetails. Gehst du mit der Maus an den oberen Rand, erscheint die obere Leiste über dem Bild, gehst du weg, verschwindet sie. Die Bilddetails kannst du dort einblenden, im Vollbild sind sie anfangs immer aus. Esc im Raster beendet es auch |
 | Esc | vom Einzelbild zurück zum Raster. Im Raster: von den Bildern zum geöffneten Ordner wechseln, danach gelten hoch / runter, Entf und F2 für Ordner |
 | Strg+Klick, Umschalt+Klick | mehrere auswählen, auch im Filmstreifen |
 | Rechteck mit der Maus | im Raster mehrere Dateien markieren. Neben einem Bild beginnen, mit Strg kommen sie zur Auswahl dazu, Esc bricht ab |

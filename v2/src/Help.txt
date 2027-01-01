@@ -15,7 +15,7 @@ Fast alles lässt sich mit |Strg+Z| rückgängig machen, bis du das Programm sch
 |Enter| Einzelbild ein und aus
 |Pfeile| zum nächsten Bild
 |Esc| zurück zum Raster, im Raster weiter zu den Ordnern
-|F11| Vollbild, auch über den Knopf oben rechts
+|F11| Vollbild, auch über den Knopf oben rechts. Die obere Leiste erscheint, wenn du mit der Maus an den oberen Rand gehst
 |Strg+Mausrad| Größe der Vorschaubilder im Raster
 |Mausrad| im Einzelbild zoomen, Ziehen verschiebt den Ausschnitt
 |Bild hoch / runter| blättert im Einzelbild durch ein PDF oder einen Text

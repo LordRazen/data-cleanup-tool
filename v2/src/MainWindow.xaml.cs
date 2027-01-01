@@ -160,7 +160,12 @@ namespace PhotoSorter
             UpdateEmptyState();
             UpdateInfo();
 
-            toastTimer.Tick += delegate { toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
+            toastTimer.Tick += delegate { toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; ShowStatusBar(); };
+            foreach (Border bar in new[] { LeftBar, CentreBar, RightBar }) bar.RenderTransform = barShift;
+            PreviewMouseMove += (s, a) => MouseAt(a.GetPosition((IInputElement)Content).Y, a.LeftButton == MouseButtonState.Pressed);
+            MouseLeave += delegate { MouseAt(double.MaxValue, false); };
+            Search.GotKeyboardFocus += delegate { if (fullscreen) ShowBars(true); };
+            Search.LostKeyboardFocus += delegate { if (!IsMouseOver || Mouse.GetPosition((IInputElement)Content).Y > CentreBar.ActualHeight) ShowBars(false); };
             playTimer.Tick += delegate { ShowPlayTime(); };
             foreach (System.Windows.Controls.Primitives.ToggleButton s in Sections) s.IsChecked = !settings.ClosedSections.Contains(s.Name);
             MainSection.Visibility = MainHead.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -730,7 +735,7 @@ namespace PhotoSorter
             }
             if (IsSingle && !item.IsVideo) Big.Show(image);
             // Not if something stopped all videos meanwhile: it is about to move the file.
-            if (!IsSingle && !settings.HideDetails && item.IsVideo && stops == videoStops) StartPreviewVideo(item);
+            if (!IsSingle && RightPanel.Visibility == Visibility.Visible && item.IsVideo && stops == videoStops) StartPreviewVideo(item);
 
             ShowDetails(item, details);
         }
@@ -3572,7 +3577,8 @@ namespace PhotoSorter
             SinglePane.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
             StripToggle.IsEnabled = single;
             ShowStrip();
-            PreviewBox.Visibility = SizePanel.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
+            PreviewBox.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
+            ShowStatusBar();
             SyncStrip();
             UpdatePreview();
             UpdateInfo();
@@ -3616,10 +3622,11 @@ namespace PhotoSorter
 
         void OnDetailsToggle(object sender, RoutedEventArgs e)
         {
-            settings.HideDetails = DetailsToggle.IsChecked != true;
+            // Full screen starts without the panel every time. What the user does there does not count for the window.
+            if (!fullscreen) settings.HideDetails = DetailsToggle.IsChecked != true;
             ShowRightPanel();
             // A video in the small preview must not run unseen. The single view goes on as it is.
-            if (settings.HideDetails) StopPreviewVideo();
+            if (DetailsToggle.IsChecked != true) StopPreviewVideo();
             else if (!IsSingle) UpdatePreview();
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(delegate
             {
@@ -3636,7 +3643,73 @@ namespace PhotoSorter
 
         void OnFullscreen(object sender, RoutedEventArgs e) { SetFullscreen(!fullscreen); }
 
-        /// <summary>The whole program without title bar and taskbar.</summary>
+        bool barsShown;
+        readonly TranslateTransform barShift = new TranslateTransform();
+
+        /// <summary>In full screen the toolbar lies above the content, which reaches the top edge. It comes when the mouse touches that edge.</summary>
+        void ArrangeFullscreen()
+        {
+            foreach (FrameworkElement part in new FrameworkElement[] { LeftPanel, CentrePanel, RightPanel })
+            {
+                Grid.SetRow(part, fullscreen ? 0 : 1);
+                Grid.SetRowSpan(part, fullscreen ? 2 : 1);
+            }
+            barsShown = !fullscreen;
+            barShift.BeginAnimation(TranslateTransform.YProperty, null);
+            barShift.Y = 0;
+            foreach (Border bar in new[] { LeftBar, CentreBar, RightBar })
+            {
+                Panel.SetZIndex(bar, fullscreen ? 10 : 0);
+                bar.BeginAnimation(OpacityProperty, null);
+                // Not collapsed: the search box must be able to get the focus.
+                bar.Opacity = fullscreen ? 0 : 1;
+                bar.IsHitTestVisible = !fullscreen;
+            }
+            DetailsToggle.IsChecked = !fullscreen && !settings.HideDetails;
+            ShowRightPanel();
+            if (fullscreen) StopPreviewVideo();
+            ShowStatusBar();
+        }
+
+        /// <summary>y: position of the mouse below the top edge.</summary>
+        public void MouseAt(double y, bool pressed)
+        {
+            if (!fullscreen) return;
+            if (!barsShown && y < 6 && !pressed) ShowBars(true);
+            // Stays while a list or menu of the toolbar is open and while the user types a search.
+            else if (barsShown && y > CentreBar.ActualHeight + 10 && Mouse.Captured == null && !Search.IsKeyboardFocused) ShowBars(false);
+        }
+
+        void ShowBars(bool on)
+        {
+            if (!fullscreen || on == barsShown) return;
+            barsShown = on;
+            Duration time = TimeSpan.FromMilliseconds(200);
+            if (on && barShift.Y == 0) barShift.Y = -CentreBar.ActualHeight;
+            barShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(on ? 0 : -CentreBar.ActualHeight, time) { EasingFunction = new CubicEase() });
+            foreach (Border bar in new[] { LeftBar, CentreBar, RightBar })
+            {
+                bar.BeginAnimation(OpacityProperty, new DoubleAnimation(on ? 1 : 0, time));
+                bar.IsHitTestVisible = on;
+            }
+        }
+
+        /// <summary>In full screen there is no status bar. Only its messages appear, above the picture, without changing its size.</summary>
+        void ShowStatusBar()
+        {
+            StatusBar.Visibility = !fullscreen || Toast.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+            Status.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
+            SizePanel.Visibility = fullscreen || IsSingle ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetRow(StatusBar, fullscreen ? 0 : 3);
+            StatusBar.VerticalAlignment = fullscreen ? VerticalAlignment.Top : VerticalAlignment.Stretch;
+            StatusBar.HorizontalAlignment = fullscreen ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+            StatusBar.MaxWidth = fullscreen ? 700 : double.PositiveInfinity;
+            StatusBar.Margin = new Thickness(0, fullscreen ? 10 : 0, 0, 0);
+            StatusBar.CornerRadius = new CornerRadius(fullscreen ? 8 : 0);
+            StatusBar.Background = fullscreen ? (Brush)FindResource("Panel") : null;
+        }
+
+        /// <summary>The whole program without title bar and taskbar. Toolbar, status bar and details are hidden, see ArrangeFullscreen.</summary>
         public void SetFullscreen(bool on)
         {
             if (on == fullscreen) return;
@@ -3647,6 +3720,7 @@ namespace PhotoSorter
             WindowStyle = on ? WindowStyle.None : WindowStyle.SingleBorderWindow;
             ResizeMode = on ? ResizeMode.NoResize : ResizeMode.CanResize;
             WindowState = on ? WindowState.Maximized : stateBefore;
+            ArrangeFullscreen();
             PhotoGrid.Focus();
         }
 
@@ -3911,6 +3985,7 @@ namespace PhotoSorter
             Toast.ToolTip = text;
             ToastUndo.Visibility = undo ? Visibility.Visible : Visibility.Collapsed;
             Toast.Visibility = Visibility.Visible;
+            ShowStatusBar();
             toastTimer.Stop();
             toastTimer.Start();
         }
