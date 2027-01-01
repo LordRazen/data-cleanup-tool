@@ -161,6 +161,10 @@ Gedacht für den Schluss, wenn alle Bilder sortiert sind. Funktioniert wie die I
 
 Willst du die RAW-Dateien vorher noch ansehen, nimm beim zweiten Punkt den Haken weg.
 
+## Fortschritt
+
+Solange das Programm Dateien ändert, steht unten links vor der Anzahl der Dateien „Wird ausgeführt …“ und in Klammern, wie viel Prozent geschafft sind. Bei einer einzelnen Datei bleibt die Zahl bei 0 %, bis sie fertig ist.
+
 ## Alles in den Hauptordner
 
 Der Button links unten macht das Einsortieren rückgängig: Alle Dateien aus allen Unterordnern, auch aus tieferen, kommen direkt in den Hauptordner, und die leeren Ordner verschwinden. Es ist egal, welchen Ordner du gerade ansiehst. Das Symbol ist rot, weil die Funktion alles zurücksetzt. Darum fragt das Programm vorher nach.

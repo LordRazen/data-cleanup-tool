@@ -161,6 +161,8 @@ namespace PhotoSorter
             UpdateInfo();
 
             toastTimer.Tick += delegate { toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; ShowStatusBar(); };
+            // Not over another text, e.g. while a folder is being read.
+            runningTimer.Tick += delegate { if (running > 0 && Status.Text == statusShown) ShowRunning(); };
             foreach (Border bar in new[] { LeftBar, CentreBar, RightBar }) bar.RenderTransform = barShift;
             PreviewMouseMove += (s, a) => MouseAt(a.GetPosition((IInputElement)Content).Y, a.LeftButton == MouseButtonState.Pressed);
             MouseLeave += delegate { MouseAt(double.MaxValue, false); };
@@ -842,8 +844,21 @@ namespace PhotoSorter
             if (view.Count != all.Count) t += " von " + all.Count;
             if (s.Count > 1) t += "  ·  " + s.Count + " ausgewählt (" + FormatSize(s.Sum(p => p.Size)) + ")";
             else if (s.Count == 1 && IsSingle) t = "Bild " + (view.IndexOf(s[0]) + 1) + " von " + view.Count;
-            if (running > 0) t += "  ·  Wird ausgeführt …";
-            Status.Text = t;
+            statusText = t;
+            ShowRunning();
+        }
+
+        string statusText, statusShown;
+        /// <summary>Of the change that runs now, or null while the next one waits.</summary>
+        WorkProgress progress;
+        readonly DispatcherTimer runningTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+
+        /// <summary>The number of files and, during a change, how far it is.</summary>
+        void ShowRunning()
+        {
+            // First, because a long text is cut off at its end beside a message.
+            statusShown = (running > 0 ? "Wird ausgeführt … (" + (progress == null ? 0 : progress.Percent) + " %)  ·  " : "") + statusText;
+            Status.Text = statusShown;
         }
 
         // ---------------------------------------------------------------- video
@@ -983,12 +998,16 @@ namespace PhotoSorter
         {
             running++;
             UpdateInfo();
+            runningTimer.Start();
             await gate.WaitAsync();
-            try { return await Task.Run(() => VideoFrames.Without(work)); }
+            WorkProgress mine = progress = new WorkProgress();
+            try { return await Task.Run(() => VideoFrames.Without(() => mine.Run(work))); }
             finally
             {
+                progress = null;
                 gate.Release();
                 running--;
+                if (running == 0) runningTimer.Stop();
                 if (closeWhenDone && running == 0) { DispatcherOperation ignored = Dispatcher.BeginInvoke(new Action(Close)); }
             }
         }
@@ -1131,8 +1150,9 @@ namespace PhotoSorter
             HashSet<string> keep = new HashSet<string>(deleted ? all.SelectMany(p => Favorites.CopiesOf(p)) : new string[0], StringComparer.OrdinalIgnoreCase);
             Operation op = await Run(delegate
             {
-                Operation done = FileOps.MoveTo(paths, targetFolder, label);
-                if (deleted) { Favorites.Refresh(); FileOps.RemoveFavorites(done, targetFolder, keep); }
+                // The favourites are compared byte by byte, that takes longer than moving.
+                Operation done = WorkProgress.Part(0, deleted ? 0.3 : 1, () => FileOps.MoveTo(paths, targetFolder, label));
+                if (deleted) { Favorites.Refresh(); WorkProgress.Part(0.3, 1, delegate { FileOps.RemoveFavorites(done, targetFolder, keep); return 0; }); }
                 return done;
             });
             Finish(op, true);
@@ -1589,8 +1609,11 @@ namespace PhotoSorter
             Operation failed = new Operation { Label = "JPG-Videos" };
             try
             {
-                foreach (string path in Scan(root).Select(p => p.FilePath))
+                List<string> all = Scan(root).Select(p => p.FilePath).ToList();
+                int seen = 0;
+                foreach (string path in all)
                 {
+                    WorkProgress.At(seen++, all.Count + all.Count / 10);
                     if (stop()) return failed;
                     string ext = FileType.VideoExtension(path);
                     if (ext == null) continue;
@@ -1599,7 +1622,7 @@ namespace PhotoSorter
                 }
             }
             catch (Exception ex) { failed.Errors.Add(ex.Message); return failed; }
-            Operation done = FileOps.Rename(files, names);
+            Operation done = WorkProgress.Part(0.9, 1, () => FileOps.Rename(files, names));
             int n = done.Steps.Count;
             done.Label = n == 0 ? "Keine Videos mit Bild-Endung gefunden." : n == 1 ? "1 Video hat jetzt die richtige Endung: " + Path.GetFileName(done.Steps[0].To) : n + " Videos haben jetzt die richtige Endung";
             return done;
@@ -1626,8 +1649,8 @@ namespace PhotoSorter
             Operation failed = new Operation { Label = UneditedName };
             try { pairs = EditedPairs.In(Scan(root).Select(p => p.FilePath)); }
             catch (Exception ex) { failed.Errors.Add(ex.Message); return failed; }
-            Dictionary<string, string> edited = pairs.Where(p => EditedPairs.Fits(p.Key, p.Value)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
-            Operation done = FileOps.MoveTo(edited.Keys.ToList(), target, "");
+            Dictionary<string, string> edited = WorkProgress.Part(0, 0.8, () => WorkProgress.Each(pairs).Where(p => EditedPairs.Fits(p.Key, p.Value)).ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase));
+            Operation done = WorkProgress.Part(0.8, 1, () => FileOps.MoveTo(edited.Keys.ToList(), target, ""));
             int skipped = pairs.Count - edited.Count;
             done.Label = (done.Steps.Count == 0 ? "Kein Original verschoben." : (done.Steps.Count == 1 ? "1 Original" : done.Steps.Count + " Originale") + " nach „" + Path.Combine(RejectName, UneditedName) + "“ verschoben")
                 + (skipped == 0 ? "" : "\n" + skipped + (skipped == 1 ? " Original bleibt" : " Originale bleiben") + ": Die bearbeitete Datei passt nicht dazu (andere Aufnahmezeit oder leer).");
@@ -1672,13 +1695,13 @@ namespace PhotoSorter
                 // Search and move in one step, so that no other move comes in between.
                 op = await Run(delegate
                 {
-                    List<string> orphans;
+                    List<string> orphans = null;
                     Operation failed = new Operation { Label = "" };
-                    try { orphans = search.Orphans(raw, top); }
+                    try { WorkProgress.Part(0, 0.9, delegate { WorkProgress.Follow(() => search.Count == 0 ? 0 : (double)search.Done / search.Count, () => orphans = search.Orphans(raw, top)); return 0; }); }
                     catch (IOException ex) { failed.Errors.Add(ex.Message); return failed; }
                     catch (UnauthorizedAccessException ex) { failed.Errors.Add(ex.Message); return failed; }
                     if (stop()) return failed;
-                    Operation done = FileOps.MoveTo(orphans, target, "");
+                    Operation done = WorkProgress.Part(0.9, 1, () => FileOps.MoveTo(orphans, target, ""));
                     int n = done.Steps.Count;
                     done.Label = search.Checked == 0 ? "Keine RAW-Dateien in „_RAW“." : orphans.Count == 0 ? "Zu jeder RAW-Datei in „_RAW“ gibt es noch ein Bild."
                         : n + " von " + search.Checked + " RAW-Dateien ohne Bild nach „" + Path.Combine(RejectName, OldRawName) + "“ verschoben";
@@ -1758,7 +1781,7 @@ namespace PhotoSorter
             {
                 DuplicateSearch s = Volatile.Read(ref search);
                 WorkText.Text = Volatile.Read(ref doing) + (s == null ? "" : ": " + s.Done + " von " + s.Count + " Dateien mit gleicher Größe verglichen");
-                WorkBar.Value = s == null ? 0 : s.Progress;
+                WorkBar.Value = progress == null ? 0 : progress.Value;
             };
             timer.Start();
             try { return await Run(() => work(stop, text => Volatile.Write(ref doing, text + " …"), s => Volatile.Write(ref search, s))); }
@@ -1776,11 +1799,16 @@ namespace PhotoSorter
             Func<bool> stop, Action<string> say, Action<DuplicateSearch> searches, List<string> lines)
         {
             Operation total = new Operation();
+            // Roughly how long the steps take: the search for doublets reads whole files.
+            Func<InitSteps, int> weight = s => (steps & s) == 0 ? 0 : s == InitSteps.Duplicates ? 10 : s == InitSteps.Flatten || s == InitSteps.JpgVideos ? 2 : 1;
+            double whole = Math.Max(1, Enum.GetValues(typeof(InitSteps)).Cast<InitSteps>().Where(s => s != InitSteps.All && s != InitSteps.None).Sum(weight)), at = 0;
             Action<InitSteps, string, Func<Operation>> step = delegate(InitSteps which, string text, Func<Operation> work)
             {
                 if ((steps & which) == 0 || stop()) return;
                 say(text);
-                Operation done = work();
+                double start = at / whole;
+                at += weight(which);
+                Operation done = WorkProgress.Part(start, at / whole, work);
                 FileOps.Append(total, done);
                 if (done.Steps.Count > 0) lines.Add(done.Label);
             };
@@ -1791,10 +1819,10 @@ namespace PhotoSorter
             {
                 DuplicateSearch s = new DuplicateSearch(DuplicateSearch.FilesBelow(root, stop), stop);
                 searches(s);
-                s.Run();
+                WorkProgress.Part(0, 0.9, delegate { WorkProgress.Follow(() => s.Progress, s.Run); return 0; });
                 searches(null);
                 if (s.Unreadable > 0) lines.Add(s.Unreadable + (s.Unreadable == 1 ? " Datei konnte" : " Dateien konnten") + " nicht gelesen werden.");
-                return stop() ? new Operation() : MoveDuplicates(s, doublets);
+                return stop() ? new Operation() : WorkProgress.Part(0.9, 1, () => MoveDuplicates(s, doublets));
             });
             step(InitSteps.Unedited, "iPhone-Originale werden aussortiert", () => SortUneditedIn(root, unedited));
             step(InitSteps.Videos, "Videos werden verschoben", () => TidyIn("_Videos", root, videos));
@@ -1811,21 +1839,29 @@ namespace PhotoSorter
         static Operation InitDateFolders(List<string> dirs, Func<bool> stop, Action<string> say, Action<DuplicateSearch> searches)
         {
             Operation total = new Operation();
-            foreach (string dir in dirs) FileOps.Append(total, InitDateFolder(InitSteps.JpgVideos, dir, stop, say));
+            WorkProgress.Part(0, 0.15, delegate { foreach (string dir in WorkProgress.Each(dirs)) FileOps.Append(total, InitDateFolder(InitSteps.JpgVideos, dir, stop, say)); return 0; });
             if (stop()) return total;
             say("Doubletten werden gesucht");
             DuplicateSearch search = new DuplicateSearch(dirs.Select(d => new KeyValuePair<string, List<string>>(d, DuplicateSearch.FilesBelow(d, stop))), stop);
             searches(search);
-            search.Run();
+            WorkProgress.Part(0.15, 0.8, delegate { WorkProgress.Follow(() => search.Progress, search.Run); return 0; });
             searches(null);
             if (stop()) return total;
             Dictionary<string, string> kept = search.Superfluous();
-            foreach (string dir in dirs)
+            WorkProgress.Part(0.8, 0.85, delegate
             {
-                Dictionary<string, string> here = kept.Where(p => FileOps.IsInside(p.Key, dir)).ToDictionary(p => p.Key, p => p.Value);
-                if (here.Count > 0) FileOps.Append(total, MoveDuplicates(here, Path.Combine(dir, RejectName, DoubletName)));
-            }
-            foreach (string dir in dirs) FileOps.Append(total, InitDateFolder(InitSteps.All & ~(InitSteps.Flatten | InitSteps.JpgVideos | InitSteps.Duplicates), dir, stop, say));
+                foreach (string dir in WorkProgress.Each(dirs))
+                {
+                    Dictionary<string, string> here = kept.Where(p => FileOps.IsInside(p.Key, dir)).ToDictionary(p => p.Key, p => p.Value);
+                    if (here.Count > 0) FileOps.Append(total, MoveDuplicates(here, Path.Combine(dir, RejectName, DoubletName)));
+                }
+                return 0;
+            });
+            WorkProgress.Part(0.85, 1, delegate
+            {
+                foreach (string dir in WorkProgress.Each(dirs)) FileOps.Append(total, InitDateFolder(InitSteps.All & ~(InitSteps.Flatten | InitSteps.JpgVideos | InitSteps.Duplicates), dir, stop, say));
+                return 0;
+            });
             return total;
         }
 
@@ -1999,11 +2035,11 @@ namespace PhotoSorter
             {
                 Operation total = new Operation();
                 int folders = 0;
-                foreach (KeyValuePair<string, List<string>> g in groups)
+                foreach (KeyValuePair<string, List<string>> g in WorkProgress.Each(groups))
                 {
                     int before = total.Steps.Count;
                     // A video from _Videos of one day goes to _Videos of the other.
-                    foreach (IGrouping<string, string> c in g.Value.GroupBy(f => FileOps.Same(Path.GetDirectoryName(f), root.TrimEnd('\\')) ? "" : GroupDateDialog.CollectionOf(f) ?? ""))
+                    foreach (IGrouping<string, string> c in WorkProgress.Each(g.Value.GroupBy(f => FileOps.Same(Path.GetDirectoryName(f), root.TrimEnd('\\')) ? "" : GroupDateDialog.CollectionOf(f) ?? "").ToList()))
                         FileOps.Append(total, FileOps.MoveTo(c.ToList(), Path.Combine(root, g.Key, c.Key).TrimEnd('\\'), ""));
                     if (total.Steps.Count > before) folders++;
                 }
@@ -2013,10 +2049,10 @@ namespace PhotoSorter
             Operation op = !init ? await Run(move) : await RunInit(delegate(Func<bool> stop, Action<string> say, Action<DuplicateSearch> searches)
             {
                 say("Dateien werden nach Datum verschoben");
-                Operation total = move();
+                Operation total = WorkProgress.Part(0, 0.2, move);
                 string label = total.Label;
                 HashSet<string> moved = new HashSet<string>(total.Steps.Select(s => s.To), StringComparer.OrdinalIgnoreCase);
-                Operation done = InitDateFolders(groups.Select(g => Path.Combine(root, g.Key)).Where(d => moved.Any(m => FileOps.IsInside(m, d))).ToList(), stop, say, searches);
+                Operation done = WorkProgress.Part(0.2, 1, () => InitDateFolders(groups.Select(g => Path.Combine(root, g.Key)).Where(d => moved.Any(m => FileOps.IsInside(m, d))).ToList(), stop, say, searches));
                 int sortedIn = done.Steps.Count;
                 FileOps.Append(total, done);
                 total.Label = label + (stop() ? "\nInitialisierung abgebrochen. Strg+Z macht alles rückgängig." : "\nOrdner initialisiert: " + (sortedIn == 0 ? "nichts zu tun" : sortedIn == 1 ? "1 Schritt" : sortedIn + " Schritte"));
@@ -2869,7 +2905,7 @@ namespace PhotoSorter
             {
                 Operation total = new Operation();
                 int done = 0;
-                foreach (string p in paths)
+                foreach (string p in WorkProgress.Each(paths))
                 {
                     Operation op = one(p);
                     if (op.Steps.Count > 0) done++;

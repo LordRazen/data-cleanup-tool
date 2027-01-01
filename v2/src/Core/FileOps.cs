@@ -175,6 +175,15 @@ namespace PhotoSorter.Core
             Log("EMPTY_FOLDER_REMOVED", dir.FullName, "");
         }
 
+        /// <summary>Only for the progress: what cannot be read counts as empty. whole: without folders that Flatten leaves as they are.</summary>
+        static int CountFiles(DirectoryInfo dir, bool whole)
+        {
+            if ((dir.Attributes & FileAttributes.ReparsePoint) != 0 || (whole && StaysWhole(dir))) return 0;
+            try { return dir.EnumerateFiles().Count() + dir.GetDirectories().Sum(d => CountFiles(d, whole)); }
+            catch (IOException) { return 0; }
+            catch (UnauthorizedAccessException) { return 0; }
+        }
+
         /// <summary>
         /// Moves the files of all subfolders, at any depth, directly into root and removes the folders that are empty then.
         /// Links and hidden folders stay as they are, and so do the folders around them.
@@ -185,6 +194,7 @@ namespace PhotoSorter.Core
             List<string> left = new List<string>();
             Try(op, root, delegate
             {
+                WorkProgress.Files(new DirectoryInfo(root).GetDirectories().Sum(d => CountFiles(d, true)));
                 foreach (DirectoryInfo sub in new DirectoryInfo(root).GetDirectories())
                     if (!StaysWhole(sub)) Dissolve(op, sub, root, left);
             });
@@ -218,6 +228,7 @@ namespace PhotoSorter.Core
                 {
                     string file = f.FullName;
                     Try(op, file, delegate { Move(op, file, UniquePath(Path.Combine(root, Path.GetFileName(file)))); });
+                    WorkProgress.FileDone();
                 }
                 foreach (DirectoryInfo sub in dir.GetDirectories())
                     if (!StaysWhole(sub)) Dissolve(op, sub, root, left);
@@ -236,7 +247,7 @@ namespace PhotoSorter.Core
             {
                 DirectoryInfo dir = new DirectoryInfo(path);
                 if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Das ist nur eine Verknüpfung zu einem anderen Ordner.");
-                foreach (FileInfo f in dir.GetFiles())
+                foreach (FileInfo f in WorkProgress.Each(dir.GetFiles()))
                 {
                     string file = f.FullName;
                     Try(op, file, delegate { Move(op, file, UniquePath(Path.Combine(parent, Path.GetFileName(file)))); });
@@ -275,7 +286,7 @@ namespace PhotoSorter.Core
         public static Operation DeleteForever(string path)
         {
             Operation op = new Operation();
-            Try(op, path, delegate { DeleteTree(op, new DirectoryInfo(path)); });
+            Try(op, path, delegate { WorkProgress.Files(CountFiles(new DirectoryInfo(path), false)); DeleteTree(op, new DirectoryInfo(path)); });
             op.Label = "Ordner „" + Path.GetFileName(path) + "“ endgültig gelöscht";
             return op;
         }
@@ -298,6 +309,7 @@ namespace PhotoSorter.Core
                         }
                         Log("DELETED_FOREVER", file.FullName, "");
                     });
+                    WorkProgress.FileDone();
                 }
                 foreach (DirectoryInfo d in dir.GetDirectories())
                 {
@@ -381,7 +393,7 @@ namespace PhotoSorter.Core
         public static Operation MoveTo(IList<string> files, string folder, string label)
         {
             Operation op = new Operation { Label = label };
-            foreach (string f in files)
+            foreach (string f in WorkProgress.Each(files))
             {
                 string file = f;
                 Try(op, file, delegate
@@ -403,7 +415,7 @@ namespace PhotoSorter.Core
         {
             Operation op = new Operation();
             DeletedFiles deleted = new DeletedFiles();
-            foreach (string f in files)
+            foreach (string f in WorkProgress.Each(files))
             {
                 string file = f;
                 Try(op, file, delegate
@@ -425,7 +437,7 @@ namespace PhotoSorter.Core
         public static Operation CopyTo(IList<string> files, string folder, string label)
         {
             Operation op = new Operation { Label = label };
-            foreach (string f in files)
+            foreach (string f in WorkProgress.Each(files))
             {
                 string file = f;
                 Try(op, file, delegate
@@ -451,7 +463,7 @@ namespace PhotoSorter.Core
         public static Operation Paste(IList<string> paths, string into, bool cut, string label, Func<bool> stop, Action<int> say, bool eachFile = false)
         {
             Operation op = new Operation { Label = label };
-            foreach (string p in paths)
+            foreach (string p in WorkProgress.Each(paths))
             {
                 string path = p.TrimEnd('\\');
                 if (stop()) break;
@@ -466,6 +478,7 @@ namespace PhotoSorter.Core
                     string to = UniqueFolder(Path.Combine(into, name));
                     if (cut && !eachFile && Same(Path.GetPathRoot(path), Path.GetPathRoot(to))) { MoveFolderStep(op, path, to); return; }
                     DirectoryInfo dir = new DirectoryInfo(path);
+                    WorkProgress.Files(CountFiles(dir, false));
                     PasteTree(op, dir, to, cut, stop, say);
                     if (cut && !stop() && HasNoFiles(dir)) RemoveEmpty(op, dir);
                 });
@@ -491,6 +504,7 @@ namespace PhotoSorter.Core
                 if (stop()) return;
                 FileInfo file = f;
                 Try(op, file.FullName, delegate { PasteFile(op, file.FullName, Path.Combine(to, file.Name), cut); });
+                WorkProgress.FileDone();
                 say(op.Steps.Count);
             }
             foreach (DirectoryInfo s in dir.GetDirectories())
@@ -520,7 +534,7 @@ namespace PhotoSorter.Core
         public static void RemoveFavorites(Operation op, string rejectFolder, ICollection<string> keep)
         {
             int removed = 0;
-            foreach (Step s in op.Steps.ToList())
+            foreach (Step s in WorkProgress.Each(op.Steps.ToList()))
             {
                 List<FileInfo> files = new List<FileInfo>();
                 Try(op, s.To, delegate
@@ -529,7 +543,7 @@ namespace PhotoSorter.Core
                     if (!s.IsFolder) files.Add(new FileInfo(s.To));
                     else if ((File.GetAttributes(s.To) & FileAttributes.ReparsePoint) == 0) AddFilesBelow(files, new DirectoryInfo(s.To));
                 });
-                foreach (FileInfo f in files)
+                foreach (FileInfo f in WorkProgress.Each(files))
                     Try(op, f.FullName, delegate
                     {
                         if (!f.Exists) return;
@@ -617,6 +631,7 @@ namespace PhotoSorter.Core
             for (int i = 0; i < files.Count; i++)
             {
                 int n = i;
+                WorkProgress.At(i, files.Count);
                 if (string.Equals(current[n], wanted[n], StringComparison.Ordinal)) continue;
                 Try(op, files[n], delegate
                 {
@@ -630,7 +645,7 @@ namespace PhotoSorter.Core
         public static Operation Rotate(IList<string> files, int turns)
         {
             Operation op = new Operation();
-            foreach (string f in files)
+            foreach (string f in WorkProgress.Each(files))
             {
                 string file = f;
                 Try(op, file, delegate
@@ -661,6 +676,7 @@ namespace PhotoSorter.Core
             // The list grows by the RAW files of the pictures that could be changed.
             for (int i = 0; i < files.Count + raws.Count; i++)
             {
+                WorkProgress.At(i, files.Count + raws.Count);
                 bool isPartner = i >= files.Count;
                 string file = isPartner ? raws[i - files.Count] : files[i];
                 if (isPartner && done.Contains(file)) continue;
@@ -704,7 +720,7 @@ namespace PhotoSorter.Core
             Operation op = new Operation();
             int level = 0, unknown = 0;
             double tilt = 0;
-            foreach (string f in files)
+            foreach (string f in WorkProgress.Each(files))
             {
                 string file = f;
                 Try(op, file, delegate
@@ -751,6 +767,7 @@ namespace PhotoSorter.Core
             Operation op = new Operation { Label = "Rückgängig: " + source.Label };
             for (int i = source.Steps.Count - 1; i >= 0; i--)
             {
+                WorkProgress.At(source.Steps.Count - 1 - i, source.Steps.Count);
                 Step s = source.Steps[i];
                 Try(op, s.To, delegate
                 {
@@ -819,7 +836,7 @@ namespace PhotoSorter.Core
                 foreach (KeyValuePair<string, string> o in other) if (IsInside(path, o.Key)) path = o.Value + path.Substring(o.Key.Length);
                 return path;
             };
-            foreach (Step step in source.Steps.Where(s => s.Back != null))
+            foreach (Step step in WorkProgress.Each(source.Steps.Where(s => s.Back != null).ToList()))
             {
                 Step s = step;
                 Try(op, s.Back, delegate

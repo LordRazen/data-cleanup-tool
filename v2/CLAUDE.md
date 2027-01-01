@@ -192,6 +192,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 
 - Nie überschreiben. Endgültig löschen nur `__ToDelete` nach Rückfrage und Kopien, deren gleiches Original noch da ist. Gleiche Namen werden zu `Name_2.jpg`. Dateidaten bleiben erhalten.
 - Jede Änderung läuft über `FileOps` (Log, Rückgängig) und in `MainWindow` über `Run()` (nacheinander, im Hintergrund).
+- **Fortschritt** („Wird ausgeführt … (42 %)“ in der Statusleiste, `ShowRunning`): `WorkProgress` gehört zu jedem `Run()`. Schleifen über Dateien laufen über `WorkProgress.Each`, mehrere Schritte teilen sich den Bereich mit `Part`, Ordnerbäume zählen mit `Files` und `FileDone`, Suchen auf mehreren Threads hängen mit `Follow` daran. Neue Funktionen müssen das auch tun, sonst bleibt die Anzeige bei 0 %. Die Zahl geht nie zurück und endet bei 99 %. Der Balken bei `RunInit` zeigt denselben Wert.
 - Werte aus Dialogen und Steuerelementen **vor** `Run()` lesen, der Code darin läuft in einem anderen Thread.
 - Bilder mit `FileShare.Delete` öffnen und sofort schließen. Die Videowiedergabe sperrt Dateien: vorher `StopVideo()`, `VideoFrames.Without` macht das in `Run()` für Vorschaubilder.
 - Ob es einen Ordner gibt, auf der Festplatte prüfen, nie nur in `settings.json`.
@@ -263,6 +264,7 @@ Alle liegen im Hauptordner, nie im angezeigten Unterordner. `Sonstiges`, `Double
 | `src/Core/DuplicateSearch.cs`, `Originals.cs` | gleiche Dateien finden, Verweis zum Original |
 | `src/Core/EditedPairs.cs` | iPhone-Originale mit bearbeiteter Version finden |
 | `src/Core/RawCleanup.cs` | RAW-Dateien ohne Bild finden |
+| `src/Core/WorkProgress.cs` | Fortschritt der laufenden Änderung |
 | `src/Core/Pasted.cs` | Dateien und Bilder aus der Zwischenablage |
 | `src/Core/ViewTurns.cs` | Drehungen des Nutzers, nur für die Anzeige |
 | `src/Core/Horizon.cs` | Neigung eines Bilds finden, gerade ausrichten |

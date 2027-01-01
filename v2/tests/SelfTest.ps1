@@ -1553,6 +1553,33 @@ try {
     if (Test-Section 'Tidy') {
     $w.OpenRoot($photos); $w.MarkBase($photos); Wait-For { $grid.Items.Count -eq 40 }
 
+    # percentage while something runs
+    $cp = New-Object CodeDom.Compiler.CompilerParameters; $cp.GenerateInMemory = $true; [void]$cp.ReferencedAssemblies.Add($asm.Location); [void]$cp.ReferencedAssemblies.Add('System.Core.dll')
+    Add-Type -CompilerParameters $cp -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Threading; using PhotoSorter.Core;
+public static class SlowWork {
+    public static Func<Operation> Work = delegate { foreach (int i in WorkProgress.Each(new int[10])) Thread.Sleep(120); return new Operation { Label = "x" }; };
+    public static string Parts() {
+        WorkProgress p = new WorkProgress(); List<string> seen = new List<string>(); Action note = () => seen.Add(p.Percent.ToString());
+        p.Run(delegate {
+            WorkProgress.Part(0, 0.5, delegate { foreach (int a in WorkProgress.Each(new int[2])) foreach (int b in WorkProgress.Each(new int[5])) note(); return 0; }); note();
+            WorkProgress.Part(0.5, 0.8, delegate { WorkProgress.Files(3); for (int i = 0; i < 4; i++) { WorkProgress.FileDone(); note(); } return 0; });
+            WorkProgress.Part(0.8, 1, delegate { WorkProgress.Follow(() => 0.5, note); return 0; }); note(); WorkProgress.At(1, 10); note(); return 0; });
+        return string.Join(" ", seen); }
+    public static int After(Func<Operation> work) { WorkProgress p = new WorkProgress(); p.Run(work); return p.Percent; }
+    public static int Flatten(string root) { return After(() => FileOps.Flatten(root)); }
+    public static int Forever(string path) { return After(() => FileOps.DeleteForever(path)); }
+    public static int Paste(string path, string into) { return After(() => FileOps.Paste(new[] { path }, into, false, "", () => false, n => { })); }
+}
+'@
+    $parts = [SlowWork]::Parts(); Assert-That "Progress: loops, parts and trees add up and never go back: $parts" ($parts -eq '0 5 10 15 20 25 30 35 40 45 50 60 70 80 80 90 99 99')
+    $pr = Join-Path $root 'fortschritt'; New-Item -ItemType Directory "$pr\a\b", "$pr\ziel" | Out-Null; 1..3 | ForEach-Object { [IO.File]::WriteAllText("$pr\a\$_.txt", 'x'); [IO.File]::WriteAllText("$pr\a\b\b$_.txt", 'x') }
+    $pa = [SlowWork]::Paste("$pr\a", "$pr\ziel"), [SlowWork]::Flatten("$pr\ziel"), [SlowWork]::Forever("$pr\a"); Assert-That "Progress: folder trees reach the end: $pa" (($pa -join ',') -eq '99,99,99' -and @(Get-ChildItem "$pr\ziel" -File).Count -eq 6 -and -not (Test-Path "$pr\a"))
+    $texts = New-Object Collections.ArrayList; $w.ChangeFolder([SlowWork]::Work)
+    for ($k = 0; $k -lt 200; $k++) { $x = $w.FindName('Status').Text; if ($x -notlike '*Wird ausgef*') { break }; if (-not $texts.Contains($x)) { [void]$texts.Add($x) }; if ($texts.Count -eq 4) { Save-Shot $w '90-percent.png' }; Wait-Ui 20 }
+    $nums = @($texts | ForEach-Object { if ($_ -match '^Wird ausgeführt … \((\d+) %\)  ·  40 Dateien') { [int]$Matches[1] } })
+    Assert-That "Status bar shows the percentage while something runs: $($nums -join ' ')" ($nums.Count -ge 4 -and $nums.Count -eq $texts.Count -and $nums[0] -eq 0 -and $nums[-1] -ge 70 -and ($nums -join ',') -eq (($nums | Sort-Object) -join ',')); Wait-For { $grid.Items.Count -eq 40 }
+
     # every spot of a folder row (icon, name, count, key, gap) belongs to the folder and opens its menu
     function Get-Item($Node, $Parent = $tree) {
         foreach ($i in $Parent.Items) {
