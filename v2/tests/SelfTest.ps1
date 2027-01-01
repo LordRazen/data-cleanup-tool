@@ -236,7 +236,10 @@ try {
     }
     function Show-Hidden($Window) { $Window.ShowActivated = $false; $Window.ShowInTaskbar = $false; $Window.WindowStartupLocation = 'Manual'; $Window.Left = -6000; $Window.Top = 0; $Window.Show() }
 
-    $w = New-Object PhotoSorter.MainWindow; Show-Hidden $w; Wait-Ui 300; if (Test-Section 'Basics') { Save-Shot $w '1-start.png' }
+    $w = New-Object PhotoSorter.MainWindow; Show-Hidden $w; Wait-Ui 300
+    # The other tests count on the order by name: their files are written within milliseconds, by date the order would be random.
+    $sortBox = $w.FindName('SortBox'); $sortAtStart = $sortBox.SelectedIndex; $sortBox.SelectedIndex = 0
+    if (Test-Section 'Basics') { Save-Shot $w '1-start.png' }
     $w.OpenRoot($photos); 
     $grid = $w.FindName('PhotoGrid')
     Wait-For { $grid.Items.Count -eq 40 }; Wait-For { $grid.Items[11].Thumb -and $w.FindName('Preview').Source }
@@ -1280,8 +1283,8 @@ try {
     $od = Join-Path $root 'order'; New-Item -ItemType Directory $od | Out-Null; 'a', 'm', 'z' | ForEach-Object { New-Picture (Join-Path $od "$_.jpg") 300 200 5 }
     Save-Oriented "$od\z.jpg" "$od\z.tmp" 0; Move-Item "$od\z.tmp" "$od\z.jpg" -Force
     (Get-Item "$od\a.jpg").LastWriteTime = [DateTime]'2024-01-01'; (Get-Item "$od\m.jpg").LastWriteTime = [DateTime]'2020-01-01'; (Get-Item "$od\z.jpg").LastWriteTime = [DateTime]'2025-01-01'
-    $w.OpenRoot($od); Wait-For { $grid.Items.Count -eq 3 }; $order = ($grid.Items | ForEach-Object Name) -join ','
-    Assert-That "Sorted by date taken, oldest first: $order" ($order -eq 'm.jpg,z.jpg,a.jpg' -and $w.FindName('SortBox').SelectedIndex -eq 1)
+    $sortBox.SelectedIndex = $sortAtStart; $w.OpenRoot($od); Wait-For { $grid.Items.Count -eq 3 }; $order = ($grid.Items | ForEach-Object Name) -join ','
+    Assert-That "Sorted by date taken, oldest first: $order" ($order -eq 'm.jpg,z.jpg,a.jpg' -and $sortAtStart -eq 1); $sortBox.SelectedIndex = 0; Wait-Ui 100
 
     # 6.jpg says "turn right", 7.jpg needs nothing, v.mp4 cannot be turned
     $up = Join-Path $root 'up'; New-Item -ItemType Directory $up | Out-Null; 6, 7 | ForEach-Object { New-Picture (Join-Path $up "$_.jpg") 600 400 $_ }
