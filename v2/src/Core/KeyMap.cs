@@ -114,6 +114,9 @@ namespace PhotoSorter.Core
             Add(g, "RotateRight", "Nach rechts drehen", Key.R, ctrl);
             Add(g, "Straighten", "Gerade ausrichten", Key.G, ctrl);
             Add(g, "SelectAll", "Alles auswählen", Key.A, ctrl);
+            Add(g, "Cut", "Ausschneiden (Dateien oder Ordner)", Key.X, ctrl);
+            Add(g, "Copy", "Kopieren (Dateien oder Ordner)", Key.C, ctrl);
+            Add(g, "Paste", "Einfügen aus der Zwischenablage", Key.V, ctrl);
             Add(g, "Undo", "Rückgängig", Key.Z, ctrl);
             Add(g, "Redo", "Wiederholen", Key.Y, ctrl);
             g = "Ordner";

@@ -68,7 +68,7 @@ namespace PhotoSorter.Core
         const int Edge = 300;
         const int CacheSize = 700;
         static readonly LinkedList<KeyValuePair<PhotoItem, int>> photos = new LinkedList<KeyValuePair<PhotoItem, int>>();
-        // One video takes about a second, photos must not wait for it.
+        // One video takes about a second, and a PDF can be large. Photos must not wait for them.
         static readonly LinkedList<KeyValuePair<PhotoItem, int>> videos = new LinkedList<KeyValuePair<PhotoItem, int>>();
         static readonly Queue<PhotoItem> cached = new Queue<PhotoItem>(); // UI thread only
         static bool started;
@@ -76,7 +76,7 @@ namespace PhotoSorter.Core
         public static void Request(PhotoItem item)
         {
             item.Requested = true;
-            LinkedList<KeyValuePair<PhotoItem, int>> stack = item.IsVideo ? videos : photos;
+            LinkedList<KeyValuePair<PhotoItem, int>> stack = item.IsVideo || Documents.IsPdf(item.FilePath) ? videos : photos;
             lock (stack)
             {
                 stack.AddFirst(new KeyValuePair<PhotoItem, int>(item, item.Version));

@@ -444,6 +444,63 @@ namespace PhotoSorter.Core
             return op;
         }
 
+        /// <summary>
+        /// Puts files and whole folders into a folder, as copies or moved. A name that is taken gets a number, folders are never merged.
+        /// stop: cancelled. say: gets the number of finished files. eachFile: moves folders file by file, as it is needed between two drives.
+        /// </summary>
+        public static Operation Paste(IList<string> paths, string into, bool cut, string label, Func<bool> stop, Action<int> say, bool eachFile = false)
+        {
+            Operation op = new Operation { Label = label };
+            foreach (string p in paths)
+            {
+                string path = p.TrimEnd('\\');
+                if (stop()) break;
+                Try(op, path, delegate
+                {
+                    string name = Path.GetFileName(path);
+                    if (name.Length == 0) throw new IOException(path + "\\ ist ein ganzes Laufwerk und lässt sich nicht einfügen.");
+                    bool isHere = Same(Path.GetDirectoryName(path), into.TrimEnd('\\'));
+                    if (cut && isHere) return;
+                    if (!Directory.Exists(path)) { PasteFile(op, path, UniquePath(Path.Combine(into, name)), cut); say(op.Steps.Count); return; }
+                    if (IsInside(into, path)) throw new IOException("Ein Ordner kann nicht in sich selbst eingefügt werden.");
+                    string to = UniqueFolder(Path.Combine(into, name));
+                    if (cut && !eachFile && Same(Path.GetPathRoot(path), Path.GetPathRoot(to))) { MoveFolderStep(op, path, to); return; }
+                    DirectoryInfo dir = new DirectoryInfo(path);
+                    PasteTree(op, dir, to, cut, stop, say);
+                    if (cut && !stop() && HasNoFiles(dir)) RemoveEmpty(op, dir);
+                });
+            }
+            return op;
+        }
+
+        static void PasteFile(Operation op, string from, string to, bool cut)
+        {
+            if (cut) { Move(op, from, to); return; }
+            File.Copy(from, to, false);
+            op.Steps.Add(new Step { From = from, To = to, IsCopy = true });
+            Log("COPIED", from, to);
+        }
+
+        static void PasteTree(Operation op, DirectoryInfo dir, string to, bool cut, Func<bool> stop, Action<int> say)
+        {
+            // Links could lead in circles or to half of the disk.
+            if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Verknüpfung ausgelassen.");
+            CreateFolder(op, to);
+            foreach (FileInfo f in dir.GetFiles())
+            {
+                if (stop()) return;
+                FileInfo file = f;
+                Try(op, file.FullName, delegate { PasteFile(op, file.FullName, Path.Combine(to, file.Name), cut); });
+                say(op.Steps.Count);
+            }
+            foreach (DirectoryInfo s in dir.GetDirectories())
+            {
+                if (stop()) return;
+                DirectoryInfo sub = s;
+                Try(op, sub.FullName, delegate { PasteTree(op, sub, Path.Combine(to, sub.Name), cut, stop, say); });
+            }
+        }
+
         /// <summary>Undo of a copy. Only removes it while the identical original still exists.</summary>
         static void RemoveCopy(string original, string copy)
         {

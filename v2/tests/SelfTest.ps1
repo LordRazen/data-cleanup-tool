@@ -778,8 +778,8 @@ try {
     function Use-BaseQuestion($Button, [scriptblock]$Do) { $bq.Clear(); $bq.Next = ''; $bt = New-Object Windows.Threading.DispatcherTimer; $bt.Interval = [TimeSpan]::FromMilliseconds(30)
         $bt.add_Tick({ $d = $app.Windows | Where-Object { $_.IsLoaded -and $_.GetType().Namespace -eq 'PhotoSorter.Dialogs' } | Select-Object -First 1; if (-not $d) { return }
             if ($d -isnot [PhotoSorter.Dialogs.BaseDialog]) { $bq.Next = $d.GetType().Name; if ($d -is [PhotoSorter.Dialogs.SimilarDialog]) { $bq.Start = $grid.SelectedItem.Name }; $d.Close(); return }
-            $bq.Text = $d.FindName('Explanation').Text; $bq.Top = "$($d.FindName('Top').Visibility)"; $bq.Open = "$($d.FindName('Open').Visibility)"; $bq.Default = [Windows.Input.FocusManager]::GetFocusedElement($d).Name
-            $d.UpdateLayout(); Save-Shot $d "72-base-$($bq.Open).png"
+            $bq.Text = $d.FindName('Explanation').Text; $bq.Top = "$($d.FindName('Top').Visibility)"; $bq.Open = "$($d.FindName('Open').Visibility)"; $bq.Keep = "$($d.FindName('Keep').Visibility)"; $bq.Above = $d.FindName('AbovePath').Text; $bq.Default = [Windows.Input.FocusManager]::GetFocusedElement($d).Name
+            $d.UpdateLayout(); Save-Shot $d $(if ($bq.Keep -eq 'Visible') { "87-change-base-$([bool]$bq.Above).png" } else { "72-base-$($bq.Open).png" })
             if ($Button) { $d.FindName($Button).RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } else { $d.Close() } })
         $bt.Start(); & $Do; Wait-Ui 700; $bt.Stop() }
     function Get-Base { $w.GetType().GetProperty('BaseFolder', $flags).GetValue($w, $null) }
@@ -792,6 +792,18 @@ try {
     Use-BaseQuestion 'Open' { Invoke-Button 'TidyOther' }; Wait-For { Test-Path "$bs\Innen\__ToDelete\Sonstiges\n.txt" }
     Assert-That 'The open folder can be chosen as main folder' ($bq.Top -eq 'Visible' -and $bq.Open -eq 'Visible' -and (Get-Base) -eq "$bs\Innen" -and (Test-Path "$bs\Innen\__ToDelete\Sonstiges\n.txt"))
     $w.MarkBase($null); (Get-Node '_RAW').IsSelected = $true; Wait-Ui 300; Use-BaseQuestion '' { [void]$w.HandleKey('I', $none) }; Assert-That 'A folder with a function is not offered' ($bq.Top -eq 'Visible' -and $bq.Open -eq 'Collapsed')
+    # the open folder is outside the main folder: a warning offers to change it
+    $wb = Join-Path $root 'wechsel'; New-Item -ItemType Directory "$wb\Alt\Tief\Tiefer", "$wb\Neu\Tag" | Out-Null; [IO.File]::WriteAllText("$wb\Neu\Tag\y.txt", 'y'); [IO.File]::WriteAllText("$wb\Alt\Tief\Tiefer\a.txt", 'a')
+    $w.OpenRoot($wb); Wait-For { Get-Node 'Alt' }; $w.MarkBase("$wb\Alt"); Wait-Ui 300; (Get-Node 'Neu').IsExpanded = $true; Wait-For { Get-Node 'Tag' }; (Get-Node 'Tag').IsSelected = $true; Wait-For { $w.FindName('TidyOther').IsEnabled }
+    Use-BaseQuestion '' { Invoke-Button 'TidyOther' }
+    Assert-That 'Outside the main folder: a warning names both folders, cancelling changes nothing' ($bq.Text -like '*„Tag“*nicht im Hauptordner „Alt“*' -and $bq.Keep -eq 'Visible' -and $bq.Top -eq 'Visible' -and $bq.Open -eq 'Visible' -and $bq.Above -eq "$wb\Neu" -and $bq.Default -eq 'Open' -and (Get-Base) -eq "$wb\Alt" -and (Test-Path "$wb\Neu\Tag\y.txt"))
+    Use-BaseQuestion 'Keep' { Invoke-Button 'TidyOther' }; Wait-For { Test-Path "$wb\Alt\__ToDelete\Sonstiges\y.txt" }
+    Assert-That 'Outside the main folder: it can stay, the function goes on' ((Get-Base) -eq "$wb\Alt" -and (Test-Path "$wb\Alt\__ToDelete\Sonstiges\y.txt"))
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Test-Path "$wb\Neu\Tag\y.txt") -and $w.FindName('TidyOther').IsEnabled }; Use-BaseQuestion 'Above' { Invoke-Button 'TidyOther' }; Wait-For { Test-Path "$wb\Neu\__ToDelete\Sonstiges\y.txt" }
+    Assert-That 'Outside the main folder: change to the folder above, the function goes on there' ((Get-Base) -eq "$wb\Neu" -and (Test-Path "$wb\Neu\__ToDelete\Sonstiges\y.txt"))
+    (Get-Node 'wechsel').IsSelected = $true; Wait-Ui 400; Use-BaseQuestion 'Top' { [void]$w.HandleKey('I', $none) }; Assert-That 'The folder around the main folder counts as outside' ($bq.Keep -eq 'Visible' -and $bq.Open -eq 'Collapsed' -and -not $bq.Above -and $bq.Default -eq 'Top' -and (Get-Base) -eq $wb -and $bq.Next -eq 'InitializeDialog')
+    $w.MarkBase("$wb\Alt"); Wait-Ui 300; (Get-Node 'Tief').IsExpanded = $true; Wait-For { Get-Node 'Tiefer' }; (Get-Node 'Tiefer').IsSelected = $true; Wait-For { $w.FindName('TidyOther').IsEnabled }; Use-BaseQuestion '' { Invoke-Button 'TidyOther' }
+    Assert-That 'No question anywhere inside the main folder' (-not $bq.Text -and (Test-Path "$wb\Alt\__ToDelete\Sonstiges\a.txt"))
     # folders inside a folder with a function have its colour
     $col = Join-Path $root 'farben'; New-Item -ItemType Directory "$col\_Videos\Alt", "$col\__ToDelete", "$col\Normal\Unter" | Out-Null; $w.OpenRoot($col); Wait-For { Get-Node 'Alt' }
     [void]$w.AddTarget("$col\_Videos", 'Neu'); [void]$w.AddTarget("$col\_Videos\Neu", 'Tiefer'); [void]$w.AddTarget("$col\__ToDelete", 'Weg2'); (Get-Node 'Neu').IsExpanded = $true; (Get-Node '__ToDelete').IsExpanded = $true; Wait-Ui 300; Save-Shot $w '44-colours.png'
@@ -838,6 +850,8 @@ try {
     Assert-That 'Closed headings have the same distance' ([Math]::Abs(($y[1] - $y[0]) - ($y[2] - $y[1])) -lt 0.01)
     Assert-That 'Folders close, the functions move up' ($w.FindName('FolderRow').ActualHeight -le 1 -and $heads[0].TranslatePoint((New-Object Windows.Point 0, 0), $side).Y -le $fh.ActualHeight + 1 -and [PhotoSorter.Core.Settings]::Load().ClosedSections -contains 'FolderHead')
     Switch-Head $fh; Assert-That 'Folders open again' ($tree.ActualHeight -ge 79)
+    $rows = @($w.FindName('MainScroll').Content.Children | ForEach-Object { if ($_.Name) { $_.Name } else { $_.Text } }); $at = [Array]::IndexOf($rows, 'Funktionsgruppen')
+    Assert-That 'Group by date is the first of the function groups' (($rows[$at..($at + 3)] -join ',') -eq 'Funktionsgruppen,GroupDate,Initializer,Finalizer' -and @($rows -eq 'GroupDate').Count -eq 1)
     $tips = 'FolderHead', 'MainHead', 'ReferenceHead', 'Initializer', 'Finalizer', 'TidyVideos', 'TidyRaw', 'TidyOther', 'FixVideos', 'CleanRaw', 'FindDuplicates', 'SortUnedited', 'GroupSimilar', 'GroupDate', 'GroupCamera', 'ShiftTime', 'FlattenAll', 'FindInReference' | Where-Object { $t = $w.FindName($_).ToolTip; -not ($t -is [PhotoSorter.Controls.Tip] -and $t.MaxWidth -eq 320 -and $t.Title -and $t.Children.Count -ge 2) }
     Assert-That 'All functions have the same kind of tooltip' (-not $tips)
 
@@ -1023,14 +1037,15 @@ try {
     Invoke-Button 'GroupDate'; Wait-Ui 400; Assert-That 'Nothing to correct: a message instead of the dialog' ($w.FindName('ToastText').Text -like 'Alle Dateien mit*')
 
     # every date folder is initialized
-    $gi = Join-Path $root 'init'; New-Item -ItemType Directory "$gi\2022-12-31\_Videos", "$gi\2023-07-08\Eigene" | Out-Null; Copy-Item $eins "$gi\a.jpg"; Copy-Item $eins "$gi\b.jpg"; Copy-Item "$gd\drei.jpg" "$gi\c.jpg"; Copy-Item "$gd\drei.jpg" "$gi\2023-07-08\Eigene\x.jpg"
+    $gi = Join-Path $root 'init'; New-Item -ItemType Directory "$gi\2022-12-31\_Videos", "$gi\2023-07-08\Eigene" | Out-Null; Copy-Item $eins "$gi\a.jpg"; Copy-Item $eins "$gi\b.jpg"; Copy-Item "$gd\drei.jpg" "$gi\c.jpg"; Copy-Item "$gd\drei.jpg" "$gi\d.jpg"; Copy-Item "$gd\drei.jpg" "$gi\2023-07-08\Eigene\x.jpg"
     [IO.File]::WriteAllBytes("$gi\roh.ARW", $(($jbb = [IO.File]::ReadAllBytes($eins)); $jbb + [byte[]](1, 2))); New-Mp4 "$gi\film.mp4" ([DateTime]'2022-12-31 12:00'); New-Mp4 "$gi\2022-12-31\_Videos\VID_20230708_100000.mp4" ([DateTime]'2023-07-08 12:00'); [IO.File]::WriteAllText("$gi\2023-07-08\notiz.txt", 'n')
     function Get-Gi { try { (Get-ChildItem $gi -Recurse -File | ForEach-Object { $_.FullName.Substring($gi.Length + 1) } | Sort-Object) -join ',' } catch { 'moving' } }
-    $gi0 = Get-Gi; $w.OpenRoot($gi); Wait-For { $grid.Items.Count -eq 5 }; $w.MarkBase($gi); Wait-For { $w.FindName('GroupDate').IsEnabled }; $gdSeen.With = $true
+    $gi0 = Get-Gi; $w.OpenRoot($gi); Wait-For { $grid.Items.Count -eq 6 }; $w.MarkBase($gi); Wait-For { $w.FindName('GroupDate').IsEnabled }; $gdSeen.With = $true
     Use-GroupDate { param($d) $d.UpdateLayout(); Save-Shot $d '81-date-init.png'; & $okClick $d }; Wait-For { $w.FindName('ToastText').Text -like '*initialisiert*' }; Wait-Ui 400; $gdSeen.With = $false; $gi1 = Get-Gi
-    $want = ((('2022-12-31\_Videos\film.mp4', '2022-12-31\c.jpg', '2023-07-08\__ToDelete\Doublets\b.jpg', '2023-07-08\__ToDelete\Sonstiges\notiz.txt', '2023-07-08\_RAW\roh.ARW', '2023-07-08\_Videos\VID_20230708_100000.mp4', '2023-07-08\a.jpg', '2023-07-08\Eigene\x.jpg') | Sort-Object) -join ',')
+    # one search for all folders: each has its own doublet, x.jpg has the same content as c.jpg but is in another date folder
+    $want = ((('2022-12-31\__ToDelete\Doublets\d.jpg', '2022-12-31\_Videos\film.mp4', '2022-12-31\c.jpg', '2023-07-08\__ToDelete\Doublets\b.jpg', '2023-07-08\__ToDelete\Sonstiges\notiz.txt', '2023-07-08\_RAW\roh.ARW', '2023-07-08\_Videos\VID_20230708_100000.mp4', '2023-07-08\a.jpg', '2023-07-08\Eigene\x.jpg') | Sort-Object) -join ',')
     Assert-That "Date folders are initialized, on by default, own subfolders stay: $gi1" ($gdSeen.Init -and $gi1 -eq $want)
-    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gi) -eq $gi0 }; Wait-Ui 300; Assert-That 'One undo for grouping and initializing' ((Get-Gi) -eq $gi0 -and $grid.Items.Count -eq 5 -and -not (Test-Path "$gi\2023-07-08\_RAW"))
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gi) -eq $gi0 }; Wait-Ui 300; Assert-That 'One undo for grouping and initializing' ((Get-Gi) -eq $gi0 -and $grid.Items.Count -eq 6 -and -not (Test-Path "$gi\2023-07-08\_RAW"))
 
     # group by camera: one folder for each model, files without one stay
     $gc = Join-Path $root 'geraete'; New-Item -ItemType Directory $gc | Out-Null; 'a', 'b', 'c' | ForEach-Object { Save-Oriented "$root\gd.jpg" "$gc\$_.jpg" 1 }; New-Picture "$gc\ohne.jpg" 60 40 2; [IO.File]::WriteAllText("$gc\film.mp4", 'x')
@@ -1086,7 +1101,9 @@ try {
     Use-GroupDate { param($d) $gdSeen.Shifted = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ',' }; Assert-That "Group by date uses the new time: $($gdSeen.Shifted)" ($gdSeen.Shifted -eq '2023-07-07=4')
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-St) -eq $st0 }; Wait-Ui 300; $back = (Get-St) -eq $st0; $mem = ($grid.Items | Where-Object Name -eq 'a.jpg').Taken.Day; [void]$w.HandleKey('Y', $ctrl); Wait-For { (Get-St) -eq $st1 }; Wait-Ui 300; $redo = (Get-St) -eq $st1; [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-St) -eq $st0 }; Wait-Ui 300
     Assert-That 'Undo gives back every byte, redo shifts again' ($back -and $mem -eq 8 -and $redo -and (Get-St) -eq $st0)
-    Use-Shift { param($d) $sc = $d.FindName('Scope'); $sc.SelectedIndex = (0..($sc.Items.Count - 1) | Where-Object { $sc.Items[$_].Content -like '*OtherCm*' }); $d.FindName('Hours').Text = '24'; $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }; Wait-For { (Get-Time 'c.jpg') -like '2023-07-09*' }; Wait-Ui 300
+    Use-Shift { param($d) $sc = $d.FindName('Scope'); $sc.SelectedIndex = (0..($sc.Items.Count - 1) | Where-Object { $sc.Items[$_].Content -like '*OtherCm*' }); $stSeen.Again = $d.Shift; $d.FindName('Forward').IsChecked = $true; $d.FindName('Hours').Text = '24'; $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }; Wait-For { (Get-Time 'c.jpg') -like '2023-07-09*' }; Wait-Ui 300
+    Use-Shift { param($d) $stSeen.Third = $d.Shift; $d.FindName('Hours').Text = '7' }; Use-Shift { param($d) $stSeen.Fourth = $d.Shift }
+    Assert-That "Shift: hours and direction are suggested again, not those of a cancelled dialog: $($stSeen.Again), $($stSeen.Third), $($stSeen.Fourth)" ($stSeen.Again -eq -600 -and $stSeen.Third -eq 1440 -and $stSeen.Fourth -eq 1440 -and [PhotoSorter.Core.Settings]::Load().ShiftHours -eq 24)
     Assert-That 'Only one camera is shifted' ((Get-Time 'c.jpg') -eq '2023-07-09 09:10:11' -and (Get-Time 'a.jpg') -eq '2023-07-08 09:10:11'); $bad = $ops::ShiftTime([string[]]@("$st\ohne.jpg"), 60); Assert-That 'A file without capture time is refused' ($bad.Errors.Count -eq 1 -and $bad.Steps.Count -eq 0)
     (Get-Item "$st\b.jpg").IsReadOnly = $false
 
@@ -1279,6 +1296,74 @@ try {
     }
 
     if (Test-Section 'View') {
+    # paste into the open folder, with data of its own: the clipboard of the user stays untouched
+    $pf = Join-Path $root 'paste'; $pq = Join-Path $root 'pasteFrom'; New-Item -ItemType Directory "$pf\Unter", "$pq\Ordner" | Out-Null; New-Picture "$pf\a.jpg" 300 200 1; New-Picture "$pq\a.jpg" 300 200 2; New-Picture "$pq\b.jpg" 300 200 3; [IO.File]::WriteAllText("$pq\c.txt", 'c')
+    New-Item -ItemType Directory "$pq\Ordner\Tief", "$pq\Ordner\Leer" | Out-Null; 'x.txt', 'Tief\y.txt' | ForEach-Object { [IO.File]::WriteAllText("$pq\Ordner\$_", $_) }
+    function Get-All($Dir) { try { (Get-ChildItem $Dir -Recurse | ForEach-Object { $_.FullName.Substring($Dir.Length + 1) } | Sort-Object) -join ',' } catch { 'moving' } }
+    function Get-Pf { (Get-ChildItem $pf -File | Sort-Object Name | ForEach-Object Name) -join ',' }
+    function New-Clip2([string[]]$Files, [int]$Effect) { $o = New-Object Windows.DataObject; $o.SetData([Windows.DataFormats]::FileDrop, $Files); $o.SetData('Preferred DropEffect', (New-Object IO.MemoryStream (, [BitConverter]::GetBytes($Effect)))); $o }
+    function Invoke-Paste($Data) { $script:task = $w.Paste($Data); Wait-For { $script:task.IsCompleted }; if ($script:task.IsFaulted) { Write-Host $script:task.Exception } }
+    $w.OpenRoot($pf); Wait-For { $grid.Items.Count -eq 1 }; $pa = Get-Bytes "$pf\a.jpg"; $w.FindName('Search').Text = 'nichts'; Wait-Ui 100
+    Invoke-Paste (New-Clip2 @("$pq\a.jpg", "$pq\b.jpg") 5)
+    Assert-That "Paste: copies, overwrites nothing: $(Get-Pf)" ((Get-Pf) -eq 'a.jpg,a_2.jpg,b.jpg' -and (Get-Bytes "$pf\a.jpg") -eq $pa -and (Get-Bytes "$pf\a_2.jpg") -eq (Get-Bytes "$pq\a.jpg") -and (Test-Path "$pq\b.jpg"))
+    Assert-That 'Paste: the new files are chosen, a search does not hide them' ($grid.Items.Count -eq 3 -and (($grid.SelectedItems | ForEach-Object Name | Sort-Object) -join ',') -eq 'a_2.jpg,b.jpg' -and $w.FindName('Search').Text -eq '')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pf) -eq 'a.jpg' -and $grid.Items.Count -eq 1 }; Assert-That 'Paste: undo' ((Get-Pf) -eq 'a.jpg' -and $grid.Items.Count -eq 1 -and @(Get-ChildItem $pq -File).Count -eq 3)
+    Invoke-Paste (New-Clip2 @("$pq\b.jpg", "$pq\c.txt") 2); Assert-That 'Paste: cut files are moved' ((Get-Pf) -eq 'a.jpg,b.jpg,c.txt' -and -not (Test-Path "$pq\b.jpg") -and $grid.Items.Count -eq 3)
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Test-Path "$pq\c.txt") -and $grid.Items.Count -eq 1 }; Assert-That 'Paste: undo brings cut files back' ((Get-Pf) -eq 'a.jpg' -and (Test-Path "$pq\b.jpg") -and (Test-Path "$pq\c.txt"))
+    # a picture without a file, with an empty fourth byte as screenshots have it
+    $px = New-Object byte[] (40 * 30 * 4); for ($i = 2; $i -lt $px.Length; $i += 4) { $px[$i] = 255 }
+    $shot = New-Object Windows.DataObject; $shot.SetImage([Windows.Media.Imaging.BitmapSource]::Create(40, 30, 96, 96, [Windows.Media.PixelFormats]::Bgra32, $null, $px, 160)); Invoke-Paste $shot
+    $made = @(Get-ChildItem $pf -Filter 'Eingef*.png'); Assert-That "Paste: a picture becomes a visible PNG: $($made.Name)" ($made.Count -eq 1 -and $grid.SelectedItem.FilePath -eq $made[0].FullName -and (Get-RedCorner $made[0].FullName) -eq 'TL')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Pf) -eq 'a.jpg' }; Wait-Ui 200; $pz = Get-Pf; [void]$w.HandleKey('Y', $ctrl); Wait-For { $grid.Items.Count -eq 2 }; Assert-That 'Paste: undo and redo of a picture' ($pz -eq 'a.jpg' -and (Test-Path $made[0].FullName))
+    Invoke-Paste (New-Object Windows.DataObject 'nur Text'); Assert-That 'Paste: a message for text' ($w.FindName('ToastText').Text -like 'In der Zwischenablage*')
+    # whole folders
+    $pAll = Get-All $pf; $qAll = Get-All $pq; $inside = 'Leer,Tief,Tief\y.txt,x.txt'
+    Invoke-Paste (New-Clip2 @("$pq\Ordner", "$pq\c.txt") 5); Invoke-Paste (New-Clip2 @("$pq\Ordner") 5)
+    Assert-That "Paste: folders are copied with everything, a second one is not mixed in: $(Get-All $pf)" ((Get-All "$pf\Ordner") -eq $inside -and (Get-All "$pf\Ordner_2") -eq $inside -and (Test-Path "$pf\c.txt") -and (Get-All $pq) -eq $qAll -and (Get-Node 'Ordner_2') -and $grid.Items.Count -eq 3)
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { -not (Test-Path "$pf\Ordner_2") }; [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-All $pf) -eq $pAll }; Wait-Ui 200; Assert-That 'Paste: undo of folders' ((Get-All $pf) -eq $pAll -and (Get-All $pq) -eq $qAll -and -not (Get-Node 'Ordner'))
+    $used = @{ N = 0 }; $script:task = $w.Paste((New-Clip2 @("$pq\Ordner") 2), [Action]{ $used.N++ }); Wait-For { $script:task.IsCompleted }
+    Assert-That 'Paste: a cut folder is moved' ((Get-All "$pf\Ordner") -eq $inside -and -not (Test-Path "$pq\Ordner") -and $used.N -eq 1); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-All $pq) -eq $qAll }; Wait-Ui 200; Assert-That 'Paste: undo brings the cut folder back' ((Get-All $pq) -eq $qAll -and (Get-All $pf) -eq $pAll)
+    Invoke-Paste (New-Clip2 @($pf) 5); Assert-That "Paste: never into itself: $($w.FindName('ToastText').Text)" ((Get-All $pf) -eq $pAll -and $w.FindName('ToastText').Text -like '*in sich selbst*')
+    # between two drives folders are moved file by file. The getter is always false, see the duplicate search
+    $no = [Delegate]::CreateDelegate([Func[bool]], [Threading.Thread]::CurrentThread, [Threading.Thread].GetProperty('IsThreadPoolThread').GetGetMethod())
+    $po = $ops::Paste((List "$pq\Ordner"), $pf, $true, '', $no, [Action[int]]{ param($n) }, $true); $moved = (Get-All "$pf\Ordner") -eq $inside -and -not (Test-Path "$pq\Ordner"); [void]$ops::Undo($po)
+    Assert-That "Paste: a cut folder from another drive, and undo $($po.Errors)" ($moved -and (Get-All $pq) -eq $qAll -and (Get-All $pf) -eq $pAll)
+    # cut and copy inside the program, packed without the clipboard
+    $w.SelectIndex(0); Wait-Ui 100; $one = $grid.SelectedItem.Name; $cutData = $w.PackSelection($true); $note = $w.FindName('ToastText').Text; $still = (Get-All $pf) -eq $pAll
+    (Get-Node 'Unter').IsSelected = $true; Wait-For { $grid.Items.Count -eq 0 }; Invoke-Paste $cutData
+    Assert-That "Cut: the file moves to the other folder when it is pasted: $note" ($still -and $note -like '1 Datei ausgeschnitten*Strg+V*' -and (Test-Path "$pf\Unter\$one") -and -not (Test-Path "$pf\$one") -and $grid.Items.Count -eq 1)
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-All $pf) -eq $pAll }; Wait-Ui 200; Assert-That 'Cut: undo' ((Get-All $pf) -eq $pAll -and $grid.Items.Count -eq 0)
+    (Get-Node 'paste').IsSelected = $true; Wait-For { $grid.Items.Count -gt 0 }; $w.SelectIndex(0); Wait-Ui 100; $one = $grid.SelectedItem.Name; $copyData = $w.PackSelection($false); (Get-Node 'Unter').IsSelected = $true; Wait-For { $grid.Items.Count -eq 0 }; Invoke-Paste $copyData
+    Assert-That 'Copy: the original stays' ((Test-Path "$pf\Unter\$one") -and (Test-Path "$pf\$one")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-All $pf) -eq $pAll }; Wait-Ui 200
+    New-Item -ItemType Directory "$pf\Zug" | Out-Null; [IO.File]::WriteAllText("$pf\Zug\z.txt", 'z'); [void]$w.HandleKey('F5', $none); Wait-For { Get-Node 'Zug' }
+    Push-Folder 'Zug'; Wait-Ui 300; $dirData = $w.PackSelection($true); $note = $w.FindName('ToastText').Text; Push-Folder 'Unter'; Wait-For { $grid.Items.Count -eq 0 }; Invoke-Paste $dirData
+    Assert-That "Cut: after a click on a folder it is about the folder: $note" ($note -like 'Ordner*Zug*' -and (Test-Path "$pf\Unter\Zug\z.txt") -and -not (Test-Path "$pf\Zug") -and (Get-Node 'Zug'))
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$pf\Zug\z.txt" }; Wait-Ui 300; Push-Folder 'paste'; Wait-Ui 300; Assert-That 'Cut: not the topmost folder' ($null -eq $w.PackSelection($true) -and $w.FindName('ToastText').Text -like 'Der oberste*')
+    $pm = $ctrl; $px1 = [PhotoSorter.Core.KeyMap]::Current.Find('X', [ref]$pm).Id; $px2 = [PhotoSorter.Core.KeyMap]::Current.Find('C', [ref]$pm).Id; Assert-That 'Cut and copy: Ctrl+X, Ctrl+C' ($px1 -eq 'Cut' -and $px2 -eq 'Copy')
+    $pm = $ctrl; Assert-That 'Paste: Ctrl+V' ([PhotoSorter.Core.KeyMap]::Current.Find('V', [ref]$pm).Id -eq 'Paste')
+
+    # text and PDF: a PDF with a red and a blue page, texts in three encodings
+    $dc = Join-Path $root 'docs'; New-Item -ItemType Directory $dc | Out-Null; $l1 = [Text.Encoding]::GetEncoding(28591)
+    $parts2 = @('<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 5 0 R >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 6 0 R >>')
+    foreach ($s in '1 0 0 rg 0 0 200 300 re f', '0 0 1 rg 0 0 200 300 re f') { $parts2 += "<< /Length $($s.Length) >>`nstream`n$s`nendstream" }
+    $pdf = "%PDF-1.4`n"; $at2 = @(); for ($i = 0; $i -lt 6; $i++) { $at2 += $pdf.Length; $pdf += "$($i + 1) 0 obj`n$($parts2[$i])`nendobj`n" }
+    $xr = $pdf.Length; $pdf += "xref`n0 7`n0000000000 65535 f `n" + (($at2 | ForEach-Object { '{0:0000000000} 00000 n ' -f $_ }) -join "`n") + "`ntrailer << /Size 7 /Root 1 0 R >>`nstartxref`n$xr`n%%EOF"; [IO.File]::WriteAllBytes("$dc\a.pdf", $l1.GetBytes($pdf))
+    [IO.File]::WriteAllText("$dc\b.txt", "Packliste für Neuseeland`r`n`r`n- Kamera`r`n- Stativ`t2 Stück`r`n- " + ('ein langer Satz, der umbrochen wird ' * 5) + "`r`n" + ((1..150 | ForEach-Object { "Zeile $_" }) -join "`r`n")); [IO.File]::WriteAllText("$dc\c.txt", ''); [IO.File]::WriteAllText("$dc\d.pdf", 'kein PDF')
+    function Get-Dot($Image, $X = 0.5, $Y = 0.5) { $f = New-Object Windows.Media.Imaging.FormatConvertedBitmap $Image, ([Windows.Media.PixelFormats]::Bgr24), $null, 0; $q3 = New-Object byte[] 3; $f.CopyPixels((New-Object Windows.Int32Rect ([int]($f.PixelWidth * $X)), ([int]($f.PixelHeight * $Y)), 1, 1), $q3, 3, 0); "$($q3[2]),$($q3[1]),$($q3[0])" }
+    $docs = [PhotoSorter.Core.Documents]; $n0 = 0; $p1 = $docs::Page("$dc\a.pdf", 0, 600, [ref]$n0); $p2 = $docs::Page("$dc\a.pdf", 9, 600, [ref]$n0)
+    Assert-That "PDF: both pages, a page behind the end is the last: $n0" ($n0 -eq 2 -and $p1.PixelHeight -eq 600 -and $p1.PixelWidth -eq 400 -and (Get-Dot $p1) -eq '255,0,0' -and (Get-Dot $p2) -eq '0,0,255')
+    $rd = $docs.GetNestedType('TextPages', 'NonPublic').GetMethod('Decode', [Reflection.BindingFlags]'Static,NonPublic'); $uml = 'Grüße'
+    Assert-That 'Text: UTF-8, UTF-16 and the old Windows encoding' (-not (@([Text.Encoding]::UTF8.GetBytes($uml)), @([Text.Encoding]::Unicode.GetPreamble() + [Text.Encoding]::Unicode.GetBytes($uml)), @([Text.Encoding]::GetEncoding(1252).GetBytes($uml)) | Where-Object { $rd.Invoke($null, [object[]]@([byte[]]$_, $false)) -ne $uml }))
+    $w.OpenRoot($dc); $docAt = { param($Name) for ($i = 0; $i -lt $grid.Items.Count; $i++) { if ($grid.Items[$i].Name -eq $Name) { return $i } } }; Wait-For { $grid.Items.Count -eq 4 -and -not ($grid.Items | Where-Object { -not $_.Thumb }) }
+    $w.SelectIndex((& $docAt 'b.txt')); $pv = $w.FindName('Preview'); Wait-For { $pv.Source -and $pv.Source.PixelWidth -gt 1000 }; Save-Shot $w '83-documents.png'
+    Assert-That 'Documents: tiles show the content, a damaged PDF its icon' ((Get-Dot $grid.Items[(& $docAt 'a.pdf')].Thumb) -eq '255,0,0' -and (Get-Dot $grid.Items[(& $docAt 'c.txt')].Thumb 0.9 0.9) -eq '255,255,255' -and $grid.Items[(& $docAt 'd.pdf')].Thumb)
+    $bar = $w.FindName('PageBar'); $ptx = $w.FindName('PageText'); $bigp = $w.FindName('Big'); $w.SelectIndex((& $docAt 'a.pdf')); $w.FindName('ViewSingle').IsChecked = $true; Wait-For { $bar.IsVisible }; $pg1 = $ptx.Text
+    [void]$w.HandleKey('PageDown', $none); Wait-For { (Get-Dot $bigp.Source) -eq '0,0,255' }; $pg2 = $ptx.Text; [void]$w.HandleKey('PageDown', $none); Wait-Ui 200
+    Assert-That "Documents: page keys turn the pages and stay in the file: $pg1, $pg2" ($pg1 -eq 'Seite 1 von 2' -and $pg2 -eq 'Seite 2 von 2' -and (Get-Dot $bigp.Source) -eq '0,0,255' -and $grid.SelectedItem.Name -eq 'a.pdf' -and -not $w.FindName('PageNext').IsEnabled)
+    $w.SelectIndex((& $docAt 'b.txt')); Wait-For { $ptx.Text -like 'Seite 1 von 4' }; Wait-Ui 200; Save-Shot $w '84-text.png'; Assert-That "Documents: a long text has pages and starts at the first: $($ptx.Text)" ($ptx.Text -eq 'Seite 1 von 4' -and $bar.IsVisible -and $bigp.TranslatePoint((New-Object Windows.Point 0, $bigp.ActualHeight), $w).Y -le $bar.TranslatePoint((New-Object Windows.Point 0, 0), $w).Y)
+    $w.SelectIndex((& $docAt 'c.txt')); Wait-Ui 400; Assert-That 'Documents: no page bar for one page' (-not $bar.IsVisible); $w.FindName('ViewGrid').IsChecked = $true; Wait-Ui 200
+    $docMoved = $true; try { 'a.pdf', 'b.txt' | ForEach-Object { Move-Item "$dc\$_" "$dc\x$_" -ErrorAction Stop } } catch { $docMoved = $false }; Assert-That 'Documents: the files are not locked' $docMoved
+
     # default order: z.jpg has a date taken (2023) and a newer file date, the others count by file date
     $od = Join-Path $root 'order'; New-Item -ItemType Directory $od | Out-Null; 'a', 'm', 'z' | ForEach-Object { New-Picture (Join-Path $od "$_.jpg") 300 200 5 }
     Save-Oriented "$od\z.jpg" "$od\z.tmp" 0; Move-Item "$od\z.tmp" "$od\z.jpg" -Force
@@ -1364,6 +1449,12 @@ try {
     [void]$w.HandleKey('F5', $none); Wait-Ui 500; Assert-That 'Camera filter survives F5' ($grid.Items.Count -eq 2 -and $box.SelectedIndex -eq 1)
     [void]$w.HandleKey('Delete', $none); Wait-Ui 400; Assert-That 'Counts follow a move' ($grid.Items.Count -eq 1 -and (Get-Cams) -like '*ILCE-7M3 (1)*')
     [void]$w.HandleKey('Z', $ctrl); Wait-For { $grid.Items.Count -eq 2 }; Assert-That 'Undo with camera filter' ($grid.Items.Count -eq 2)
+    # another folder keeps the filter, also one without this camera
+    New-Item -ItemType Directory "$cams\Zwei", "$cams\Ohne" | Out-Null; Copy-Item "$cams\1.jpg", "$cams\3.jpg" "$cams\Zwei"; Copy-Item "$cams\4.jpg" "$cams\Ohne"; [void]$w.HandleKey('F5', $none); Wait-For { Get-Node 'Ohne' }
+    (Get-Node 'Zwei').IsSelected = $true; Wait-For { (Get-Cams) -eq 'Alle Kameras;ILCE-7M3 (1);iPhone 12 (1)' -and $grid.Items.Count -eq 1 }
+    Assert-That "Camera filter stays in another folder: $(Get-Cams)" ($grid.Items.Count -eq 1 -and $grid.Items[0].Name -eq '1.jpg' -and $box.SelectedIndex -eq 1)
+    (Get-Node 'Ohne').IsSelected = $true; Wait-For { $w.FindName('EmptyText').Text -like '*ILCE-7M3*' }; Assert-That 'Camera filter: a folder without this camera says so, the list stays usable' ($grid.Items.Count -eq 0 -and $box.IsEnabled -and $w.FindName('EmptyText').Text -like '*ILCE-7M3*' -and $w.FindName('Empty').IsVisible); Save-Shot $w '82-camera-empty.png'
+    (Get-Node 'cams').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; Assert-That 'Camera filter is still on when coming back' ($grid.Items.Count -eq 2 -and $box.SelectedIndex -eq 1)
     $box.SelectedIndex = 3; Wait-Ui 200; Assert-That 'Without camera' ($grid.Items.Count -eq 1 -and $grid.Items[0].Name -eq '4.jpg')
 
     # single picture as large as possible, strip toggle, full screen
@@ -1374,6 +1465,16 @@ try {
     $before = $big.ActualHeight; $bar.IsChecked = $false; $bar.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 200
     Assert-That 'Strip hidden, picture area grows' ($strip.Visibility -eq 'Collapsed' -and $big.ActualHeight -gt $before + 90)
     $bar.IsChecked = $true; $bar.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 200; Assert-That 'Strip shown again' ($strip.Visibility -eq 'Visible')
+    # details on the right can be hidden
+    $det = $w.FindName('DetailsToggle'); $rp = $w.FindName('RightPanel'); $cp = $w.FindName('CentrePanel'); $press = { param($on) $det.IsChecked = $on; $det.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-Ui 400 }
+    $kept = { $w.GetType().GetField("settings", [Reflection.BindingFlags]"NonPublic,Instance").GetValue($w).HideDetails }
+    $spot = { [Math]::Round($det.TranslatePoint((New-Object Windows.Point 0, 0), $w).X) }; $edge = { [Math]::Round($cp.TranslatePoint((New-Object Windows.Point $cp.ActualWidth, 0), $w.Content).X) }
+    $w.FindName('RightColumn').Width = New-Object Windows.GridLength 400; Wait-Ui 200; $wide = $cp.ActualWidth; $x = & $spot; & $press $false
+    Assert-That "Details hidden: the picture area reaches the right edge, $wide -> $($cp.ActualWidth)" (-not $rp.IsVisible -and $cp.ActualWidth -ge $wide + 400 -and (& $edge) -eq [Math]::Round($w.Content.ActualWidth) -and (Test-Fill)); Save-Shot $w '85-no-details.png'
+    Assert-That 'Details hidden: the buttons above stay where they are, the choice is kept' ((& $spot) -eq $x -and $w.FindName('SettingsButton').IsVisible -and (& $kept))
+    [void]$w.HandleKey('Escape', $none); Wait-Ui 300; Assert-That 'Details hidden: in the grid as well' ($grid.IsVisible -and -not $rp.IsVisible -and (& $edge) -eq [Math]::Round($w.Content.ActualWidth)); Save-Shot $w '86-no-details-grid.png'
+    & $press $true; Assert-That 'Details shown again with the width the user gave them' ($rp.IsVisible -and [Math]::Abs($rp.ActualWidth - 400) -lt 1 -and [Math]::Abs($cp.ActualWidth - $wide) -lt 1 -and $w.FindName('Preview').Source -and -not (& $kept))
+    $w.FindName('RightColumn').Width = New-Object Windows.GridLength 340; [void]$w.HandleKey("Enter", $none); Wait-Ui 300
     $box.SelectedIndex = 0; [void]$w.HandleKey('Escape', $none); Wait-Ui 200; $size = $w.ActualWidth; $state = $w.WindowState
     [void]$w.HandleKey('Enter', $none); Wait-Ui 200; $w.SetFullscreen($true); Wait-Ui 400
     Assert-That 'Full screen keeps all panels, frame and title bar are gone' ($w.WindowStyle -eq 'None' -and $w.WindowState -eq 'Maximized' -and -not @('LeftBar', 'CentreBar', 'RightBar', 'LeftPanel', 'RightPanel', 'StatusBar', 'Strip' | Where-Object { -not $w.FindName($_).IsVisible -or $w.FindName($_).ActualHeight -lt 20 }) -and $w.ActualHeight -ge [Windows.SystemParameters]::PrimaryScreenHeight); Save-Shot $w '22-full.png'
@@ -1398,6 +1499,8 @@ try {
         $vd = Join-Path $root 'vid'; Copy-Item $VideoFolder $vd -Recurse; $w.OpenRoot($vd); Wait-For { $grid.Items.Count -ge 2 }
         $pl = $w.FindName('Player'); $pl.IsMuted = $true; $idx = 0..($grid.Items.Count - 1)
         $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'h264.mov' })); $pp = $w.FindName('PreviewPlayer'); Wait-For { $pp.Position.TotalSeconds -gt 0.3 }; Save-Shot $w '23-video-grid.png'
+        & $press $false; $quiet = $null -eq $pp.Source; $w.SelectIndex(0); $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'h264.mov' })); Wait-Ui 800; Assert-That 'Details hidden: no video runs unseen' ($quiet -and $null -eq $pp.Source)
+        & $press $true; Wait-For { $pp.Position.TotalSeconds -gt 0.3 }; Assert-That 'Details shown again: the video preview starts' ($pp.Position.TotalSeconds -gt 0.3)
         Assert-That 'A selected video plays in the preview by itself, without sound' ($pp.HasVideo -and $pp.Position.TotalSeconds -gt 0.3 -and $pp.IsMuted -and $pp.Opacity -eq 1 -and $w.FindName('PreviewPlay').Visibility -eq 'Collapsed')
         Wait-For { -not $pp.Source }; Assert-That 'At its end the picture and the play button are back' (-not $pp.Source -and $w.FindName('PreviewPlay').Visibility -eq 'Visible' -and $w.FindName('Preview').Source)
         $w.SelectIndex(0); Wait-Ui 100; $w.SelectIndex(($idx | Where-Object { $grid.Items[$_].Name -eq 'h264.mov' })); Wait-For { $pp.Position.TotalSeconds -gt 0.1 }
@@ -1561,7 +1664,10 @@ try {
     Assert-That 'Folders are remembered per picture folder' (@($again.TargetsOf($photos) | Where-Object { $_.Number -gt 0 }).Count -eq 6 -and $again.TargetsOf($handy).Count -eq 0)
     $w = New-Object PhotoSorter.MainWindow; Show-Hidden $w; Wait-Ui 500
     Assert-That 'A closed section stays closed after a restart' (-not $w.FindName('MainHead').IsChecked -and $w.FindName('ReferenceHead').IsChecked -and -not $w.FindName('TidyVideos').IsVisible)
-    Assert-That 'Keys are shown after a restart' ((Get-Keys) -eq ($names -join ',')); $w.Close()
+    Assert-That 'Keys are shown after a restart' ((Get-Keys) -eq ($names -join ','))
+    Assert-That 'Details are visible by default' ($w.FindName('RightPanel').IsVisible -and $w.FindName('DetailsToggle').IsChecked)
+    $w.FindName('DetailsToggle').IsChecked = $false; $w.FindName('DetailsToggle').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); $w.Close()
+    $w = New-Object PhotoSorter.MainWindow; Show-Hidden $w; Wait-Ui 500; Assert-That 'Hidden details stay hidden after a restart' (-not $w.FindName('RightPanel').IsVisible -and -not $w.FindName('DetailsToggle').IsChecked); $w.Close()
     Assert-That 'Settings saved' (Test-Path (Join-Path $root 'data\settings.json'))
     Assert-That 'Log written' (@(Get-ChildItem (Join-Path $root 'data\Logs')).Count -eq 1)
     }

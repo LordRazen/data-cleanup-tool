@@ -18,7 +18,9 @@ Fast alles lässt sich mit |Strg+Z| rückgängig machen, bis du das Programm sch
 |F11| Vollbild, auch über den Knopf oben rechts
 |Strg+Mausrad| Größe der Vorschaubilder im Raster
 |Mausrad| im Einzelbild zoomen, Ziehen verschiebt den Ausschnitt
+|Bild hoch / runter| blättert im Einzelbild durch ein PDF oder einen Text
 Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bildern ein.
+Der erste Knopf oben rechts blendet die Bilddetails aus und wieder ein. Ohne sie ist mehr Platz für das Bild.
 ## Auswählen
 |Strg+Klick| einzelne dazunehmen
 |Umschalt+Klick| Bereich auswählen, auch mit Umschalt und Pfeilen
@@ -37,12 +39,14 @@ Kennt Windows das Format nicht (HEVC vom iPhone), hilft ein installiertes VLC au
 ## Hauptordner
 |H| markieren, nochmal hebt es auf
 |Umschalt+H| Hauptordner öffnen
-In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RAW`, `_Internet` und `__ToDelete`. Fehlt er noch, fragt eine Funktion links beim Start danach.
+In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RAW`, `_Internet` und `__ToDelete`. Fehlt er noch, fragt eine Funktion links beim Start danach. Liegt der gewählte Ordner nicht im Hauptordner, fragt sie, ob du wechseln willst.
 ## Ordner verwalten
 |N| neuer Unterordner. Sind mehrere Dateien markiert, kommen sie gleich hinein. Nochmal |N| oder Enter übernimmt den vorgeschlagenen Namen
 |Leertaste| ausgewählte Bilder sofort in einen neuen Ordner verschieben, ohne Rückfrage nach dem Namen
 |F2| umbenennen
 |X| auflösen: Inhalt kommt in den Ordner darüber
+|Strg+X| Dateien ausschneiden, nach einem Klick auf einen Ordner den Ordner. Dann Zielordner anklicken und |Strg+V|. |Strg+C| kopiert stattdessen
+|Strg+V| kopierte oder ausgeschnittene Dateien und Ordner aus dem Explorer in den geöffneten Ordner einfügen, auch Screenshots und kopierte Bilder aus dem Browser
 |Entf| löschen
 |E| als erledigt markieren (grüner Haken)
 |Pfeil hoch / runter| nächster Ordner

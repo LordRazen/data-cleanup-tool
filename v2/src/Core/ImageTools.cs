@@ -13,6 +13,8 @@ namespace PhotoSorter.Core
     {
         public int Width;
         public int Height;
+        /// <summary>Of a PDF or text, 0 if unknown.</summary>
+        public int Pages;
         public string Camera;
         public DateTime? Taken;
     }
@@ -57,6 +59,8 @@ namespace PhotoSorter.Core
         /// <summary>Loads the picture as it is displayed: upright, frozen. The longer edge is at most maxEdge.</summary>
         public static BitmapSource Load(string path, int maxEdge)
         {
+            BitmapSource document = Documents.IsDocument(path) ? Documents.Small(path, maxEdge) : null;
+            if (document != null) return document;
             if (KindOf(path) == MediaKind.Other) return ShellInterop.GetThumbnailOrIcon(path, Math.Min(maxEdge, 1024));
             if (KindOf(path) == MediaKind.Video)
             {

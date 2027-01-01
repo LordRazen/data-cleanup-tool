@@ -47,6 +47,8 @@ Links sind Ordner und Funktionen, rechts stehen Vorschau und Informationen zum B
 | Strg+G | gerade Kopie eines schiefen Bilds erstellen |
 | F1 | Hilfe |
 | F2 | umbenennen: den Ordner, wenn du ihn gerade links angeklickt hast, sonst die ausgewählten Dateien (mehrere mit Muster). Dateinamen dürfen mit Punkten enden, die Endung kommt dahinter: `Und dann...` wird zu `Und dann....jpg`. Leerzeichen am Ende fallen weg |
+| Strg+X / Strg+C | ausgewählte Dateien ausschneiden / kopieren, direkt nach einem Klick auf einen Ordner den Ordner. Mit Strg+V kommen sie in einen anderen Ordner |
+| Strg+V | Bilder, andere Dateien und Ordner aus der Zwischenablage in den geöffneten Ordner einfügen, siehe „Ausschneiden, Kopieren, Einfügen“ |
 | Strg+Z | rückgängig (bis zum Schließen des Programms) |
 | Strg+Y | wiederholen, was du gerade rückgängig gemacht hast, auch mehrmals. Geht, bis du etwas anderes änderst |
 | Leertaste | ausgewählte Bilder sofort in einen neuen Ordner verschieben, wie zweimal N, aber auch bei nur einem Bild: Der Ordner heißt `Gruppe-01`, `Gruppe-02` usw. Strg+Z holt die Bilder zurück. Läuft im Einzelbild ein Video, hält die Leertaste es an und spielt es weiter |
@@ -64,9 +66,15 @@ Im Raster ändert Strg+Mausrad die Größe der Vorschaubilder. Im Einzelbild zoo
 
 Der Knopf neben „Einzelbild“ blendet unten eine Leiste mit den anderen Bildern ein und aus. Am Anfang ist sie aus, deine Wahl bleibt gespeichert.
 
+Der erste Knopf oben rechts blendet die Bilddetails aus und wieder ein, im Raster und im Einzelbild. Ohne sie reicht das Bild bis an den rechten Rand. Auch das bleibt gespeichert.
+
 ## Videos
 
 Wählst du im Raster ein Video aus, läuft es rechts in der Vorschau von selbst einmal ab, ohne Ton. Ein Klick darauf oder ein Doppelklick auf die Kachel öffnet es groß, dort startet es sofort mit Ton. Im Einzelbild hält ein Klick auf das Video es an, ein weiterer spielt es weiter. Mit **+** und **-** oder dem Knopf „1×“ unter dem Video änderst du die Geschwindigkeit: 0,25×, 0,5×, 1×, 1,5×, 2×, 3× oder 4×. Sie gilt auch für die nächsten Videos, bis du das Programm schließt. Kennt Windows das Format nicht, vor allem HEVC aus dem Kinomodus des iPhones, nimmt das Programm die Decoder von VLC, wenn VLC 3 (64 Bit) installiert ist. Du merkst davon nichts. Ohne VLC fehlt solchen Videos das Vorschaubild, und ein Button öffnet sie im Standardprogramm. Ein zweiter zeigt die „HEVC-Videoerweiterung“ im Microsoft Store.
+
+## Text und PDF ansehen
+
+Textdateien (TXT, LOG, MD, CSV) und PDFs haben eine Vorschau: im Raster und rechts den Anfang, im Einzelbild die ganze Seite. Mit **Bild hoch** und **Bild runter** oder den Pfeilen unten blätterst du durch die Seiten, mit dem Mausrad vergrößerst du. Die Pfeiltasten wechseln wie immer zur nächsten Datei. PDFs mit Passwort, beschädigte und sehr große (über 250 MB) zeigen nur ihr Symbol, von sehr langen Texten siehst du das erste Megabyte. Die Dateien werden nur gelesen.
 
 ## Nach Favoriten filtern
 
@@ -74,13 +82,19 @@ Der Stern neben dem Suchfeld zeigt im gewählten Ordner nur noch die Favoriten. 
 
 Der durchgestrichene Stern daneben macht das Gegenteil: Er zeigt nur Dateien, die keine Favoriten sind, und zählt sie im Ordnerbaum. Gibst du einem Bild dort einen Stern, verschwindet es, und das nächste ist ausgewählt. Es ist immer nur einer der beiden Filter an.
 
+## Ausschneiden, Kopieren, Einfügen
+
+**Von Ordner zu Ordner:** Bilder auswählen, **Strg+X** drücken, links den Zielordner anklicken, **Strg+V** drücken. Die Bilder werden erst beim Einfügen verschoben. Mit **Strg+C** statt Strg+X bleiben die Originale, und es entstehen Kopien. Direkt nach einem Klick auf einen Ordner (oder mit mehreren ausgewählten Ordnern) gelten beide Tasten für die Ordner. Das geht auch vom Programm in den Windows-Explorer.
+
+**Aus dem Explorer:** Kopiere Dateien im Windows-Explorer mit Strg+C und drücke im Programm **Strg+V**: Sie kommen als Kopie in den geöffneten Ordner. Mit Strg+X ausgeschnittene Dateien werden verschoben. Auch ein Bild ohne Datei geht, zum Beispiel ein Screenshot oder „Bild kopieren“ im Browser. Es wird als PNG gespeichert und heißt `Eingefügt 2027-01-15 18-30-00.png`. Danach sind die neuen Dateien ausgewählt. Gibt es einen Namen schon, kommt `_2` dahinter, überschrieben wird nichts. Auch ganze Ordner gehen, mit allem darin. Gibt es einen Ordner mit dem Namen schon, kommt der neue als `Name_2` daneben, die Inhalte werden nicht vermischt. Bei großen Ordnern siehst du unten den Fortschritt und kannst abbrechen. Verknüpfungen in den Ordnern werden ausgelassen. Strg+Z macht es rückgängig.
+
 ## Reihenfolge der Bilder
 
 Die Bilder sind nach Aufnahmedatum sortiert, die ältesten zuerst. Bei Dateien ohne Aufnahmedatum zählt das Änderungsdatum. In der Liste oben kannst du stattdessen Name, Änderungsdatum oder Größe wählen, der Pfeil daneben kehrt die Reihenfolge um. Deine Wahl bleibt gespeichert.
 
 ## Nach Kamera filtern
 
-Die Liste „Alle Kameras“ oben zeigt alle Kameras im gewählten Ordner mit der Anzahl der Dateien.
+Die Liste „Alle Kameras“ oben zeigt alle Kameras im gewählten Ordner mit der Anzahl der Dateien. Die gewählte Kamera bleibt eingestellt, wenn du den Ordner wechselst, bis du wieder „Alle Kameras“ wählst oder das Programm schließt. Gibt es in einem Ordner keine Bilder von ihr, bleibt die Ansicht leer und nennt den Grund.
 
 ## Suchen
 
@@ -106,7 +120,7 @@ Löschst du einen Favoriten oder einen Ordner mit Favoriten, fragt das Programm 
 
 Die Funktionen links unten stehen in zwei Bereichen, darüber liegt der Bereich „Ordner“. Ein Klick auf die Überschrift klappt einen Bereich mit einer kurzen Animation auf oder zu, das bleibt gespeichert. So bekommen die anderen mehr Platz. Jeder offene Bereich ist so hoch wie sein Inhalt. Reicht die Fensterhöhe nicht für alle, bekommen „Ordner“ und „Hauptordner-Funktionen“ einen Scrollbalken, die Überschriften bleiben dabei stehen. Ist „Ordner“ zugeklappt, haben die Funktionen den ganzen Platz.
 
-Alle Funktionen links unten brauchen einen Hauptordner. Klicke einen Ordner an und drücke **H**, das geht auch mit dem obersten. Ist noch keiner markiert, fragt die Funktion beim Start danach: Du nimmst den obersten geöffneten Ordner oder den gerade gewählten, danach geht es gleich weiter. Ausgegraut ist eine Funktion, wenn es für sie nichts zu tun gibt.
+Alle Funktionen links unten brauchen einen Hauptordner. Klicke einen Ordner an und drücke **H**, das geht auch mit dem obersten. Ist noch keiner markiert, fragt die Funktion beim Start danach: Du nimmst den obersten geöffneten Ordner oder den gerade gewählten, danach geht es gleich weiter. Liegt der gewählte Ordner nicht im Hauptordner, warnt die Funktion und fragt, ob du wechseln willst: auf den obersten, den übergeordneten oder den gewählten Ordner. Du kannst auch beim jetzigen Hauptordner bleiben oder abbrechen. Ausgegraut ist eine Funktion, wenn es für sie nichts zu tun gibt.
 
 ## Sammlungen
 
@@ -173,7 +187,7 @@ Der Button links unten verschiebt die Bilder und Videos des gewählten Ordners i
 
 **Nachsortieren:** Du kannst die Funktion jederzeit wieder ausführen, auch wenn die Ordner schon da sind. Neue Dateien kommen in den vorhandenen Ordner, auch in einen, den du ergänzt hast, zum Beispiel `2024-07-15 Geburtstag`, wenn es für den Tag nur diesen gibt. Dateien, die in einem reinen Datumsordner am falschen Tag liegen, etwa nach „Aufnahmezeit verschieben“, kommen in den richtigen. Mit dem Haken im Fenster kannst du das abschalten. Ordner mit eigenem Namen räumt das Programm nie um. Hast du gerade selbst einen Tagesordner geöffnet, kommen falsche Dateien in die Ordner daneben. Leer gewordene Ordner bleiben stehen.
 
-**Initialisieren:** Der Haken „Jeden Datumsordner initialisieren“ ist am Anfang an. Dann läuft in jedem Ordner, der Dateien bekommen hat, gleich die Initialisierung, so als wäre er der Hauptordner: JPG-Videos, Doubletten-Cleanup, iPhone-Original-Cleanup, Videos, RAW und Sonstige Dateien. `_Videos`, `_RAW` und `__ToDelete` entstehen also in jedem Datumsordner. „Alles in den Hauptordner“ läuft dabei nicht mit, damit deine Unterordner erhalten bleiben. Doubletten werden nur innerhalb eines Datumsordners gesucht. „RAW-Cleanup“ und „Finalisierung“ arbeiten immer im Hauptordner: Willst du sie für einen Datumsordner, markiere ihn zuerst als Hauptordner (H). Strg+Z macht alles zusammen rückgängig.
+**Initialisieren:** Der Haken „Jeden Datumsordner initialisieren“ ist am Anfang an. Dann läuft in jedem Ordner, der Dateien bekommen hat, gleich die Initialisierung, so als wäre er der Hauptordner: JPG-Videos, Doubletten-Cleanup, iPhone-Original-Cleanup, Videos, RAW und Sonstige Dateien. `_Videos`, `_RAW` und `__ToDelete` entstehen also in jedem Datumsordner. „Alles in den Hauptordner“ läuft dabei nicht mit, damit deine Unterordner erhalten bleiben. Die Suche nach Doubletten läuft nur einmal für alle Datumsordner zusammen. Aussortiert wird eine Datei nur, wenn es sie im selben Datumsordner noch einmal gibt. „RAW-Cleanup“ und „Finalisierung“ arbeiten immer im Hauptordner: Willst du sie für einen Datumsordner, markiere ihn zuerst als Hauptordner (H). Strg+Z macht alles zusammen rückgängig.
 
 **Videos** (MP4, MOV, M4V, 3GP): Es zählt die Aufnahmezeit des iPhones, sonst die Zeit im Dateinamen (`VID_20240715_183000.mp4`), sonst die Zeit im Video selbst. Manche Kameras schreiben die falsch umgerechnet hinein, dann kann ein Video kurz vor oder nach Mitternacht am falschen Tag landen. Bei anderen Videos (AVI, MTS, MKV) zählt nur die Zeit im Dateinamen.
 
@@ -181,7 +195,7 @@ Der Button links unten verschiebt die Bilder und Videos des gewählten Ordners i
 
 ## Aufnahmezeit verschieben
 
-Für Bilder einer Kamera, deren Uhr falsch ging, zum Beispiel nach einer Reise in eine andere Zeitzone. Der Button links unter „Cleanup“ stellt die Aufnahmezeit um ganze Stunden vor oder zurück. Du wählst, ob das für die ausgewählten Bilder gilt, für alle Bilder des gewählten Ordners oder nur für die eines Geräts, und siehst vorher die alte und die neue Zeit. Danach stimmen auch „Nach Datum gruppieren“ und die Sortierung nach Aufnahmedatum.
+Für Bilder einer Kamera, deren Uhr falsch ging, zum Beispiel nach einer Reise in eine andere Zeitzone. Der Button links unter „Cleanup“ stellt die Aufnahmezeit um ganze Stunden vor oder zurück. Du wählst, ob das für die ausgewählten Bilder gilt, für alle Bilder des gewählten Ordners oder nur für die eines Geräts, und siehst vorher die alte und die neue Zeit. Stunden und Richtung merkt sich das Programm, auch nach einem Neustart: Beim nächsten Mal stehen sie schon da, bis du sie änderst. Danach stimmen auch „Nach Datum gruppieren“ und die Sortierung nach Aufnahmedatum.
 
 **Achtung:** Anders als beim Drehen ändert das Programm hier die Dateien selbst, aber nur die Ziffern der Aufnahmezeit (EXIF). Bild, Dateigröße und Dateidatum bleiben gleich. Kopien in `_BestOf` werden mit geändert. Strg+Z macht es rückgängig. Bilder ohne Aufnahmezeit und Videos bleiben unverändert, einzelne Formate lassen sich nicht ändern, das meldet das Programm.
 

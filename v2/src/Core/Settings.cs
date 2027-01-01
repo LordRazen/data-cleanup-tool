@@ -44,10 +44,14 @@ namespace PhotoSorter.Core
         /// <summary>0 name, 1 date taken (default), 2 date modified, 3 size. Null in older settings files, whose "SortIndex" was the old default and is not read any more.</summary>
         [DataMember] public int? SortBy { get; set; }
         [DataMember] public bool SortDescending { get; set; }
+        /// <summary>Hours of the last shift of the capture time, negative to go back. Suggested again the next time.</summary>
+        [DataMember] public int ShiftHours { get; set; }
         [DataMember] public double WindowWidth { get; set; }
         [DataMember] public double WindowHeight { get; set; }
         [DataMember] public bool Maximized { get; set; }
         [DataMember] public bool ShowStrip { get; set; }
+        /// <summary>The user closed the panel on the right, for a larger picture.</summary>
+        [DataMember] public bool HideDetails { get; set; }
         /// <summary>Sections of functions on the left that the user closed.</summary>
         [DataMember] public List<string> ClosedSections { get; set; }
         /// <summary>The folder the main folder is compared with, or null. One for all trees, it may be anywhere.</summary>
@@ -70,6 +74,7 @@ namespace PhotoSorter.Core
             if (ClosedSections == null) ClosedSections = new List<string>();
             if (SortBy == null) { SortBy = 1; SortDescending = false; }
             if (ThumbSize < 100 || ThumbSize > 260) ThumbSize = 160;
+            if (ShiftHours == 0 || Math.Abs((long)ShiftHours) > 999999) ShiftHours = 1;
             if (WindowWidth < 900) WindowWidth = 1400;
             if (WindowHeight < 560) WindowHeight = 860;
         }

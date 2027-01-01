@@ -22,6 +22,8 @@ namespace PhotoSorter.Core
             public DateTime Created, Changed;
             /// <summary>Lies in the reference folder: only compared, never moved.</summary>
             public bool IsReference;
+            /// <summary>Only files of the same scope are compared. Null if all are.</summary>
+            public string Scope;
         }
 
         readonly List<Entry> candidates;
@@ -43,6 +45,13 @@ namespace PhotoSorter.Core
             this.stop = stop;
             // Empty files have no content that could be the same.
             candidates = files.Select(Look).Where(e => e != null && e.Size > 0).GroupBy(e => e.Size).Where(g => g.Count() > 1).SelectMany(g => g).ToList();
+        }
+
+        /// <summary>Several folders in one go. Each key is a folder with its files, doublets only count within the same folder.</summary>
+        public DuplicateSearch(IEnumerable<KeyValuePair<string, List<string>>> filesByFolder, Func<bool> stop)
+        {
+            this.stop = stop;
+            candidates = filesByFolder.SelectMany(d => d.Value.Select(Look).Where(e => e != null && e.Size > 0).Select(e => { e.Scope = d.Key; return e; }).GroupBy(e => e.Size).Where(g => g.Count() > 1).SelectMany(g => g)).ToList();
         }
 
         /// <summary>Finds files that also exist in a reference folder. Doublets only among the files or only among the references do not count.</summary>
@@ -112,7 +121,7 @@ namespace PhotoSorter.Core
                 Interlocked.Increment(ref done);
             });
             if (stop()) return;
-            groups = candidates.Where(e => e.Hash != null).GroupBy(e => e.Size + "|" + e.Hash).Where(g => withReference ? IsMixed(g) : g.Count() > 1).Select(g => g.ToList()).ToList();
+            groups = candidates.Where(e => e.Hash != null).GroupBy(e => e.Size + "|" + e.Hash + "|" + e.Scope).Where(g => withReference ? IsMixed(g) : g.Count() > 1).Select(g => g.ToList()).ToList();
         }
 
         string HashOf(string path)

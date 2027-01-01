@@ -15,7 +15,8 @@ namespace PhotoSorter.Dialogs
         /// <summary>All pictures of the folder, the selected ones, or those of one camera. Label and pictures.</summary>
         readonly List<KeyValuePair<string, List<PhotoItem>>> scopes = new List<KeyValuePair<string, List<PhotoItem>>>();
 
-        public ShiftTimeDialog(IEnumerable<PhotoItem> photos, ICollection<PhotoItem> selected)
+        /// <summary>hours: suggested at first, negative to go back.</summary>
+        public ShiftTimeDialog(IEnumerable<PhotoItem> photos, ICollection<PhotoItem> selected, int hours)
         {
             List<PhotoItem> all = photos.ToList(), marked = all.Where(selected.Contains).ToList();
             // One picture is always selected, so only several are a choice of the user.
@@ -26,6 +27,8 @@ namespace PhotoSorter.Dialogs
             InitializeComponent();
             ShellInterop.UseDarkTitleBar(this);
             foreach (KeyValuePair<string, List<PhotoItem>> s in scopes) Scope.Items.Add(new ComboBoxItem { Content = s.Key });
+            Hours.Text = Math.Abs(hours).ToString(CultureInfo.InvariantCulture);
+            if (hours < 0) Back.IsChecked = true;
             Scope.SelectedIndex = marked.Count == 1 ? 1 : 0;
             Loaded += delegate { Hours.Focus(); Hours.SelectAll(); };
             Fill();

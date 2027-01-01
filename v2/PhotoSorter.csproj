@@ -26,6 +26,12 @@
     <Reference Include="WindowsBase" />
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
+    <!-- The PDF reader of Windows, for Documents.cs. All of it is part of Windows, nothing is shipped. -->
+    <Reference Include="System.Runtime"><HintPath>$(MSBuildToolsPath)\System.Runtime.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="System.Runtime.WindowsRuntime"><HintPath>$(MSBuildToolsPath)\System.Runtime.WindowsRuntime.dll</HintPath><Private>False</Private></Reference>
+    <Reference Include="Windows.Data"><HintPath>$(WINDIR)\System32\WinMetadata\Windows.Data.winmd</HintPath><Private>False</Private></Reference>
+    <Reference Include="Windows.Foundation"><HintPath>$(WINDIR)\System32\WinMetadata\Windows.Foundation.winmd</HintPath><Private>False</Private></Reference>
+    <Reference Include="Windows.Storage"><HintPath>$(WINDIR)\System32\WinMetadata\Windows.Storage.winmd</HintPath><Private>False</Private></Reference>
   </ItemGroup>
   <ItemGroup>
     <ApplicationDefinition Include="src\App.xaml" />

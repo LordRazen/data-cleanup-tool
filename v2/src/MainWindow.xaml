@@ -121,6 +121,7 @@
         </Border>
         <Border x:Name="RightBar" Grid.Column="4" Background="{StaticResource Panel}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,10">
+                <ToggleButton x:Name="DetailsToggle" Style="{StaticResource IconToggle}" Content="&#xE946;" IsChecked="True" ToolTip="Bilddetails rechts ein- oder ausblenden" Click="OnDetailsToggle" />
                 <Button x:Name="FullscreenButton" Style="{StaticResource Icon}" Content="&#xE740;" ToolTip="Vollbild (F11)" Click="OnFullscreen" />
                 <Button x:Name="HelpButton" Style="{StaticResource Icon}" Content="&#xE897;" ToolTip="Hilfe (F1)" Click="OnHelp" />
                 <Button x:Name="SettingsButton" Style="{StaticResource Icon}" Content="&#xE713;" ToolTip="Einstellungen" Click="OnSettings" />
@@ -148,6 +149,13 @@
                     </StackPanel.Style>
                     <TextBlock x:Name="BaseHint" Text="Noch kein Hauptordner: Ordner anklicken und H drücken. Sonst fragt die erste Funktion danach." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="8,8,4,4" Visibility="Collapsed" />
                     <TextBlock Style="{StaticResource ClusterHead}" Text="Funktionsgruppen" />
+                    <Button x:Name="GroupDate" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnGroupDate">
+                        <Button.ToolTip><c:Tip Title="Nach Datum gruppieren" Text="Verschiebt die Bilder und Videos des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum, zum Beispiel „2024-07-15“. Du wählst vorher Tag, Monat oder Jahr.&#10;Sortiert auch nach: Vorhandene Ordner werden mitbenutzt, und falsch einsortierte Dateien darin kommen in den richtigen.&#10;Auf Wunsch wird jeder Datumsordner gleich initialisiert.&#10;Dateien ohne Aufnahmedatum bleiben, wo sie sind.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <DockPanel>
+                            <TextBlock Text="&#xE787;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Text="Nach Datum gruppieren" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Button>
                     <Button x:Name="Initializer" HorizontalContentAlignment="Stretch" Padding="8,0" IsEnabled="False" Click="OnInitialize">
                         <Button.ToolTip><c:Tip Title="Initialisierung" Text="Führt mehrere Funktionen nacheinander im Hauptordner aus. Du wählst vorher aus, welche.&#10;Taste: I. Strg+Z macht es rückgängig." /></Button.ToolTip>
                         <DockPanel>
@@ -235,13 +243,6 @@
                             <TextBlock Text="Ähnliche Bilder gruppieren" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </DockPanel>
                     </Button>
-                    <Button x:Name="GroupDate" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnGroupDate">
-                        <Button.ToolTip><c:Tip Title="Nach Datum gruppieren" Text="Verschiebt die Bilder und Videos des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum, zum Beispiel „2024-07-15“. Du wählst vorher Tag, Monat oder Jahr.&#10;Sortiert auch nach: Vorhandene Ordner werden mitbenutzt, und falsch einsortierte Dateien darin kommen in den richtigen.&#10;Auf Wunsch wird jeder Datumsordner gleich initialisiert.&#10;Dateien ohne Aufnahmedatum bleiben, wo sie sind.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
-                        <DockPanel>
-                            <TextBlock Text="&#xE787;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock Text="Nach Datum gruppieren" TextTrimming="CharacterEllipsis" />
-                        </DockPanel>
-                    </Button>
                     <Button x:Name="GroupCamera" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnGroupCamera">
                         <Button.ToolTip><c:Tip Title="Nach Aufnahmegerät gruppieren" Text="Verschiebt die Bilder des gewählten Ordners in Unterordner nach dem Gerät, mit dem sie aufgenommen wurden (EXIF), zum Beispiel „iPhone 15 Pro“. Vorher siehst du, welche Ordner entstehen.&#10;Dateien ohne diese Angabe bleiben, wo sie sind.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
                         <DockPanel>
@@ -286,7 +287,7 @@
         <GridSplitter x:Name="LeftSplitter" Grid.RowSpan="2" Grid.Column="1" Width="5" HorizontalAlignment="Center" Background="{StaticResource Bg}" Focusable="False" />
 
         <!-- Centre -->
-        <Grid Grid.Row="1" Grid.Column="2">
+        <Grid x:Name="CentrePanel" Grid.Row="1" Grid.Column="2">
             <Grid.RowDefinitions><RowDefinition /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <ListBox x:Name="PhotoGrid" PreviewMouseWheel="OnGridWheel" Style="{StaticResource PlainList}" ItemContainerStyle="{StaticResource Tile}" SelectionMode="Extended" Padding="6"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
@@ -329,6 +330,14 @@
                         <TextBlock x:Name="PlayTime" DockPanel.Dock="Right" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0" />
                         <Slider x:Name="Seek" Focusable="False" VerticalAlignment="Center" Margin="8,0,0,0" ValueChanged="OnSeek" IsMoveToPointEnabled="True" />
                     </DockPanel>
+                </Border>
+                <!-- Pages of a PDF or text -->
+                <Border x:Name="PageBar" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Center" Background="{StaticResource Panel}" CornerRadius="8" Margin="60,8" Padding="6,4">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="PageBack" Style="{StaticResource Icon}" Content="&#xE70E;" ToolTip="Vorige Seite (Bild hoch)" Click="OnPageBack" />
+                        <TextBlock x:Name="PageText" VerticalAlignment="Center" TextAlignment="Center" MinWidth="110" Margin="8,0" />
+                        <Button x:Name="PageNext" Style="{StaticResource Icon}" Content="&#xE70D;" ToolTip="Nächste Seite (Bild runter)" Click="OnPageNext" />
+                    </StackPanel>
                 </Border>
                 <Button x:Name="PreviousButton" Style="{StaticResource Icon}" Content="&#xE76B;" FontSize="20" Width="44" Height="72" HorizontalAlignment="Left" Background="#80161617" Margin="8" ToolTip="Vorheriges (Pfeil links)" Click="OnPrevious" />
                 <Button x:Name="NextButton" Style="{StaticResource Icon}" Content="&#xE76C;" FontSize="20" Width="44" Height="72" HorizontalAlignment="Right" Background="#80161617" Margin="8" ToolTip="Nächstes (Pfeil rechts)" Click="OnNext" />
