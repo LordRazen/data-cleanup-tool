@@ -39,7 +39,7 @@ Kennt Windows das Format nicht (HEVC vom iPhone), hilft ein installiertes VLC au
 ## Hauptordner
 |H| markieren, nochmal hebt es auf
 |Umschalt+H| Hauptordner öffnen
-Hat der Hauptordner ein Datum im Namen (`2024-07-15`) und du gehst zu einem anderen Ordner mit Datum, wird dieser von selbst der Hauptordner.
+Hat der Hauptordner ein Datum im Namen (`2024-07-15`) und du gehst zu einem anderen Ordner mit Datum auf derselben Ebene, wird dieser von selbst der Hauptordner.
 In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RAW`, `_Internet` und `__ToDelete`. Fehlt er noch, fragt eine Funktion links beim Start danach. Liegt der gewählte Ordner nicht im Hauptordner, fragt sie, ob du wechseln willst.
 ## Ordner verwalten
 |N| neuer Unterordner. Sind mehrere Dateien markiert, kommen sie gleich hinein. Nochmal |N| oder Enter übernimmt den vorgeschlagenen Namen
@@ -51,7 +51,9 @@ In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RA
 |Entf| löschen
 |E| als erledigt markieren (grüner Haken)
 |Pfeil hoch / runter| nächster Ordner
-|Doppelklick| auf- oder zuklappen
+|Klick| öffnet den Ordner und klappt ihn auf
+|Doppelklick| klappt einen offenen Ordner zu
+|Rechtsklick| öffnet oder schließt auch alle untergeordneten Ordner auf einmal
 F2, Entf und die Pfeile gelten für den Ordner, wenn du ihn gerade angeklickt hast, und sonst für die Dateien. Alles steht auch im Rechtsklick-Menü. Ordner ziehst du mit der Maus in andere. Änderungen im Explorer erscheinen von selbst.
 ## Mehrere Ordner auf einmal
 |Strg+Klick| Ordner dazunehmen oder wieder herausnehmen
@@ -74,7 +76,7 @@ Legt eine Kopie in `_BestOf`. Das Original bleibt, wo es ist. Nochmal nimmt die 
 ## Nach Datum oder Gerät
 **Nach Datum gruppieren** links verschiebt Bilder und Videos in einen Ordner pro Tag, Monat oder Jahr der Aufnahme. Vorhandene Ordner werden mitbenutzt und falsch einsortierte Dateien korrigiert. Auf Wunsch wird jeder Datumsordner gleich initialisiert.
 Ging die Uhr der Kamera falsch? **Aufnahmezeit verschieben** links stellt die Zeit in den Bildern vorher um Stunden vor oder zurück.
-**Nach Aufnahmegerät gruppieren** macht dasselbe mit einem Ordner pro Kamera oder Handy. Bilder ohne diese Angabe und Videos bleiben.
+**Nach Aufnahmegerät gruppieren** macht dasselbe mit einem Ordner pro Kamera oder Handy. Du hakst an, welche Geräte einen Ordner bekommen, auf Wunsch auch „Ohne Gerät“. Videos bleiben.
 ## Löschen
 |Entf| verschiebt nach `__ToDelete`. Dort ist noch nichts verloren: Rechtsklick auf die Datei und **Wiederherstellen** bringt sie zurück in ihren alten Ordner.
 **Endgültig** gelöscht wird nur `__ToDelete` selbst: Ordner anklicken und |Entf|, oder mit der Finalisierung. Das geht nicht rückgängig.

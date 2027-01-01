@@ -547,9 +547,10 @@ try {
     $w.OpenRoot($dlgDir); $w.OpenRoot($many); Wait-For { Get-Node 'x3' }
     Assert-That 'The whole tree is open from the start' ((Get-Node 'x3') -and (Get-Node 'Tag').IsExpanded -and (Get-Node 'x2').IsExpanded)
     (Get-Node 'Tag').IsExpanded = $false; [void]$w.HandleKey('F5', $none); Wait-Ui 300; Assert-That 'A folder closed by the user stays closed' (-not (Get-Node 'Tag').IsExpanded)
-    # a double click opens and closes a folder, a single one leaves it as it is
-    Push-Folder 'Tag'; $one = (Get-Node 'Tag').IsExpanded; Push-Folder 'Tag' 2; Wait-Ui 200; $two = (Get-Node 'Tag').IsExpanded; Push-Folder 'Tag'; $three = (Get-Node 'Tag').IsExpanded; Push-Folder 'Tag' 2; Wait-Ui 200
-    Assert-That 'A double click opens and closes a folder' (-not $one -and $two -and $three -and -not (Get-Node 'Tag').IsExpanded -and (Get-Node 'Tag').IsSelected)
+    # a click opens a closed folder and never closes one, a double click closes an open one
+    Push-Folder 'Tag'; $one = (Get-Node 'Tag').IsExpanded; Push-Folder 'Tag' 2; Wait-Ui 200; $two = (Get-Node 'Tag').IsExpanded; Push-Folder 'Tag'; $three = (Get-Node 'Tag').IsExpanded; Push-Folder 'Tag' 2; Wait-Ui 200; $four = (Get-Node 'Tag').IsExpanded
+    Assert-That "A click opens a closed folder, a double click on an open one closes it: $one $two $three $four" ($one -and $two -and $three -and -not $four -and (Get-Node 'Tag').IsSelected)
+    Push-Folder 'Tag'; Assert-That 'A click also opens the closed folder that is shown already' (Get-Node 'Tag').IsExpanded; Push-Folder 'Tag'; Push-Folder 'Tag' 2; Wait-Ui 200
     Push-Folder 'Blatt' 2; Assert-That 'A double click on a folder without subfolders only shows it' (-not (Get-Node 'Blatt').IsExpanded -and (Get-Node 'Blatt').IsSelected)
     (Get-Node 'Blatt').IsSelected = $true; Wait-For { $grid.Items.Count -eq 3 }; $grid.UnselectAll(); $grid.SelectedIndex = 0
     Use-Dialog 'Daneben' { [void]$w.HandleKey('N', $none) }; Assert-That 'New folder is made inside the open one' ((Test-Path (Join-Path $many 'Blatt\Daneben')) -and -not (Test-Path (Join-Path $many 'Daneben')))
@@ -689,6 +690,14 @@ try {
     $left = 'Ohne', '2024-13-45', 'Sub', '2024-07-18' | ForEach-Object { Push-Folder $_; Wait-Ui 300; Get-Marked }; Assert-That "Date folders: one without a real date and deleted ones change nothing" (-not ($left | Where-Object { $_ -ne 'Ausflug 2024-07-17' }))
     Push-Folder '2024-07-15'; Wait-Ui 400; [void]$w.HandleKey('Down', $none); Wait-Ui 300; $m4 = Get-Marked; [void]$w.HandleKey('Down', $none); Wait-Ui 400; $m5 = Get-Marked; Assert-That "Date folders: arrows do the same: $m4, $m5" ($m4 -eq '2024-07-15' -and $m5 -eq '2024-07-16 Geburtstag')
     Push-Folder 'Ohne'; Wait-Ui 300; [void]$w.HandleKey('H', $none); Wait-Ui 400; $m6 = Get-Marked; Push-Folder '2024-07-15'; Wait-Ui 400; $m7 = Get-Marked; [void]$w.HandleKey('H', $none); Wait-Ui 400; Assert-That 'Date folders: H always replaces it, from a folder without a date nothing comes along' ($m6 -eq 'Ohne' -and $m7 -eq 'Ohne' -and (Get-Marked) -eq '2024-07-15')
+    # only on the same level, not below or above
+    $lv = Join-Path $root 'ebenen'; 'A\2024-08-01\2024-08-02', 'A\2024-08-03', 'B\2024-08-04', '2024-08-05' | ForEach-Object { New-Item -ItemType Directory (Join-Path $lv $_) -Force | Out-Null }
+    $w.OpenRoot($lv); Wait-For { (Get-Node '2024-08-02') -and (Get-Node '2024-08-04') }; $w.MarkBase("$lv\A\2024-08-01"); Wait-Ui 400; (Get-Node 'B').IsExpanded = $true; Wait-For { Get-Node '2024-08-04' }
+    function Get-Day { @(1..5 | ForEach-Object { "2024-08-0$_" } | Where-Object { (Get-Node $_).IsBase }) -join ',' }
+    $days = '2024-08-02', '2024-08-05', '2024-08-03', '2024-08-04', '2024-08-05', '2024-08-02' | ForEach-Object { Push-Folder $_; Wait-Ui 400; Get-Day }
+    Assert-That "Date folders: only on the same level, beside it or in another folder: $days" (($days -join ' ') -eq '2024-08-01 2024-08-01 2024-08-03 2024-08-04 2024-08-04 2024-08-04')
+    Push-Folder '2024-08-02'; Wait-Ui 300; [void]$w.HandleKey('H', $none); Wait-Ui 400; $d1 = Get-Day; Push-Folder '2024-08-01'; Wait-Ui 400; Assert-That 'Date folders: H works on every level, the folder above does not take over' ($d1 -eq '2024-08-02' -and (Get-Day) -eq '2024-08-02')
+    $w.OpenRoot($dt); Wait-For { Get-Node '2024-07-16 Geburtstag' }; Wait-Ui 300
     $w.MarkReference("$dt\2024-07-16 Geburtstag"); Push-Folder '2024-07-16 Geburtstag'; Wait-Ui 400; Assert-That 'Date folders: the reference folder keeps its mark' ((Get-Marked) -eq '2024-07-15' -and (Get-Node '2024-07-16 Geburtstag').IsReference); $w.MarkReference($null)
 
     # marked main folder: keys and all functions belong to it, wherever the user is
@@ -1063,15 +1072,22 @@ try {
     $l1 = [Text.Encoding]::GetEncoding(28591); [IO.File]::WriteAllBytes("$gc\c.jpg", $l1.GetBytes($l1.GetString([IO.File]::ReadAllBytes("$gc\c.jpg")).Replace('TestCam', 'X/Y:Cam')))
     function Get-Gc { (Get-ChildItem $gc -Recurse -File | ForEach-Object { $_.FullName.Substring($gc.Length + 1) } | Sort-Object) -join ',' }
     $gcAll = Get-Gc; $w.OpenRoot($gc); Wait-For { $grid.Items.Count -eq 5 }; $w.MarkBase($gc); Wait-For { $w.FindName('GroupCamera').IsEnabled }; $gcSeen = @{}
-    function Use-GroupCamera([bool]$Go) {
+    function Use-GroupCamera([bool]$Go, [string[]]$Tick) {
         $ht = New-Object Windows.Threading.DispatcherTimer; $ht.Interval = [TimeSpan]::FromMilliseconds(50)
         $ht.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.GroupDateDialog] -and $_.IsLoaded } | Select-Object -First 1; if (-not $d) { return }; $ht.Stop()
-            $gcSeen.List = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $gcSeen.Note = $d.FindName('Note').Text; $gcSeen.Title = $d.Title; $d.UpdateLayout(); Save-Shot $d '75-camera.png'
+            $gcSeen.List = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $gcSeen.Note = $d.FindName('Note').Text; $gcSeen.Title = $d.Title; $gcSeen.All = ($d.Choices | ForEach-Object { "$($_.Name)=$($_.Chosen)" }) -join ','; $d.UpdateLayout(); Save-Shot $d '75-camera.png'
+            # clicks the boxes like the user: all off, then the wanted ones on
+            if ($Tick) { $boxes = @(Get-Boxes $d.FindName('Devices')); $flip = { param($b) $b.IsChecked = -not $b.IsChecked; $b.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
+                $boxes | Where-Object IsChecked | ForEach-Object { & $flip $_ }; $gcSeen.None = "$($d.FindName('Ok').IsEnabled) $($d.FindName('Ok').Content)"
+                $boxes | Where-Object { $Tick -contains $_.Content.Text } | ForEach-Object { & $flip $_ }; $gcSeen.Ok = $d.FindName('Ok').Content; $gcSeen.Note2 = $d.FindName('Note').Text }
             if ($Go) { $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } else { $d.Close() } }.GetNewClosure())
         $ht.Start(); Invoke-Button 'GroupCamera'; Wait-Ui 600 }
-    Use-GroupCamera $false; Assert-That "Cameras are listed, cancel changes nothing: $($gcSeen.List)" ($gcSeen.List -eq 'TestCam=2,X-Y-Cam=1' -and $gcSeen.Note -like '2 Dateien ohne Aufnahmeger*' -and $gcSeen.Title -like 'Nach Aufnahmeger*' -and (Get-Gc) -eq $gcAll)
+    function Get-Boxes($v) { for ($q = 0; $q -lt [Windows.Media.VisualTreeHelper]::GetChildrenCount($v); $q++) { $c = [Windows.Media.VisualTreeHelper]::GetChild($v, $q); if ($c -is [Windows.Controls.CheckBox]) { $c } else { Get-Boxes $c } } }
+    Use-GroupCamera $false; Assert-That "Cameras are listed, cancel changes nothing: $($gcSeen.List)" ($gcSeen.List -eq 'TestCam=2,X-Y-Cam=1' -and $gcSeen.Note -eq '2 Dateien bleiben im Ordner.' -and $gcSeen.All -eq 'TestCam=True,X-Y-Cam=True,Ohne Gerät=False' -and $gcSeen.Title -like 'Nach Aufnahmeger*' -and (Get-Gc) -eq $gcAll)
     Use-GroupCamera $true; Wait-For { $grid.Items.Count -eq 2 }; Assert-That "Pictures are in the folder of their camera: $(Get-Gc)" ((Get-Gc) -eq 'film.mp4,ohne.jpg,TestCam\a.jpg,TestCam\b.jpg,X-Y-Cam\c.jpg'); Save-Shot $w '76-cameras.png'
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gc) -eq $gcAll }; Wait-Ui 200; Assert-That 'One undo brings them back and removes the folders' ((Get-Gc) -eq $gcAll -and -not (Test-Path "$gc\TestCam"))
+    Use-GroupCamera $true 'X-Y-Cam', 'Ohne Gerät'; Wait-For { $grid.Items.Count -eq 3 }; Assert-That "Devices can be chosen, also pictures without one: $(Get-Gc) / $($gcSeen.None) / $($gcSeen.Ok) / $($gcSeen.Note2)" ((Get-Gc) -eq 'a.jpg,b.jpg,film.mp4,Ohne Gerät\ohne.jpg,X-Y-Cam\c.jpg' -and $gcSeen.None -eq 'False Nichts ausgewählt' -and $gcSeen.Ok -eq '2 Dateien in 2 Ordner verschieben' -and $gcSeen.Note2 -eq '3 Dateien bleiben im Ordner.')
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gc) -eq $gcAll }; Wait-Ui 200
     $cf = [PhotoSorter.Dialogs.GroupDateDialog].GetMethod('CameraFolder', [Reflection.BindingFlags]'Static,NonPublic'); $cn = (@('CON', ' Cam. ', '...', '_RAW') | ForEach-Object { [string]$cf.Invoke($null, [object[]]@([string]$_)) }) -join '|'
     Assert-That "Camera names become valid folder names: $cn" ($cn -eq 'Kamera CON|Cam||Kamera _RAW')
 
@@ -1621,6 +1637,18 @@ public static class SlowWork {
     function Get-Menu($Name) { [void](Test-Row $Name); ($tree.ContextMenu.Items | ForEach-Object { if ($_ -is [Windows.Controls.Separator]) { '-' } else { $_.Header.Text + '|' + $_.InputGestureText } }) -join "`n" }
     (Get-Node 'Handy').IsSelected = $true; Wait-Ui 300; $m1 = Get-Menu 'Urlaub'; $m2 = Get-Menu 'Handy'
     Assert-That 'Context menu: lines after the marks and before the Explorer, N at the open folder' ($m1 -match 'erledigt markieren\|\nZifferntaste\|\d?\n-\nNeuer Unterordner …\|\n' -and $m2 -match 'erledigt markieren\|E\nZifferntaste\|\d?\n-\nNeuer Unterordner …\|N\n' -and $m1 -match 'Ordner löschen\|\n' -and $m2 -match 'Ordner löschen\|Entf\n' -and (Test-FolderKeys) -and $m2 -match '\n-\nIm Windows-Explorer öffnen\|$')
+
+    # opens and closes all folders below one
+    $zw = Join-Path $root 'zweige'; 'P\Q\R\S', 'P\T\U', 'Blatt' | ForEach-Object { New-Item -ItemType Directory (Join-Path $zw $_) -Force | Out-Null }
+    function Use-Menu($Name, $Text) { [void](Get-Menu $Name); $i = $tree.ContextMenu.Items | Where-Object { $_ -is [Windows.Controls.MenuItem] -and $_.Header.Text -eq $Text }; if ($i) { $script:menuOn = $i.IsEnabled; $i.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.MenuItem]::ClickEvent))); Wait-Ui 300 } else { $script:menuOn = $null } }
+    function Get-Opened { @('P', 'Q', 'R', 'T' | Where-Object { $x = Get-Node $_; $x -and $x.IsExpanded }) -join '' }
+    $w.OpenRoot($zw); Wait-For { Get-Node 'S' }; Push-Folder 'Blatt'; $order = Get-Menu 'P'; $leaf = Get-Menu 'Blatt'
+    Assert-That 'Menu: open and close below stand after the finished mark, not for folders without subfolders' ($order -match 'erledigt markieren\|\nAlle untergeordneten Ordner öffnen\|\nAlle untergeordneten Ordner schließen\|\n(Zifferntaste\|\d?\n)?-\n' -and $leaf -notmatch 'untergeordneten')
+    Use-Menu 'P' 'Alle untergeordneten Ordner schließen'; $z1 = Get-Opened; [void](Get-Menu 'P'); $off = -not ($tree.ContextMenu.Items | Where-Object { $_ -is [Windows.Controls.MenuItem] -and $_.Header.Text -like '*schließen' }).IsEnabled
+    (Get-Node 'P').IsExpanded = $false; Use-Menu 'P' 'Alle untergeordneten Ordner öffnen'; $z2 = Get-Opened
+    Assert-That "Menu: all folders below close and open, the shown folder stays: $z1, $z2" ($z1 -eq 'P' -and $off -and $z2 -eq 'PQRT' -and (Get-Node 'Blatt').IsSelected)
+    Push-Folder 'S'; Use-Menu 'P' 'Alle untergeordneten Ordner schließen'; Wait-Ui 300; Assert-That 'Menu: a shown folder inside goes to the closed one around it' ((Get-Node 'Q').IsSelected -and (Get-Opened) -eq 'P')
+    $w.OpenRoot($photos); Wait-For { $grid.Items.Count -eq 40 }; (Get-Node 'Handy').IsSelected = $true; Wait-Ui 300
     $cm = $tree.ContextMenu; $cm.IsOpen = $true; Wait-Ui 300; Save-Shot ([pscustomobject]@{ Content = [Windows.Media.VisualTreeHelper]::GetChild($cm, 0); Background = $w.Background }) '47-menu.png'; $cm.IsOpen = $false
     (Get-Node 'Fotos').IsSelected = $true; Wait-Ui 300
     # menu on a picture

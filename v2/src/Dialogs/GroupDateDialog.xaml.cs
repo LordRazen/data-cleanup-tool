@@ -8,6 +8,16 @@ using PhotoSorter.Core;
 
 namespace PhotoSorter.Dialogs
 {
+    /// <summary>A device, or the pictures without one. Name is also the name of the folder.</summary>
+    public class DeviceChoice
+    {
+        public const string NoDevice = "Ohne Gerät";
+        public string Name { get; set; }
+        public bool Chosen { get; set; }
+        public List<string> Files;
+        public string Count { get { return Files.Count == 1 ? "1 Datei" : Files.Count + " Dateien"; } }
+    }
+
     /// <summary>Asks for day, month or year and shows the folders that come out of it. Also for grouping by camera, see ForCamera.</summary>
     public partial class GroupDateDialog : Window
     {
@@ -15,6 +25,8 @@ namespace PhotoSorter.Dialogs
         readonly List<PhotoItem> usable;
         readonly int rest;
         readonly bool byCamera;
+        /// <summary>Only for grouping by camera.</summary>
+        public List<DeviceChoice> Choices { get; private set; }
         /// <summary>Files that are in a folder named after a date already, and the names of all folders beside it.</summary>
         readonly List<PhotoItem> sorted = new List<PhotoItem>();
         readonly List<string> existing = new List<string>();
@@ -79,8 +91,15 @@ namespace PhotoSorter.Dialogs
             if (byCamera)
             {
                 Title = Heading.Text = "Nach Aufnahmegerät gruppieren";
-                Units.Visibility = Visibility.Collapsed;
+                Units.Visibility = Folders.Visibility = Visibility.Collapsed;
+                DevicesHint.Visibility = Devices.Visibility = Visibility.Visible;
                 NoInit();
+                Choices = usable.GroupBy(p => CameraFolder(p.Camera), StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
+                    .Select(g => new DeviceChoice { Name = g.Key, Chosen = true, Files = g.Select(p => p.FilePath).ToList() }).ToList();
+                // Only pictures: of videos and other files the device is not known. Off at first, so that they stay unless the user wants it.
+                List<string> without = files.Where(p => p.Kind == MediaKind.Photo && CameraFolder(p.Camera) == null).Select(p => p.FilePath).ToList();
+                if (without.Count > 0) Choices.Add(new DeviceChoice { Name = DeviceChoice.NoDevice, Files = without });
+                Devices.ItemsSource = Choices;
             }
             ShellInterop.UseDarkTitleBar(this);
             Loaded += delegate { Ok.Focus(); };
@@ -105,8 +124,7 @@ namespace PhotoSorter.Dialogs
             get
             {
                 if (byCamera)
-                    return usable.GroupBy(p => CameraFolder(p.Camera), StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase)
-                        .Select(g => new KeyValuePair<string, List<string>>(g.Key, g.Select(p => p.FilePath).ToList())).ToList();
+                    return Choices.Where(c => c.Chosen).Select(c => new KeyValuePair<string, List<string>>(c.Name, c.Files)).ToList();
                 return usable.Concat(Again.IsChecked == true ? Misplaced : new List<PhotoItem>()).GroupBy(p => TargetFor(KeyOf(p))).OrderBy(g => g.Key, StringComparer.Ordinal)
                     .Select(g => new KeyValuePair<string, List<string>>(g.Key, g.Select(p => p.FilePath).ToList())).ToList();
             }
@@ -121,9 +139,10 @@ namespace PhotoSorter.Dialogs
             int wrong = byCamera ? 0 : Misplaced.Count, moved = groups.Sum(g => g.Value.Count);
             Again.Visibility = wrong > 0 ? Visibility.Visible : Visibility.Collapsed;
             AgainText.Text = (wrong == 1 ? "1 Datei liegt" : wrong + " Dateien liegen") + " in einem vorhandenen Ordner mit falschem Datum: auch umsortieren";
-            Note.Text = usable.Count + rest == 0 ? "" : rest == 0 ? "Alle Dateien haben ein" + (byCamera ? "e Angabe zum Aufnahmegerät." : " Aufnahmedatum.") : Files(rest) + (byCamera ? " ohne Aufnahmegerät (EXIF) " : " ohne Aufnahmedatum ") + (rest == 1 ? "bleibt" : "bleiben") + " im Ordner.";
+            int stay = byCamera ? usable.Count + rest - moved : rest;
+            Note.Text = usable.Count + rest == 0 ? "" : stay == 0 ? (byCamera ? "Alle Dateien werden verschoben." : "Alle Dateien haben ein Aufnahmedatum.") : Files(stay) + (byCamera ? " " : " ohne Aufnahmedatum ") + (stay == 1 ? "bleibt" : "bleiben") + " im Ordner.";
             Ok.IsEnabled = moved > 0;
-            Ok.Content = Files(moved) + " in " + groups.Count + " Ordner verschieben";
+            Ok.Content = byCamera && moved == 0 ? "Nichts ausgewählt" : Files(moved) + " in " + groups.Count + " Ordner verschieben";
         }
 
         void OnUnit(object sender, RoutedEventArgs e) { if (Folders != null && Ok != null) Fill(); }

@@ -2543,6 +2543,36 @@ namespace PhotoSorter
             }
         }
 
+        int belowRun;
+
+        /// <summary>Opens this folder and all below it in the tree. Links stay closed, they could lead in circles.</summary>
+        async void OpenBelow(FolderNode top)
+        {
+            int run = ++belowRun, seen = 0;
+            Queue<FolderNode> queue = new Queue<FolderNode>();
+            queue.Enqueue(top);
+            while (queue.Count > 0)
+            {
+                FolderNode n = queue.Dequeue();
+                if (n.Children.Count == 0 || n.IsLink) continue;
+                if (seen++ == MaxOpenFolders) { ShowToast("Es sind sehr viele Ordner, nur die ersten " + MaxOpenFolders + " sind jetzt offen.", false); return; }
+                if (!n.IsExpanded)
+                {
+                    n.IsExpanded = true;
+                    await Dispatcher.Yield(DispatcherPriority.Background);
+                    if (run != belowRun) return;
+                }
+                foreach (FolderNode c in n.Children) if (c != null) queue.Enqueue(c);
+            }
+        }
+
+        /// <summary>Closes all folders below this one, which stays as it is. From the outside in: then the open folder changes only once.</summary>
+        void CloseBelow(FolderNode top)
+        {
+            belowRun++;
+            foreach (FolderNode n in top.Loaded().Skip(1).Where(n => n.IsExpanded).ToList()) n.IsExpanded = false;
+        }
+
         /// <summary>Neither inside the marked folder nor around it.</summary>
         static bool IsBeside(string path, string marked) { return marked != null && !FileOps.IsInside(path, marked) && !FileOps.IsInside(marked, path); }
 
@@ -2992,6 +3022,8 @@ namespace PhotoSorter
 
         FolderNode pressedNode;
         bool pressedTwice;
+        /// <summary>The last click opened it, so the second one of a double click must not close it again.</summary>
+        FolderNode openedByClick;
 
         static bool OnArrow(object source)
         {
@@ -3037,8 +3069,11 @@ namespace PhotoSorter
             else
             {
                 GoToFolder(n.FullPath);
-                // A double click works like the arrow. Folders without subfolders have none.
-                if (pressedTwice && n.Children.Count > 0) n.IsExpanded = !n.IsExpanded;
+                // A click opens a closed folder and never closes one. Only a double click on an open folder does.
+                bool opens = !n.IsExpanded && n.Children.Count > 0;
+                if (opens) n.IsExpanded = true;
+                else if (pressedTwice && n != openedByClick) n.IsExpanded = false;
+                openedByClick = opens ? n : null;
             }
         }
 
@@ -3097,6 +3132,11 @@ namespace PhotoSorter
             if (reference || (CanBeReference(n.FullPath) && !marked))
                 AddMenu(m, reference ? "Referenzordner-Markierung entfernen" : "Als Referenzordner markieren", FileOps.Same(n.FullPath, folder ?? "") ? KeyMap.Current.Label("Reference") : "", true, delegate { MarkReference(reference ? null : n.FullPath); });
             AddMenu(m, n.IsDone ? "Erledigt-Markierung entfernen" : "Als erledigt markieren", FileOps.Same(n.FullPath, folder ?? "") ? KeyMap.Current.Label("Done") : "", true, delegate { ToggleDone(n.FullPath); });
+            if (n.Children.Count > 0)
+            {
+                AddMenu(m, "Alle untergeordneten Ordner öffnen", "", true, delegate { OpenBelow(n); });
+                AddMenu(m, "Alle untergeordneten Ordner schließen", "", n.Loaded().Skip(1).Any(c => c.IsExpanded), delegate { CloseBelow(n); });
+            }
             if (!FileOps.Same(n.FullPath, mainFolder) && !marked)
             {
                 if (CanHaveKey(n.FullPath)) AddKeyMenu(m, n.FullPath);
@@ -3204,14 +3244,17 @@ namespace PhotoSorter
                 .Any(m => DateTime.TryParseExact(m.Value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out day));
         }
 
+        /// <summary>Equally deep in the tree, beside each other or in different folders.</summary>
+        static bool SameLevel(string a, string b) { return a.TrimEnd('\\').Count(c => c == '\\') == b.TrimEnd('\\').Count(c => c == '\\'); }
+
         /// <summary>
-        /// The user goes to this folder in the tree. From one day to another the mark of the main folder comes along.
+        /// The user goes to this folder in the tree. From one day to another on the same level the mark of the main folder comes along.
         /// The tree stays as it is: if rows moved now, the second click of a double click would hit another folder.
         /// </summary>
         void GoToFolder(string path)
         {
             string marked = BaseFolder;
-            bool follows = marked != null && !FileOps.Same(marked, path) && HasDate(marked) && HasDate(path) && Directory.Exists(path) && !IsSpecial(Path.GetFileName(path)) && !IsSortedOut(path)
+            bool follows = marked != null && !FileOps.Same(marked, path) && HasDate(marked) && HasDate(path) && SameLevel(marked, path) && Directory.Exists(path) && !IsSpecial(Path.GetFileName(path)) && !IsSortedOut(path)
                 // Something that works in the main folder is running, or the reference folder would lose its mark.
                 && initializing == null && !(searching != null && searchesMain) && !FileOps.IsInside(path, settings.ReferenceFolder);
             if (follows)

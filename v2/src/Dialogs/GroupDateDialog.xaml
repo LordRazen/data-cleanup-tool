@@ -14,8 +14,20 @@
                 </StackPanel>
             </Border>
         </DockPanel>
+        <TextBlock x:Name="DevicesHint" Text="Jedes Gerät mit Haken bekommt einen eigenen Ordner." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Visibility="Collapsed" />
         <Border Background="{StaticResource Bg}" CornerRadius="8" Margin="0,14,0,10">
             <ScrollViewer Height="200" VerticalScrollBarVisibility="Auto" Focusable="False">
+                <Grid>
+                <ItemsControl x:Name="Devices" Margin="14,10" Focusable="False" Visibility="Collapsed">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel Margin="0,4">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                                <CheckBox IsChecked="{Binding Chosen}" Click="OnUnit"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></CheckBox>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <ItemsControl x:Name="Folders" Margin="14,10">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
@@ -26,6 +38,7 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                </Grid>
             </ScrollViewer>
         </Border>
         <CheckBox x:Name="Again" IsChecked="True" Click="OnUnit" Margin="0,0,0,10" Visibility="Collapsed"><TextBlock x:Name="AgainText" TextWrapping="Wrap" /></CheckBox>
