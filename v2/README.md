@@ -74,6 +74,10 @@ Der Stern neben dem Suchfeld zeigt im gewählten Ordner nur noch die Favoriten. 
 
 Der durchgestrichene Stern daneben macht das Gegenteil: Er zeigt nur Dateien, die keine Favoriten sind, und zählt sie im Ordnerbaum. Gibst du einem Bild dort einen Stern, verschwindet es, und das nächste ist ausgewählt. Es ist immer nur einer der beiden Filter an.
 
+## Reihenfolge der Bilder
+
+Die Bilder sind nach Aufnahmedatum sortiert, die ältesten zuerst. Bei Dateien ohne Aufnahmedatum zählt das Änderungsdatum. In der Liste oben kannst du stattdessen Name, Änderungsdatum oder Größe wählen, der Pfeil daneben kehrt die Reihenfolge um. Deine Wahl bleibt gespeichert.
+
 ## Nach Kamera filtern
 
 Die Liste „Alle Kameras“ oben zeigt alle Kameras im gewählten Ordner mit der Anzahl der Dateien.
@@ -118,7 +122,7 @@ Bilder ohne Gerät haben zwei eigene Zeilen: Die mit Aufnahmedatum bleiben zuers
 
 ## Doubletten-Cleanup
 
-Der Button links unten sucht im gewählten Ordner und in allen seinen Unterordnern nach Dateien mit exakt gleichem Inhalt, egal wie sie heißen und in welchem dieser Ordner sie liegen. `_BestOf` und `__ToDelete` darunter bleiben außen vor. Endet ein Name mit einer Nummer wie `_2`, wird diese Datei bevorzugt aussortiert: Von `Strand.jpg` und `Strand_2.jpg` bleibt `Strand.jpg`, egal welche älter ist. Als solche Nummer zählt nur eine einzelne Ziffer von 1 bis 9, `Urlaub_12` oder `IMG_1234` also nicht. Sonst bleibt die Datei mit dem ältesten Erstelldatum. Alle anderen kommen nach `__ToDelete\Doublets`. Wählst du dort ein Bild aus, steht rechts der Pfad zum Original. Ein Klick darauf zeigt es an. Bilder, die nur ähnlich aussehen oder neu gespeichert wurden, zählen nicht. Abbrechen geht jederzeit, Strg+Z macht alles rückgängig.
+Der Button links unten sucht im gewählten Ordner und in allen seinen Unterordnern nach Dateien mit exakt gleichem Inhalt, egal wie sie heißen und in welchem dieser Ordner sie liegen. `_BestOf` und `__ToDelete` darunter bleiben außen vor. Endet ein Name mit einer Nummer wie `_2`, wird diese Datei bevorzugt aussortiert: Von `Strand.jpg` und `Strand_2.jpg` bleibt `Strand.jpg`, egal welche älter ist. Als solche Nummer zählt nur eine einzelne Ziffer von 1 bis 9, `Urlaub_12` oder `IMG_1234` also nicht. Sonst bleibt die Datei mit dem ältesten Erstelldatum. Alle anderen kommen nach `__ToDelete\Doublets`. Wählst du dort ein Bild aus, steht rechts der Pfad zum Original. Ein Klick darauf zeigt es an. Bilder, die nur ähnlich aussehen oder neu gespeichert wurden, zählen nicht. Vor dem Start fragt das Programm nach: „Ja“ oder Enter startet, „Nein“ oder Esc bricht ab. In der Initialisierung (**I**) läuft die Funktion ohne diese Frage. Abbrechen geht jederzeit, Strg+Z macht alles rückgängig.
 
 ## Doubletten im Referenzordner
 

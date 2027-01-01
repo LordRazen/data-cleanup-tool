@@ -2,7 +2,7 @@
 
 namespace PhotoSorter.Dialogs
 {
-    /// <summary>Asks before a function that undoes a lot of work, deletes files for good or deletes favourites. Everything else is reverted with undo and does not ask.</summary>
+    /// <summary>Asks before a function that undoes a lot of work, deletes files for good or deletes favourites, and before the duplicate cleanup. Everything else is reverted with undo and does not ask.</summary>
     public partial class ConfirmDialog : Window
     {
         public ConfirmDialog(string heading, string explanation, string yes, string no = "Abbrechen", bool yesIsDefault = false)

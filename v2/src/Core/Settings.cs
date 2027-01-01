@@ -41,7 +41,8 @@ namespace PhotoSorter.Core
         /// <summary>Folders the user marked as finished. They keep the mark when they are moved or renamed.</summary>
         [DataMember] public List<string> DoneFolders { get; set; }
         [DataMember] public double ThumbSize { get; set; }
-        [DataMember] public int SortIndex { get; set; }
+        /// <summary>0 name, 1 date taken (default), 2 date modified, 3 size. Null in older settings files, whose "SortIndex" was the old default and is not read any more.</summary>
+        [DataMember] public int? SortBy { get; set; }
         [DataMember] public bool SortDescending { get; set; }
         [DataMember] public double WindowWidth { get; set; }
         [DataMember] public double WindowHeight { get; set; }
@@ -67,6 +68,7 @@ namespace PhotoSorter.Core
             if (OwnCameras == null) OwnCameras = new List<string>();
             if (OtherCameras == null) OtherCameras = new List<string>();
             if (ClosedSections == null) ClosedSections = new List<string>();
+            if (SortBy == null) { SortBy = 1; SortDescending = false; }
             if (ThumbSize < 100 || ThumbSize > 260) ThumbSize = 160;
             if (WindowWidth < 900) WindowWidth = 1400;
             if (WindowHeight < 560) WindowHeight = 860;

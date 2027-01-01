@@ -149,7 +149,7 @@ namespace PhotoSorter
             Height = Math.Min(settings.WindowHeight, SystemParameters.WorkArea.Height);
             if (settings.Maximized) WindowState = WindowState.Maximized;
             SizeSlider.Value = settings.ThumbSize;
-            SortBox.SelectedIndex = Math.Max(0, Math.Min(3, settings.SortIndex));
+            SortBox.SelectedIndex = Math.Max(0, Math.Min(3, settings.SortBy.Value));
             StripToggle.IsChecked = settings.ShowStrip;
             ready = true;
             ApplyCellSize();
@@ -1375,6 +1375,11 @@ namespace PhotoSorter
             if (!await EnsureBase(FindDuplicates)) return;
             if (folder == null || searching != null || initializing != null) return;
             string root = folder;
+            bool sure = new Dialogs.ConfirmDialog("Doubletten-Cleanup starten?",
+                "Das Programm sucht im gewählten Ordner und in allen Unterordnern nach Dateien mit exakt gleichem Inhalt. Eine bleibt jeweils, die anderen kommen nach „" + Path.Combine(RejectName, DoubletName) + "“.\n\nStrg+Z macht es rückgängig.",
+                "Ja", "Nein", true) { Owner = this }.ShowDialog() == true;
+            PhotoGrid.Focus();
+            if (!sure) return;
             await SearchDuplicates(stop => new DuplicateSearch(DuplicateSearch.FilesBelow(root, stop), stop), () => FileOps.Same(folder, root), "Keine Doubletten gefunden.");
         }
 
@@ -3345,7 +3350,7 @@ namespace PhotoSorter
         async void OnSortChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!ready) return;
-            settings.SortIndex = SortBox.SelectedIndex;
+            settings.SortBy = SortBox.SelectedIndex;
             if (SortBox.SelectedIndex == 1) await ReadTakenDates();
             ReapplyView();
         }

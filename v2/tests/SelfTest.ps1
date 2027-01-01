@@ -73,6 +73,13 @@ function List([string[]]$Items) { , [string[]]$Items }
 $tools = [PhotoSorter.Core.ImageTools]; $ops = [PhotoSorter.Core.FileOps]
 try {
     if ($parts | Where-Object { $_ -in 'All', 'Core' }) {
+    # --- default order: date taken, oldest first. Files of older versions always held the old default, a later choice is kept
+    $sf = Join-Path $root 'data\settings.json'; New-Item -ItemType Directory (Split-Path $sf) -Force | Out-Null
+    $s = [PhotoSorter.Core.Settings]::Load(); Assert-That 'New settings: date taken, ascending' ($s.SortBy -eq 1 -and -not $s.SortDescending)
+    [IO.File]::WriteAllText($sf, '{"LastFolder":"C:\\x","SortDescending":false,"SortIndex":0}'); $s = [PhotoSorter.Core.Settings]::Load()
+    Assert-That 'Older settings get the new order and keep the rest' ($s.SortBy -eq 1 -and -not $s.SortDescending -and $s.LastFolder -eq 'C:\x')
+    $s.SortBy = 0; $s.SortDescending = $true; $s.Save(); $s = [PhotoSorter.Core.Settings]::Load(); Assert-That 'A chosen order is kept' ($s.SortBy -eq 0 -and $s.SortDescending); Remove-Item $sf
+
     # --- rotation: only the display is turned, never the file
     $views = [PhotoSorter.Core.ViewTurns]; $a = Join-Path $root 'a.jpg'; New-Picture $a 640 400 1; $old = [DateTime]'2020-05-06 07:08:09'
     (Get-Item $a).LastWriteTime = $old; (Get-Item $a).CreationTime = $old; $orig = Get-Bytes $a
@@ -1166,7 +1173,13 @@ try {
     $never = [Delegate]::CreateDelegate([Func[bool]], [Threading.Thread]::CurrentThread, [Threading.Thread].GetProperty('IsThreadPoolThread').GetGetMethod())
     $s = New-Object PhotoSorter.Core.DuplicateSearch ([string[]](Get-ChildItem $num).FullName), $never
     $s.Run(); Assert-That 'Duplicates: files with a copy number go first' ((($s.Superfluous().Keys | Split-Path -Leaf | Sort-Object) -join ',') -eq 'Neu.jpg,Strand_2.jpg,Strand_2_3.jpg,x_2.jpg,y.jpg')
-    $w.OpenRoot($dup); $w.MarkBase($dup); Wait-For { $grid.Items.Count -eq 9 }; $find = $w.FindName('FindDuplicates'); $pressFind = { $find.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
+    $w.OpenRoot($dup); $w.MarkBase($dup); Wait-For { $grid.Items.Count -eq 9 }; $find = $w.FindName('FindDuplicates'); $dq = @{ Button = 'Yes'; Count = 0 }
+    # the button asks first: $dq.Button is the answer
+    $pressFind = { $script:qf = New-Object Windows.Threading.DispatcherTimer; $qf.Interval = [TimeSpan]::FromMilliseconds(30)
+        $qf.add_Tick({ $d = $app.Windows | Where-Object { $_ -is [PhotoSorter.Dialogs.ConfirmDialog] -and $_.IsLoaded } | Select-Object -First 1; if ($d) { $qf.Stop(); $dq.Count++; $dq.Text = "$($d.FindName('Heading').Text) $($d.FindName('Yes').Content)/$($d.FindName('No').Content)/$($d.FindName('Yes').IsDefault)"; Save-Shot $d '50-ask-duplicates.png'
+            if ($dq.Button -eq 'No') { $d.Close() } else { $d.FindName('Yes').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) } } })
+        $qf.Start(); $find.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); $qf.Stop() }
+    $dq.Button = 'No'; & $pressFind; Wait-Ui 500; Assert-That "Duplicates: asks first, no changes nothing: $($dq.Text)" ($dq.Count -eq 1 -and $dq.Text -eq 'Doubletten-Cleanup starten? Ja/Nein/True' -and $find.IsEnabled -and $w.FindName('WorkPanel').Visibility -ne 'Visible' -and $grid.Items.Count -eq 9 -and -not (Test-Path "$dup\__ToDelete")); $dq.Button = 'Yes'
     Assert-That 'Duplicate button is on' $find.IsEnabled; & $pressFind
     Assert-That 'Duplicates: progress is shown' ($w.FindName('WorkPanel').Visibility -eq 'Visible' -and -not $find.IsEnabled)
     Wait-For { $grid.Items.Count -eq 6 }; Wait-Ui 200; Save-Shot $w '33-duplicates.png'
@@ -1263,6 +1276,13 @@ try {
     }
 
     if (Test-Section 'View') {
+    # default order: z.jpg has a date taken (2023) and a newer file date, the others count by file date
+    $od = Join-Path $root 'order'; New-Item -ItemType Directory $od | Out-Null; 'a', 'm', 'z' | ForEach-Object { New-Picture (Join-Path $od "$_.jpg") 300 200 5 }
+    Save-Oriented "$od\z.jpg" "$od\z.tmp" 0; Move-Item "$od\z.tmp" "$od\z.jpg" -Force
+    (Get-Item "$od\a.jpg").LastWriteTime = [DateTime]'2024-01-01'; (Get-Item "$od\m.jpg").LastWriteTime = [DateTime]'2020-01-01'; (Get-Item "$od\z.jpg").LastWriteTime = [DateTime]'2025-01-01'
+    $w.OpenRoot($od); Wait-For { $grid.Items.Count -eq 3 }; $order = ($grid.Items | ForEach-Object Name) -join ','
+    Assert-That "Sorted by date taken, oldest first: $order" ($order -eq 'm.jpg,z.jpg,a.jpg' -and $w.FindName('SortBox').SelectedIndex -eq 1)
+
     # 6.jpg says "turn right", 7.jpg needs nothing, v.mp4 cannot be turned
     $up = Join-Path $root 'up'; New-Item -ItemType Directory $up | Out-Null; 6, 7 | ForEach-Object { New-Picture (Join-Path $up "$_.jpg") 600 400 $_ }
     $six = Join-Path $up '6.jpg'; Save-Oriented $six "$six.tmp" 6; Move-Item "$six.tmp" $six -Force; [IO.File]::WriteAllText((Join-Path $up 'v.mp4'), 'x'); $before = Get-Bytes $six
