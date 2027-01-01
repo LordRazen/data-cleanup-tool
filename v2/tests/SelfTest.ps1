@@ -271,6 +271,8 @@ try {
         $e.RoutedEvent = [Windows.DragDrop]::DropEvent; $e.Source = $Source; $e
     }
     function Get-Node($Name) { $w.FindName('Tree').Items[0].Loaded() | Where-Object { $_.Name -eq $Name } | Select-Object -First 1 }
+    # With a main folder only its first level opens by itself. Tests that need a folder further down open the tree like the menu does.
+    function Open-All { [void]$w.GetType().GetMethod('OpenBelow', [Reflection.BindingFlags]'NonPublic,Instance').Invoke($w, [object[]]@(,$w.FindName('Tree').Items[0])); Wait-Ui 200 }
     function Get-Visual($Node) { $v = New-Object Windows.Controls.TextBlock; $v.DataContext = $Node; $v }
     $tree = $w.FindName('Tree'); $strip = $w.FindName('Strip'); $shift = [Windows.Input.ModifierKeys]::Shift
     function Push-Folder($Name, $Clicks = 1) {
@@ -664,15 +666,15 @@ try {
 
     # with a main folder the keys are shared by all folders below it, at any depth
     $kt = Join-Path $root 'tief'; New-Item -ItemType Directory "$kt\H\A\B\C", "$kt\H\D", "$kt\H\_BestOf\s", "$kt\Neben" | Out-Null; 1..3 | ForEach-Object { [IO.File]::WriteAllText("$kt\H\$_.txt", $_) }
-    $w.OpenRoot($kt); $w.MarkBase("$kt\H"); (Get-Node 'H').IsSelected = $true; Wait-For { $grid.Items.Count -eq 3 -and (Get-Node 'C') }
+    $w.OpenRoot($kt); $w.MarkBase("$kt\H"); Open-All; (Get-Node 'H').IsSelected = $true; Wait-For { $grid.Items.Count -eq 3 -and (Get-Node 'C') }
     $can = $w.GetType().GetMethod('CanHaveKey', $flags); $may = "$kt\H\A\B\C", "$kt\H\D", "$kt\H\_BestOf\s", "$kt\H\_BestOf", "$kt\Neben", "$kt\H" | ForEach-Object { [int]$can.Invoke($w, [object[]]@($_.PSObject.BaseObject)) }
     Assert-That 'Keys: all folders in the main folder except those with a function' (($may -join '') -eq '110000')
     $w.AssignKey("$kt\H\A\B\C", 1); $w.AssignKey("$kt\H\D", 2); $w.SelectIndex(0); [void]$w.HandleKey('D1', $none); Wait-For { Test-Path "$kt\H\A\B\C\1.txt" }; Wait-Ui 200
     (Get-Node 'D').IsSelected = $true; Wait-Ui 300; Assert-That 'Keys: a deep folder has one, also while another folder is open' ((Test-Path "$kt\H\A\B\C\1.txt") -and (Get-Node 'C').Key -eq '1' -and (Get-Node 'D').Key -eq '2')
-    $w.DeleteFolder("$kt\H\A"); Wait-For { -not (Test-Path "$kt\H\A") }; Wait-Ui 300; $w.AssignKey("$kt\H\D", 1); [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$kt\H\A\B\C" }; Wait-Ui 400
+    $w.DeleteFolder("$kt\H\A"); Wait-For { -not (Test-Path "$kt\H\A") }; Wait-Ui 300; $w.AssignKey("$kt\H\D", 1); [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$kt\H\A\B\C" }; Wait-Ui 400; Open-All
     Assert-That 'Keys: a folder that comes back does not take a key away' ((Get-Node 'D').Key -eq '1' -and -not (Get-Node 'C').Key)
     $w.AssignKey("$kt\H\A\B\C", 1); Assert-That 'Keys: a key moves between levels' ((Get-Node 'C').Key -eq '1' -and -not (Get-Node 'D').Key -and $w.FindName('ToastText').Text -like '*bisher*D*')
-    $w.DeleteFolder("$kt\H\A"); Wait-For { -not (Test-Path "$kt\H\A") }; Wait-Ui 300; [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$kt\H\A\B\C" }; Wait-Ui 400; Assert-That 'Keys: undo gives the key of a deep folder back' ((Get-Node 'C').Key -eq '1')
+    $w.DeleteFolder("$kt\H\A"); Wait-For { -not (Test-Path "$kt\H\A") }; Wait-Ui 300; [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$kt\H\A\B\C" }; Wait-Ui 400; Open-All; Assert-That 'Keys: undo gives the key of a deep folder back' ((Get-Node 'C').Key -eq '1')
 
     # a digit after a click on a folder gives it the key and moves no file
     [IO.File]::WriteAllText("$kt\H\D\d.txt", 'd'); Push-Folder 'D'; [void]$w.HandleKey('F5', $none); Wait-For { $grid.Items.Count -eq 1 }; [void]$w.HandleKey('D1', $none); Wait-Ui 200
@@ -687,18 +689,28 @@ try {
     Push-Folder '2024-07-15'; Wait-Ui 300; $m0 = Get-Marked; [void]$w.HandleKey('H', $none); Wait-Ui 400; $m1 = Get-Marked; Assert-That 'Date folders: without a main folder only H sets it' ($m0 -eq '' -and $m1 -eq '2024-07-15')
     Push-Folder '2024-07-16 Geburtstag'; Wait-Ui 400; $m2 = Get-Marked; $note = $w.FindName('ToastText').Text; Push-Folder 'Ausflug 2024-07-17'; Wait-Ui 400; $m3 = Get-Marked; Save-Shot $w '91-date-main.png'
     Assert-That "Date folders: another one becomes the main folder by a click: $m2, $m3" ($m2 -eq '2024-07-16 Geburtstag' -and $m3 -eq 'Ausflug 2024-07-17' -and $note -eq 'Hauptordner: 2024-07-16 Geburtstag' -and (Get-Node 'Ausflug 2024-07-17').IsSelected -and (Get-Node '2024-07-15').IsOutside -and (Get-Node '2024-07-15').IsExpanded)
-    $left = 'Ohne', '2024-13-45', 'Sub', '2024-07-18' | ForEach-Object { Push-Folder $_; Wait-Ui 300; Get-Marked }; Assert-That "Date folders: one without a real date and deleted ones change nothing" (-not ($left | Where-Object { $_ -ne 'Ausflug 2024-07-17' }))
-    Push-Folder '2024-07-15'; Wait-Ui 400; [void]$w.HandleKey('Down', $none); Wait-Ui 300; $m4 = Get-Marked; [void]$w.HandleKey('Down', $none); Wait-Ui 400; $m5 = Get-Marked; Assert-That "Date folders: arrows do the same: $m4, $m5" ($m4 -eq '2024-07-15' -and $m5 -eq '2024-07-16 Geburtstag')
+    $left = 'Ohne', '2024-13-45', '2024-07-18' | ForEach-Object { Push-Folder $_; Wait-Ui 300; Get-Marked }; Assert-That "Date folders: one without a real date and deleted ones change nothing" (-not ($left | Where-Object { $_ -ne 'Ausflug 2024-07-17' }))
+    Push-Folder 'Sub'; Wait-Ui 400; Assert-That 'Date folders: a folder inside another one marks the date folder around it' ((Get-Marked) -eq '2024-07-15' -and (Get-Node 'Sub').IsSelected -and $w.FindName('ToastText').Text -eq 'Hauptordner: 2024-07-15')
+    Push-Folder 'Ausflug 2024-07-17'; Wait-Ui 400; Push-Folder '2024-07-15'; Wait-Ui 400; [void]$w.HandleKey('Down', $none); Wait-Ui 300; $m4 = Get-Marked; [void]$w.HandleKey('Down', $none); Wait-Ui 400; $m5 = Get-Marked; Assert-That "Date folders: arrows do the same: $m4, $m5" ($m4 -eq '2024-07-15' -and $m5 -eq '2024-07-16 Geburtstag')
     Push-Folder 'Ohne'; Wait-Ui 300; [void]$w.HandleKey('H', $none); Wait-Ui 400; $m6 = Get-Marked; Push-Folder '2024-07-15'; Wait-Ui 400; $m7 = Get-Marked; [void]$w.HandleKey('H', $none); Wait-Ui 400; Assert-That 'Date folders: H always replaces it, from a folder without a date nothing comes along' ($m6 -eq 'Ohne' -and $m7 -eq 'Ohne' -and (Get-Marked) -eq '2024-07-15')
     # only on the same level, not below or above
     $lv = Join-Path $root 'ebenen'; 'A\2024-08-01\2024-08-02', 'A\2024-08-03', 'B\2024-08-04', '2024-08-05' | ForEach-Object { New-Item -ItemType Directory (Join-Path $lv $_) -Force | Out-Null }
     $w.OpenRoot($lv); Wait-For { (Get-Node '2024-08-02') -and (Get-Node '2024-08-04') }; $w.MarkBase("$lv\A\2024-08-01"); Wait-Ui 400; (Get-Node 'B').IsExpanded = $true; Wait-For { Get-Node '2024-08-04' }
     function Get-Day { @(1..5 | ForEach-Object { "2024-08-0$_" } | Where-Object { (Get-Node $_).IsBase }) -join ',' }
     $days = '2024-08-02', '2024-08-05', '2024-08-03', '2024-08-04', '2024-08-05', '2024-08-02' | ForEach-Object { Push-Folder $_; Wait-Ui 400; Get-Day }
-    Assert-That "Date folders: only on the same level, beside it or in another folder: $days" (($days -join ' ') -eq '2024-08-01 2024-08-01 2024-08-03 2024-08-04 2024-08-04 2024-08-04')
+    Assert-That "Date folders: only on the same level, beside it or in another folder: $days" (($days -join ' ') -eq '2024-08-01 2024-08-01 2024-08-03 2024-08-04 2024-08-04 2024-08-01')
     Push-Folder '2024-08-02'; Wait-Ui 300; [void]$w.HandleKey('H', $none); Wait-Ui 400; $d1 = Get-Day; Push-Folder '2024-08-01'; Wait-Ui 400; Assert-That 'Date folders: H works on every level, the folder above does not take over' ($d1 -eq '2024-08-02' -and (Get-Day) -eq '2024-08-02')
     $w.OpenRoot($dt); Wait-For { Get-Node '2024-07-16 Geburtstag' }; Wait-Ui 300
     $w.MarkReference("$dt\2024-07-16 Geburtstag"); Push-Folder '2024-07-16 Geburtstag'; Wait-Ui 400; Assert-That 'Date folders: the reference folder keeps its mark' ((Get-Marked) -eq '2024-07-15' -and (Get-Node '2024-07-16 Geburtstag').IsReference); $w.MarkReference($null)
+
+    # marking opens only the first level
+    $fl = Join-Path $root 'stufen'; 'X\X1\X2\X3', 'Y\Y1\Y2' | ForEach-Object { New-Item -ItemType Directory (Join-Path $fl $_) -Force | Out-Null }
+    function Get-Opened2 { @('X', 'X1', 'X2', 'Y', 'Y1' | Where-Object { $x = Get-Node $_; $x -and $x.IsExpanded }) -join ',' }
+    $w.OpenRoot($fl); Wait-For { Get-Node 'Y2' }; $w.MarkBase("$fl\Y"); Wait-Ui 300; $w.OpenRoot($photos); Wait-Ui 300; $w.OpenRoot($fl); Wait-For { Get-Node 'Y1' }; Wait-Ui 300; $o0 = Get-Opened2
+    Push-Folder 'X'; [void]$w.HandleKey('H', $none); Wait-Ui 500; $o1 = Get-Opened2; [void]$w.HandleKey('F5', $none); Wait-Ui 500; $o2 = Get-Opened2
+    Assert-That "Marking opens only the first level, also after F5: $o0 / $o1 / $o2" ($o0 -eq 'Y' -and $o1 -eq 'X' -and $o2 -eq 'X' -and (Get-Node 'X').IsBase)
+    [void]$w.HandleKey('H', $none); Wait-Ui 500; $o3 = Get-Opened2; Assert-That "Without the mark only the folders it closed open again: $o3" ($o3 -eq 'X,Y'); [void]$w.HandleKey('H', $none); Wait-Ui 300
+    Push-Folder 'X1'; Push-Folder 'X2'; Push-Folder 'X3'; Wait-Ui 300; [void]$w.AddTarget("$fl\X\X1\X2\X3", 'Erster'); Wait-Ui 400; Assert-That 'The first subfolder of the shown folder is visible at once' ((Get-Node 'X3').IsExpanded -and (Get-Node 'Erster'))
 
     # marked main folder: keys and all functions belong to it, wherever the user is
     $mb = Join-Path $root 'base'; 'Reise\Tag1', 'Reise\Tag2', 'Andere\innen' | ForEach-Object { New-Item -ItemType Directory (Join-Path $mb $_) -Force | Out-Null; Start-Sleep -Milliseconds 30 }
@@ -722,7 +734,7 @@ try {
     [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path $rs }; Wait-Ui 300; (Get-Node 'Reise').IsExpanded = $true; Wait-Ui 200
     Assert-That 'Undo brings mark and keys back' ((Get-Node 'Reise').IsBase -and (Get-Node 'Tag1').Key -eq '1' -and (Get-Node 'Tag2').Key -eq '2')
     $w.OpenRoot($photos); Wait-Ui 300; $w.OpenRoot($mb); Wait-Ui 300; Assert-That 'Mark is remembered' ((Get-Node 'Reise').IsBase -and -not (Get-Node 'Andere').IsExpanded -and (Get-Node 'Andere').IsOutside)
-    $w.MarkBase($null); Wait-Ui 300; Assert-That 'Mark removed: nothing is grey, folders are open again' (-not (Get-Node 'Reise').IsBase -and (Get-Node 'Andere').Key -and -not (Get-Node 'Andere').IsOutside -and (Get-Node 'Andere').IsExpanded)
+    $w.MarkBase($null); Wait-Ui 300; Assert-That 'Mark removed: nothing is grey' (-not (Get-Node 'Reise').IsBase -and (Get-Node 'Andere').Key -and -not (Get-Node 'Andere').IsOutside)
 
     # H marks the open folder, Shift+H opens the marked one
     [void]$w.HandleKey('H', $shift); Wait-Ui 100; Assert-That 'Shift+H without a mark explains itself' ($w.FindName('ToastText').Text -like 'Kein Hauptordner*')
@@ -778,7 +790,7 @@ try {
     $w.FindName('Tree').Items[0].IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 -and (Get-Node 'search').IsSelected }
 
     # folders changed outside the program
-    New-Item -ItemType Directory "$se\Neu\Innen" -Force | Out-Null; [IO.File]::WriteAllText("$se\Neu\a.jpg", 'x'); Wait-For { (Get-Node 'Innen') -and (Get-Node 'Neu').CountText -eq ' (1)' }
+    New-Item -ItemType Directory "$se\Neu\Innen" -Force | Out-Null; [IO.File]::WriteAllText("$se\Neu\a.jpg", 'x'); Wait-For { Get-Node 'Neu' }; Open-All; Wait-For { (Get-Node 'Innen') -and (Get-Node 'Neu').CountText -eq ' (1)' }
     Assert-That 'A folder made outside appears with its subfolder and count' ((Get-Node 'Innen') -and (Get-Node 'Neu').CountText -eq ' (1)')
     (Get-Node 'Innen').IsSelected = $true; Wait-Ui 300; Remove-Item "$se\Neu" -Recurse; Wait-For { -not (Get-Node 'Neu') -and (Get-Node 'search').IsSelected -and $grid.Items.Count -eq 2 }
     Assert-That 'An open folder deleted outside vanishes, the next one above opens' (-not (Get-Node 'Neu') -and (Get-Node 'search').IsSelected -and $grid.Items.Count -eq 2)
@@ -1232,6 +1244,7 @@ try {
     Wait-For { $grid.Items.Count -eq 6 }; Wait-Ui 200; Save-Shot $w '33-duplicates.png'
     Assert-That 'Duplicates go to __Doublets, the oldest stays' (((Get-ChildItem "$dup\__ToDelete\Doublets" | Sort-Object Name | ForEach-Object Name) -join ',') -eq 'a.jpg,gleich.jpg,neu.jpg,t1.txt,v1.mp4' -and (Test-Path "$dup\alt.jpg") -and (Test-Path "$dup\v2.mp4"))
     Assert-That 'Similar, one byte different and empty files stay, also the oldest in a subfolder, favourites and sorted out files' (@('aehnlich.jpg', 'einbyte.jpg', 'leer1.txt', 'leer2.txt', 'Unter\Tief\t2.txt', '_BestOf\t3.txt', 'Unter\__ToDelete\t4.txt' | Where-Object { Test-Path "$dup\$_" }).Count -eq 7)
+    Open-All
     Assert-That 'Sorted out folders are grey, also with the old name' ((Get-Node 'Doublets').IsSortedOut -and [PhotoSorter.Core.FolderNode]::IsSortedOutName('_ToDelete') -and -not [PhotoSorter.Core.FolderNode]::IsSortedOutName('_BestOf'))
     Assert-That 'System folders are marked, others not' ((Get-Node '_BestOf').IsSystem -and -not (Get-Node 'Unter').IsSystem -and -not (Get-Node 'Doublets').Key)
     $link = $w.FindName('OriginalLink'); $pressLink = { $link.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }
@@ -1295,7 +1308,7 @@ try {
     $script:task = $w.SearchReference($refOut); (Get-Node 'Sub').IsSelected = $true; Wait-For { $script:task.IsCompleted }; Wait-Ui 300
     Assert-That 'Reference outside: only what is there too is moved, also after opening another folder' ((Get-Moved) -eq 'x.txt,y.txt,z.txt' -and (Test-Path "$refMain\p1.txt") -and (Test-Path "$refMain\p2.txt") -and (Test-Path "$refMain\weg.txt") -and (Test-Path "$refMain\leer.txt") -and (Test-Path "$refMain\_BestOf\x.txt"))
     Assert-That 'Reference outside: untouched' ((Get-State $refOut) -eq $outBefore)
-    (Get-Node 'Doublets').IsSelected = $true; Wait-For { $link.Content -like "$refOut\*" }; Assert-That 'Reference: link to the file outside' ($link.Content -like "$refOut\?.txt" -and $link.ToolTip -like '*Explorer*')
+    Open-All; (Get-Node 'Doublets').IsSelected = $true; Wait-For { $link.Content -like "$refOut\*" }; Assert-That 'Reference: link to the file outside' ($link.Content -like "$refOut\?.txt" -and $link.ToolTip -like '*Explorer*')
     Invoke-Reference $refOut; Assert-That 'Reference: nothing left to find' ($w.FindName('ToastText').Text -like 'Keine Datei im Hauptordner*')
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-State $refMain) -eq $mainBefore }; Assert-That 'Reference: undo' ((Get-State $refMain) -eq $mainBefore)
     Invoke-Reference "$refMain\Archiv"; Assert-That 'Reference inside: its own files stay, also doublets there' ((Get-Moved) -eq 'p1.txt,p2.txt' -and (Test-Path "$refMain\Archiv\p.txt") -and (Test-Path "$refMain\Archiv\Alt\p.txt"))
@@ -1420,7 +1433,7 @@ try {
     $sortE.RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))); Wait-For { $grid.Items.Count -eq 11 }; $un = "$ip\__ToDelete\iPhone-Originale"
     Assert-That 'Only originals with a fitting edited picture move' (((Get-ChildItem $un | Sort-Object Name | ForEach-Object Name) -join ',') -eq 'IMG_1001.JPG,IMG_1006.PNG' -and @(Get-ChildItem $ip -File).Count -eq 11)
     Assert-That 'Different capture time is explained' ($w.FindName('ToastText').Text -like '2 Originale*1 Original bleibt*')
-    Wait-For { Get-Node 'iPhone-Originale' }; (Get-Node 'iPhone-Originale').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 -and $link.Content -eq "$ip\IMG_E1001.JPG" }
+    Wait-For { Get-Node "__ToDelete" }; Open-All; (Get-Node 'iPhone-Originale').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 -and $link.Content -eq "$ip\IMG_E1001.JPG" }
     Assert-That 'Link to the edited version' ($link.Content -eq "$ip\IMG_E1001.JPG" -and $link.IsVisible -and $w.FindName('OriginalLabel').Text -eq 'Bearbeitet' -and -not $sortE.IsEnabled); Save-Shot $w '35-edited.png'
     Move-Item "$ip\IMG_E1001.JPG" "$ip\Unter\"; $w.SelectIndex(1); Wait-For { $link.Content -like '*E1006.JPG' }; $w.SelectIndex(0); Wait-For { $link.Content -eq "$ip\Unter\IMG_E1001.JPG" }; Assert-That 'A moved edited version is found by its name' ($link.Content -eq "$ip\Unter\IMG_E1001.JPG")
     & $pressLink; Wait-For { $grid.SelectedItem.Name -eq 'IMG_E1001.JPG' }; Assert-That 'Click shows the edited version' ($grid.SelectedItem.FilePath -eq "$ip\Unter\IMG_E1001.JPG")
@@ -1676,6 +1689,7 @@ public static class SlowWork {
     Invoke-Button 'TidyRaw'; Wait-For { $grid.Items.Count -eq 42 }
     Assert-That 'RAW moved' ((Get-Count (Join-Path $photos '_RAW')) -eq 2)
     Invoke-Button 'TidyOther'; Wait-For { (Get-Tidy 'TidyOther') -eq '0' }
+    Open-All
     Assert-That 'Others moved, pictures stay' ((Get-Count (Join-Path $photos '__ToDelete\Sonstiges')) -eq 2 -and (Get-Node 'Sonstiges').IsSortedOut -and -not (Get-Node 'Sonstiges').Key -and $grid.Items.Count -eq 40)
     [void]$w.HandleKey('Z', [Windows.Input.ModifierKeys]::Control); Wait-For { (Get-Tidy 'TidyOther') -eq '2' }
     Assert-That 'Undone Sonstiges folder leaves the list' ((Get-Keys) -eq ($names -join ',') -and (Get-Node '_RAW').Key -eq $null -and -not (Get-Node 'Sonstiges'))

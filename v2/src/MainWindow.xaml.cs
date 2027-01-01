@@ -218,6 +218,7 @@ namespace PhotoSorter
             FolderNode root = new FolderNode(path) { IsExpanded = true, IsSelected = true };
             Tree.ItemsSource = new[] { root };
             ShowKeys();
+            openAll = true;
             OpenTree();
             if (!FileOps.Same(folder ?? "", path)) LoadFolder(path);
         }
@@ -2509,9 +2510,12 @@ namespace PhotoSorter
         const int MaxOpenFolders = 500;
         int openRun;
         string closedFor;
+        /// <summary>No folder was marked since the tree was opened.</summary>
+        bool openAll;
 
         /// <summary>
         /// Opens all folders that were never open, upper levels first and one at a time, so that the window stays usable.
+        /// With a marked folder only the way to it and its first level. After that only what the mark had closed opens again.
         /// Limited, because the main folder could be a whole drive. Links could lead in circles.
         /// Folders beside the marked folder stay closed. The ones above it have to be open, otherwise it would be hidden.
         /// </summary>
@@ -2519,6 +2523,7 @@ namespace PhotoSorter
         {
             int run = ++openRun, seen = 0;
             string marked = BaseFolder;
+            if (marked != null) openAll = false;
             // Only when the mark changes: what the user opens afterwards stays open.
             if (!FileOps.Same(marked ?? "", closedFor ?? ""))
             {
@@ -2526,13 +2531,19 @@ namespace PhotoSorter
                 // Closing a folder around the open one would select another folder.
                 foreach (FolderNode n in Tree.Items.Cast<FolderNode>().SelectMany(r => r.Loaded()).ToList())
                     if (n.IsExpanded && IsBeside(n.FullPath, marked) && (FileOps.Same(n.FullPath, folder ?? "") || !FileOps.IsInside(folder, n.FullPath))) n.CloseByMark();
+                FolderNode main = marked == null ? null : NodeOf(marked);
+                if (main != null && main.Children.Count > 0) main.IsExpanded = true;
             }
+            // A folder without subfolders just got its first one: the user wants to see it.
+            FolderNode shown = openAll || folder == null ? null : NodeOf(folder);
+            if (shown != null && shown.WaitsForOpening && !shown.IsLink) shown.IsExpanded = true;
             Queue<FolderNode> queue = new Queue<FolderNode>(Tree.Items.Cast<FolderNode>());
             while (queue.Count > 0 && seen++ < MaxOpenFolders)
             {
                 FolderNode n = queue.Dequeue();
-                if (IsBeside(n.FullPath, marked)) continue;
-                if ((n.WaitsForOpening || n.ClosedByMark) && !n.IsLink)
+                // Beside the marked folder or below it.
+                if (marked != null && !FileOps.IsInside(marked, n.FullPath)) continue;
+                if (((n.WaitsForOpening && (openAll || marked != null)) || n.ClosedByMark) && !n.IsLink)
                 {
                     n.IsExpanded = true;
                     ShowKeysSoon();
@@ -2542,6 +2553,9 @@ namespace PhotoSorter
                 foreach (FolderNode c in n.Children) if (c != null) queue.Enqueue(c);
             }
         }
+
+        /// <summary>Null if it was not read into the tree so far.</summary>
+        FolderNode NodeOf(string path) { return Tree.Items.Cast<FolderNode>().SelectMany(r => r.Loaded()).FirstOrDefault(n => FileOps.Same(n.FullPath, path)); }
 
         int belowRun;
 
@@ -3244,27 +3258,34 @@ namespace PhotoSorter
                 .Any(m => DateTime.TryParseExact(m.Value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out day));
         }
 
-        /// <summary>Equally deep in the tree, beside each other or in different folders.</summary>
-        static bool SameLevel(string a, string b) { return a.TrimEnd('\\').Count(c => c == '\\') == b.TrimEnd('\\').Count(c => c == '\\'); }
+        static int Level(string path) { return path.TrimEnd('\\').Count(c => c == '\\'); }
+
+        /// <summary>The folder itself or the one around it that is as deep in the tree as the given level. Null if the folder is higher up.</summary>
+        static string AtLevel(string path, int level)
+        {
+            while (path != null && Level(path) > level) path = Path.GetDirectoryName(path);
+            return path != null && Level(path) == level ? path : null;
+        }
 
         /// <summary>
         /// The user goes to this folder in the tree. From one day to another on the same level the mark of the main folder comes along.
+        /// A folder inside the other day counts as well, then the day around it is marked.
         /// The tree stays as it is: if rows moved now, the second click of a double click would hit another folder.
         /// </summary>
         void GoToFolder(string path)
         {
-            string marked = BaseFolder;
-            bool follows = marked != null && !FileOps.Same(marked, path) && HasDate(marked) && HasDate(path) && SameLevel(marked, path) && Directory.Exists(path) && !IsSpecial(Path.GetFileName(path)) && !IsSortedOut(path)
+            string marked = BaseFolder, day = marked == null ? null : AtLevel(path, Level(marked));
+            bool follows = day != null && !FileOps.Same(marked, day) && HasDate(marked) && HasDate(day) && Directory.Exists(path) && !IsSpecial(Path.GetFileName(day)) && !IsSortedOut(day)
                 // Something that works in the main folder is running, or the reference folder would lose its mark.
-                && initializing == null && !(searching != null && searchesMain) && !FileOps.IsInside(path, settings.ReferenceFolder);
+                && initializing == null && !(searching != null && searchesMain) && !FileOps.IsInside(day, settings.ReferenceFolder);
             if (follows)
             {
-                SetBase(path);
-                closedFor = path;
+                SetBase(day);
+                closedFor = day;
                 if (FileOps.Same(path, folder ?? "")) LoadFolder(path);
             }
             ShowFolder(path);
-            if (follows) ShowToast("Hauptordner: " + Path.GetFileName(path.TrimEnd('\\')), false);
+            if (follows) ShowToast("Hauptordner: " + Path.GetFileName(day.TrimEnd('\\')), false);
         }
 
         async void MoveToTarget(Target t) { if (folder != null && t != null) await MoveSelected(t.FullPath, t.Name); }

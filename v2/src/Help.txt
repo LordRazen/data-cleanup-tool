@@ -39,7 +39,7 @@ Kennt Windows das Format nicht (HEVC vom iPhone), hilft ein installiertes VLC au
 ## Hauptordner
 |H| markieren, nochmal hebt es auf
 |Umschalt+H| Hauptordner öffnen
-Hat der Hauptordner ein Datum im Namen (`2024-07-15`) und du gehst zu einem anderen Ordner mit Datum auf derselben Ebene, wird dieser von selbst der Hauptordner.
+Hat der Hauptordner ein Datum im Namen (`2024-07-15`) und du gehst zu einem anderen Ordner mit Datum auf derselben Ebene oder in einen seiner Unterordner, wird dieser Datumsordner von selbst der Hauptordner.
 In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RAW`, `_Internet` und `__ToDelete`. Fehlt er noch, fragt eine Funktion links beim Start danach. Liegt der gewählte Ordner nicht im Hauptordner, fragt sie, ob du wechseln willst.
 ## Ordner verwalten
 |N| neuer Unterordner. Sind mehrere Dateien markiert, kommen sie gleich hinein. Nochmal |N| oder Enter übernimmt den vorgeschlagenen Namen
