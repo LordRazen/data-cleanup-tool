@@ -680,6 +680,17 @@ try {
     $w.AssignKey("$kt\H\A\B\C", 5); [void]$w.HandleKey('Right', $none); [void]$w.HandleKey('D5', $none); Wait-For { Test-Path "$kt\H\A\B\C\d.txt" }; Assert-That 'Keys: at the files a digit moves them' (Test-Path "$kt\H\A\B\C\d.txt")
     Push-Folder 'H'; Wait-For { $grid.Items.Count -eq 2 }; [void]$w.HandleKey('D5', $none); Wait-For { @(Get-ChildItem "$kt\H" -File).Count -eq 1 }; Assert-That 'Keys: at the main folder a digit moves files' (@(Get-ChildItem "$kt\H" -File).Count -eq 1)
 
+    # from one date folder to another the mark comes along
+    $dt = Join-Path $root 'tage'; '2024-07-15\Sub', '2024-07-16 Geburtstag', 'Ausflug 2024-07-17', '2024-13-45', 'Ohne', '__ToDelete\2024-07-18' | ForEach-Object { New-Item -ItemType Directory (Join-Path $dt $_) -Force | Out-Null }
+    $w.OpenRoot($dt); Wait-For { (Get-Node '2024-07-18') -and (Get-Node 'Sub') }; function Get-Marked { @('tage', '2024-07-15', 'Sub', '2024-07-16 Geburtstag', 'Ausflug 2024-07-17', '2024-13-45', 'Ohne', '2024-07-18' | Where-Object { (Get-Node $_).IsBase }) -join ',' }
+    Push-Folder '2024-07-15'; Wait-Ui 300; $m0 = Get-Marked; [void]$w.HandleKey('H', $none); Wait-Ui 400; $m1 = Get-Marked; Assert-That 'Date folders: without a main folder only H sets it' ($m0 -eq '' -and $m1 -eq '2024-07-15')
+    Push-Folder '2024-07-16 Geburtstag'; Wait-Ui 400; $m2 = Get-Marked; $note = $w.FindName('ToastText').Text; Push-Folder 'Ausflug 2024-07-17'; Wait-Ui 400; $m3 = Get-Marked; Save-Shot $w '91-date-main.png'
+    Assert-That "Date folders: another one becomes the main folder by a click: $m2, $m3" ($m2 -eq '2024-07-16 Geburtstag' -and $m3 -eq 'Ausflug 2024-07-17' -and $note -eq 'Hauptordner: 2024-07-16 Geburtstag' -and (Get-Node 'Ausflug 2024-07-17').IsSelected -and (Get-Node '2024-07-15').IsOutside -and (Get-Node '2024-07-15').IsExpanded)
+    $left = 'Ohne', '2024-13-45', 'Sub', '2024-07-18' | ForEach-Object { Push-Folder $_; Wait-Ui 300; Get-Marked }; Assert-That "Date folders: one without a real date and deleted ones change nothing" (-not ($left | Where-Object { $_ -ne 'Ausflug 2024-07-17' }))
+    Push-Folder '2024-07-15'; Wait-Ui 400; [void]$w.HandleKey('Down', $none); Wait-Ui 300; $m4 = Get-Marked; [void]$w.HandleKey('Down', $none); Wait-Ui 400; $m5 = Get-Marked; Assert-That "Date folders: arrows do the same: $m4, $m5" ($m4 -eq '2024-07-15' -and $m5 -eq '2024-07-16 Geburtstag')
+    Push-Folder 'Ohne'; Wait-Ui 300; [void]$w.HandleKey('H', $none); Wait-Ui 400; $m6 = Get-Marked; Push-Folder '2024-07-15'; Wait-Ui 400; $m7 = Get-Marked; [void]$w.HandleKey('H', $none); Wait-Ui 400; Assert-That 'Date folders: H always replaces it, from a folder without a date nothing comes along' ($m6 -eq 'Ohne' -and $m7 -eq 'Ohne' -and (Get-Marked) -eq '2024-07-15')
+    $w.MarkReference("$dt\2024-07-16 Geburtstag"); Push-Folder '2024-07-16 Geburtstag'; Wait-Ui 400; Assert-That 'Date folders: the reference folder keeps its mark' ((Get-Marked) -eq '2024-07-15' -and (Get-Node '2024-07-16 Geburtstag').IsReference); $w.MarkReference($null)
+
     # marked main folder: keys and all functions belong to it, wherever the user is
     $mb = Join-Path $root 'base'; 'Reise\Tag1', 'Reise\Tag2', 'Andere\innen' | ForEach-Object { New-Item -ItemType Directory (Join-Path $mb $_) -Force | Out-Null; Start-Sleep -Milliseconds 30 }
     $rs = Join-Path $mb 'Reise'; 1..3 | ForEach-Object { New-Picture (Join-Path $rs "Tag1\$_.jpg") 300 200 $_ }; New-Picture (Join-Path $mb 'Andere\o.jpg') 300 200 9; [IO.File]::WriteAllText((Join-Path $rs 'Tag1\v.mp4'), 'v')

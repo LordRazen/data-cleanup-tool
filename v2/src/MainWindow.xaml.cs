@@ -3036,7 +3036,7 @@ namespace PhotoSorter
             else if (Keyboard.Modifiers == ModifierKeys.Shift) PickRange(n.FullPath);
             else
             {
-                ShowFolder(n.FullPath);
+                GoToFolder(n.FullPath);
                 // A double click works like the arrow. Folders without subfolders have none.
                 if (pressedTwice && n.Children.Count > 0) n.IsExpanded = !n.IsExpanded;
             }
@@ -3048,7 +3048,7 @@ namespace PhotoSorter
             List<FolderNode> nodes = Tree.Items.Cast<FolderNode>().SelectMany(n => n.Visible()).ToList();
             int i = nodes.FindIndex(n => FileOps.Same(n.FullPath, folder)) + step;
             if (i < 0 || i >= nodes.Count) return;
-            ShowFolder(nodes[i].FullPath);
+            GoToFolder(nodes[i].FullPath);
             ScrollToFolder(nodes[i].FullPath);
         }
 
@@ -3182,13 +3182,46 @@ namespace PhotoSorter
         /// <summary>Only one folder of the open tree is marked. null removes the mark.</summary>
         public void MarkBase(string path)
         {
+            SetBase(path);
+            if (folder != null) LoadFolder(folder);
+            OpenTree();
+        }
+
+        void SetBase(string path)
+        {
             settings.BaseFolders.RemoveAll(p => FileOps.IsInside(p, mainFolder));
             if (path != null) settings.BaseFolders.Insert(0, path);
             // A folder cannot be compared with itself or with one around it.
             if (path != null && FileOps.IsInside(path, settings.ReferenceFolder)) settings.ReferenceFolder = null;
             SaveSettings();
-            if (folder != null) LoadFolder(folder);
-            OpenTree();
+        }
+
+        /// <summary>The name contains a date like 2024-07-15, also with text around it.</summary>
+        static bool HasDate(string path)
+        {
+            DateTime day;
+            return System.Text.RegularExpressions.Regex.Matches(Path.GetFileName(path.TrimEnd('\\')), @"(?<!\d)[0-9]{4}-[0-9]{2}-[0-9]{2}(?!\d)").Cast<System.Text.RegularExpressions.Match>()
+                .Any(m => DateTime.TryParseExact(m.Value, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out day));
+        }
+
+        /// <summary>
+        /// The user goes to this folder in the tree. From one day to another the mark of the main folder comes along.
+        /// The tree stays as it is: if rows moved now, the second click of a double click would hit another folder.
+        /// </summary>
+        void GoToFolder(string path)
+        {
+            string marked = BaseFolder;
+            bool follows = marked != null && !FileOps.Same(marked, path) && HasDate(marked) && HasDate(path) && Directory.Exists(path) && !IsSpecial(Path.GetFileName(path)) && !IsSortedOut(path)
+                // Something that works in the main folder is running, or the reference folder would lose its mark.
+                && initializing == null && !(searching != null && searchesMain) && !FileOps.IsInside(path, settings.ReferenceFolder);
+            if (follows)
+            {
+                SetBase(path);
+                closedFor = path;
+                if (FileOps.Same(path, folder ?? "")) LoadFolder(path);
+            }
+            ShowFolder(path);
+            if (follows) ShowToast("Hauptordner: " + Path.GetFileName(path.TrimEnd('\\')), false);
         }
 
         async void MoveToTarget(Target t) { if (folder != null && t != null) await MoveSelected(t.FullPath, t.Name); }
