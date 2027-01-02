@@ -46,7 +46,7 @@ In ihm arbeiten alle Funktionen, und in ihm entstehen `_BestOf`, `_Videos`, `_RA
 |Leertaste| ausgewählte Bilder sofort in einen neuen Ordner verschieben, ohne Rückfrage nach dem Namen
 |F2| umbenennen
 |X| auflösen: Inhalt kommt in den Ordner darüber
-|Strg+X| Dateien ausschneiden, nach einem Klick auf einen Ordner den Ordner. Dann Zielordner anklicken und |Strg+V|. |Strg+C| kopiert stattdessen
+|Strg+X| Dateien ausschneiden, nach einem Klick auf einen Ordner den Ordner. Dann Zielordner anklicken und |Strg+V|. Ausgeschnittenes ist so lange halb durchsichtig. |Strg+C| kopiert stattdessen
 |Strg+V| kopierte oder ausgeschnittene Dateien und Ordner aus dem Explorer in den geöffneten Ordner einfügen, auch Screenshots und kopierte Bilder aus dem Browser
 |Entf| löschen
 |E| als erledigt markieren (grüner Haken)
@@ -74,7 +74,7 @@ Legt eine Kopie in `_BestOf`. Das Original bleibt, wo es ist. Nochmal nimmt die 
 ## Ähnliche Bilder
 |S| zeigt Bilder, die dem ausgewählten ähneln, und verschiebt sie in einen neuen Ordner. Der Regler bestimmt, wie ähnlich. Ein Klick nimmt ein Bild aus.
 ## Nach Datum oder Gerät
-**Nach Datum gruppieren** links verschiebt Bilder und Videos in einen Ordner pro Tag, Monat oder Jahr der Aufnahme. Vorhandene Ordner werden mitbenutzt und falsch einsortierte Dateien korrigiert. Auf Wunsch wird jeder Datumsordner gleich initialisiert.
+**Nach Datum gruppieren** links verschiebt Bilder und Videos in einen Ordner pro Tag, Monat oder Jahr der Aufnahme. Vorhandene Ordner werden mitbenutzt und falsch einsortierte Dateien korrigiert. Auf Wunsch wird jeder Datumsordner gleich initialisiert. Danach ist der erste Datumsordner geöffnet und der Hauptordner.
 Ging die Uhr der Kamera falsch? **Aufnahmezeit verschieben** links stellt die Zeit in den Bildern vorher um Stunden vor oder zurück.
 **Nach Aufnahmegerät gruppieren** macht dasselbe mit einem Ordner pro Kamera oder Handy. Du hakst an, welche Geräte einen Ordner bekommen, auf Wunsch auch „Ohne Gerät“. Videos bleiben.
 ## Löschen

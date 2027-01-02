@@ -14,6 +14,12 @@ namespace PhotoSorter.Core
         /// <summary>A picture without a file is stored here first and then copied like any other file, so that undo and redo work. Only for this session.</summary>
         static string Folder { get { return Path.Combine(Settings.DataFolder, "Pasted"); } }
 
+        static HashSet<string> waiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Files and folders that were cut here and not pasted so far. They are shown half transparent.</summary>
+        public static bool Waits(string path) { return waiting.Contains(path); }
+        public static void SetWaiting(IEnumerable<string> paths) { waiting = new HashSet<string>(paths, StringComparer.OrdinalIgnoreCase); }
+
         public static void Clean()
         {
             try { if (Directory.Exists(Folder)) Directory.Delete(Folder, true); }

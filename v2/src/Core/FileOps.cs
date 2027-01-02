@@ -45,6 +45,8 @@ namespace PhotoSorter.Core
         public List<string> Reopened = new List<string>();
         /// <summary>The folders whose content went one level up.</summary>
         public List<string> Dissolved = new List<string>();
+        /// <summary>The main folder this change chose, the one before it, and the folder that was open. Null if it chose none.</summary>
+        public string Marked, MarkedBefore, OpenBefore;
         public List<Step> Steps = new List<Step>();
         public List<string> Errors = new List<string>();
     }
@@ -705,7 +707,8 @@ namespace PhotoSorter.Core
 
         static void ShiftOne(Operation op, string file, int minutes)
         {
-            ExifTools.ShiftTaken(file, minutes);
+            try { ExifTools.ShiftTaken(file, minutes); }
+            finally { KnownDates.Forget(); }
             op.Steps.Add(new Step { From = file, To = file, Minutes = minutes });
             Log("TIME_SHIFTED", file, minutes + " min");
         }

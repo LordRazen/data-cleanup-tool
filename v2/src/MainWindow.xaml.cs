@@ -162,6 +162,7 @@ namespace PhotoSorter
 
             toastTimer.Tick += delegate { toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; ShowStatusBar(); };
             // Not over another text, e.g. while a folder is being read.
+            SourceInitialized += delegate { WatchClipboard(); };
             runningTimer.Tick += delegate { if (running > 0 && Status.Text == statusShown) ShowRunning(); };
             foreach (Border bar in new[] { LeftBar, CentreBar, RightBar }) bar.RenderTransform = barShift;
             PreviewMouseMove += (s, a) => MouseAt(a.GetPosition((IInputElement)Content).Y, a.LeftButton == MouseButtonState.Pressed);
@@ -248,16 +249,86 @@ namespace PhotoSorter
             });
             if (version != scanVersion) return;
             all = found;
+            listVersion = version;
+            datesReady = false;
             if (StarFilter != null) UpdateCounts(); // The copies in _BestOf are known only now.
             openedEmpty = found.Count == 0 && error == null;
             current = null;
             if (error != null) ShowToast("Der Ordner kann nicht gelesen werden: " + error, false);
-            if (SortBox.SelectedIndex == 1 || cameraFilter != null) await ReadTakenDates();
+            if (NeedsDates)
+            {
+                // The files must be there at once. Small folders are read by then and need no second look.
+                ReadCameras();
+                Stopwatch clock = Stopwatch.StartNew();
+                while (version == scanVersion && clock.ElapsedMilliseconds < 150 && all.Any(p => !p.TakenRead)) await Task.Delay(15);
+            }
             if (version != scanVersion) return;
             string wanted = selectAfterLoad;
             selectAfterLoad = null;
+            datesReady = all.All(p => p.TakenRead);
+            shownVersion = version;
             ApplyView(wanted == null ? null : new[] { wanted }, 0);
+            firstShown = wanted == null ? current : null;
         }
+
+        /// <summary>Folder versions (scanVersion) whose files are in "all" and in the view.</summary>
+        int listVersion, shownVersion;
+        /// <summary>All capture times are read and count for the order. Until then the date of the file does, so that the order changes only once.</summary>
+        bool datesReady;
+        /// <summary>Selected by opening the folder, not by the user.</summary>
+        PhotoItem firstShown;
+
+        bool NeedsDates { get { return SortBox.SelectedIndex == 1 || cameraFilter != null; } }
+
+        /// <summary>The user or a function is at work with the list.</summary>
+        bool IsListBusy { get { return running > 0 || banding || Mouse.LeftButton == MouseButtonState.Pressed || System.Windows.Interop.ComponentDispatcher.IsThreadModal; } }
+
+        /// <summary>
+        /// Shows what was read in the background. The selection stays, and so does a playing video. Only a list nobody has touched starts
+        /// with its first file again.
+        /// </summary>
+        void ShowRead()
+        {
+            List<PhotoItem> list = Arranged();
+            if (list.SequenceEqual(view)) { UpdateEmptyState(); return; }
+            List<PhotoItem> chosen = Selected();
+            VirtualizingWrapPanel panel = FindChild<VirtualizingWrapPanel>(PhotoGrid);
+            bool focused = PhotoGrid.IsKeyboardFocusWithin;
+            bool untouched = !IsSingle && chosen.Count == 1 && chosen[0] == firstShown && (panel == null || panel.VerticalOffset == 0);
+            HashSet<PhotoItem> there = new HashSet<PhotoItem>(list);
+            if (view.Count == 0 || untouched || !chosen.All(there.Contains))
+            {
+                bool first = view.Count == 0 || untouched;
+                ApplyView(first ? null : chosen.Select(p => p.FilePath).ToList(), 0);
+                if (first) firstShown = current;
+            }
+            else
+            {
+                int at = current == null ? -1 : view.IndexOf(current);
+                double top = panel == null || at < 0 ? 0 : at / panel.Columns * panel.ItemHeight;
+                bool visible = panel != null && at >= 0 && top + panel.ItemHeight > panel.VerticalOffset && top < panel.VerticalOffset + panel.ViewportHeight;
+                view = list;
+                syncing = true;
+                PhotoGrid.ItemsSource = view;
+                Strip.ItemsSource = view;
+                PhotoGrid.SelectedItems.Clear();
+                foreach (PhotoItem p in chosen) PhotoGrid.SelectedItems.Add(p);
+                syncing = false;
+                at = current == null ? -1 : view.IndexOf(current);
+                if (at >= 0)
+                {
+                    anchor = at;
+                    keepScroll = !visible;
+                    ScrollTo(at);
+                    keepScroll = false;
+                }
+                SyncStrip();
+                UpdateInfo();
+                UpdateEmptyState();
+            }
+            if (focused) PhotoGrid.Focus();
+        }
+
         string selectAfterLoad;
 
         /// <summary>
@@ -292,7 +363,7 @@ namespace PhotoSorter
         {
             return new DirectoryInfo(path).EnumerateFiles()
                 .Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0)
-                .Select(f => new PhotoItem(f)).ToList();
+                .Select(delegate(FileInfo f) { PhotoItem p = new PhotoItem(f); KnownDates.Fill(p); return p; }).ToList();
         }
 
         Task ReadTakenDates()
@@ -309,7 +380,8 @@ namespace PhotoSorter
         static void ReadTaken(PhotoItem p)
         {
             if (p.TakenRead) return;
-            int o; DateTime? taken; string camera;
+            int o, round = KnownDates.Round; DateTime? taken; string camera;
+            if (KnownDates.Delay > 0) Thread.Sleep(KnownDates.Delay);
             if (p.Kind == MediaKind.Photo)
             {
                 ExifTools.Read(p.FilePath, out o, out taken, out camera);
@@ -320,6 +392,7 @@ namespace PhotoSorter
             }
             else if (p.Kind == MediaKind.Video) p.Taken = VideoFile.Recorded(p.FilePath);
             p.TakenRead = true;
+            KnownDates.Store(p, round);
         }
 
         // ---------------------------------------------------------------- camera filter
@@ -330,25 +403,42 @@ namespace PhotoSorter
         string camerasShown;
         bool readingCameras, fillingCameras;
 
-        /// <summary>Reads the camera names in the background, so that opening a folder does not wait for it.</summary>
+        /// <summary>Reads capture times and camera names in the background, so that opening a folder does not wait for it. Then sorts once.</summary>
         async void ReadCameras()
         {
             if (readingCameras) return;
             readingCameras = true;
             try
             {
-                List<PhotoItem> open;
-                while ((open = all.Where(p => !p.TakenRead).ToList()).Count > 0)
+                while (true)
                 {
                     int version = scanVersion;
-                    // Two threads only: the thumbnails need the disk at the same time.
-                    await Task.Run(() => Parallel.ForEach(open, new ParallelOptions { MaxDegreeOfParallelism = 2 }, p =>
+                    // Another folder is being opened: wait for its list instead of reading the old one.
+                    if (listVersion != version) { await Task.Delay(15); continue; }
+                    List<PhotoItem> open = all.Where(p => !p.TakenRead).ToList();
+                    if (open.Count == 0)
+                    {
+                        // Not shown so far: ReadFolder does it with these dates.
+                        if (datesReady || shownVersion != version) break;
+                        if (IsListBusy) { await Task.Delay(100); continue; }
+                        datesReady = true;
+                        ShowRead();
+                        break;
+                    }
+                    // Two threads only if nobody waits for it: the thumbnails need the disk at the same time.
+                    int threads = NeedsDates ? 4 : 2;
+                    Task reading = Task.Run(() => Parallel.ForEach(open, new ParallelOptions { MaxDegreeOfParallelism = threads }, p =>
                     {
                         if (version != scanVersion) return;
                         ReadTaken(p);
                     }));
-                    // Another folder is being opened: wait for its list instead of spinning.
-                    if (version != scanVersion) await Task.Delay(50);
+                    while (!reading.IsCompleted)
+                    {
+                        await Task.WhenAny(reading, Task.Delay(300));
+                        // With a camera chosen its pictures appear as they are found.
+                        if (cameraFilter != null && version == scanVersion && shownVersion == version && !IsListBusy) ShowRead();
+                    }
+                    await reading;
                 }
             }
             finally { readingCameras = false; }
@@ -420,7 +510,7 @@ namespace PhotoSorter
             if (kind != null) q = q.Where(p => p.Kind == kind);
             bool? star = StarFilter;
             if (star != null) q = q.Where(p => p.IsFavorite == star);
-            if (cameraFilter != null) q = q.Where(p => (p.Camera ?? "") == cameraFilter);
+            if (cameraFilter != null) q = q.Where(p => p.TakenRead && (p.Camera ?? "") == cameraFilter);
             if (search.Length > 0) q = q.Where(p => Fits(p.Name, search));
             return q;
         }
@@ -436,8 +526,8 @@ namespace PhotoSorter
             keepScroll = false;
         }
 
-        /// <summary>Filters and sorts. Selects the given files, otherwise the item at fallbackIndex.</summary>
-        void ApplyView(ICollection<string> select, int fallbackIndex)
+        /// <summary>The files to show, in their order.</summary>
+        List<PhotoItem> Arranged()
         {
             List<PhotoItem> list = Filtered().ToList();
             int sign = settings.SortDescending ? -1 : 1;
@@ -449,11 +539,16 @@ namespace PhotoSorter
             int sort = SortBox.SelectedIndex;
             list.Sort(delegate(PhotoItem a, PhotoItem b)
             {
-                int r = sort == 1 ? a.BestDate.CompareTo(b.BestDate) : sort == 2 ? a.Modified.CompareTo(b.Modified) : sort == 3 ? a.Size.CompareTo(b.Size) : 0;
+                int r = sort == 1 && datesReady ? a.BestDate.CompareTo(b.BestDate) : sort == 1 || sort == 2 ? a.Modified.CompareTo(b.Modified) : sort == 3 ? a.Size.CompareTo(b.Size) : 0;
                 return sign * (r != 0 ? r : byName(a, b));
             });
+            return list;
+        }
 
-            view = list;
+        /// <summary>Filters and sorts. Selects the given files, otherwise the item at fallbackIndex.</summary>
+        void ApplyView(ICollection<string> select, int fallbackIndex)
+        {
+            view = Arranged();
             FillCameras();
             UpdateTidy();
             syncing = true;
@@ -505,6 +600,7 @@ namespace PhotoSorter
                 EmptyTitle.Text = "Keine Treffer";
                 if (StarFilter == false && all.All(p => p.IsFavorite)) EmptyText.Text = "In diesem Ordner sind alle Dateien Favoriten. Der durchgestrichene Stern oben zeigt sie wieder.";
                 else if (StarFilter == true && !all.Any(p => p.IsFavorite)) EmptyText.Text = "In diesem Ordner gibt es keine Favoriten. Links im Ordnerbaum siehst du, wo es welche gibt. Der Stern oben zeigt wieder alle Dateien.";
+                else if (cameraFilter != null && all.Any(p => !p.TakenRead)) { EmptyTitle.Text = "Kamera wird gesucht …"; EmptyText.Text = "Bilder von der gewählten Kamera erscheinen, sobald sie gefunden sind."; }
                 else if (cameraFilter != null && !all.Any(p => (p.Camera ?? "") == cameraFilter)) EmptyText.Text = (cameraFilter == "" ? "In diesem Ordner haben alle Dateien eine Kameraangabe." : "In diesem Ordner gibt es keine Bilder von „" + cameraFilter + "“.") + " „Alle Kameras“ oben in der Liste zeigt wieder alle Dateien.";
                 else EmptyText.Text = "Suche oder Filter blenden alle " + all.Count + " Dateien aus." + (Search.Text.Trim().Length > 0 ? " Links im Ordnerbaum siehst du, wo es Treffer gibt." : "");
             }
@@ -660,6 +756,7 @@ namespace PhotoSorter
 
         async void UpdatePreview()
         {
+            FadeBig();
             int version = ++previewVersion;
             if (current == null || !FileOps.Same(pagedFile ?? "", current.FilePath)) { page = pages = 0; pagedFile = current == null ? null : current.FilePath; }
             ShowPages();
@@ -1195,7 +1292,7 @@ namespace PhotoSorter
                 if (known.Contains(p) || !File.Exists(p)) continue;
                 if (!InScope(p)) continue;
                 PhotoItem item = new PhotoItem(new FileInfo(p));
-                if (SortBox.SelectedIndex == 1 || cameraFilter != null) ReadTaken(item);
+                if (NeedsDates) ReadTaken(item);
                 all.Add(item);
                 added = true;
             }
@@ -2004,10 +2101,11 @@ namespace PhotoSorter
             if (!FileOps.Same(folder, root)) return;
             if (byCamera && all.All(p => GroupDateDialog.CameraFolder(p.Camera) == null)) { ShowToast("Kein Bild in diesem Ordner nennt sein Aufnahmegerät (EXIF).", false); return; }
             GroupDateDialog dlg;
+            // A single day is only corrected, the user stays there.
+            bool oneDay = !byCamera && GroupDateDialog.IsDayFolder(Path.GetFileName(folder)) && !FileOps.Same(folder, FunctionRoot);
             if (byCamera) dlg = GroupDateDialog.ForCamera(all);
             else
             {
-                bool oneDay = GroupDateDialog.IsDayFolder(Path.GetFileName(folder)) && !FileOps.Same(folder, FunctionRoot);
                 List<PhotoItem> loose = oneDay ? new List<PhotoItem>() : all.ToList();
                 string opened = folder;
                 if (oneDay) root = Path.GetDirectoryName(folder);
@@ -2059,8 +2157,36 @@ namespace PhotoSorter
                 total.Label = label + (stop() ? "\nInitialisierung abgebrochen. Strg+Z macht alles rückgängig." : "\nOrdner initialisiert: " + (sortedIn == 0 ? "nichts zu tun" : sortedIn == 1 ? "1 Schritt" : sortedIn + " Schritte"));
                 return total;
             });
+            string first = byCamera || oneDay ? null : FirstDay(op, root, groups.Select(g => g.Key));
+            // Undo and redo name the move only.
+            string text = op.Label;
+            if (first != null) op.Label += "\nHauptordner: " + Path.GetFileName(first);
             Finish(op, true);
-            AfterTidy(op, version);
+            op.Label = text;
+            if (first == null) { AfterTidy(op, version); return; }
+            op.Marked = first;
+            op.MarkedBefore = BaseFolder;
+            op.OpenBefore = root;
+            // Who went to another folder meanwhile stays there.
+            ChangeBase(first, version == scanVersion ? first : folder);
+        }
+
+        /// <summary>The earliest date folder that got files. Null if there is none, or if it cannot be the main folder.</summary>
+        string FirstDay(Operation op, string root, IEnumerable<string> names)
+        {
+            string first = names.OrderBy(n => n, StringComparer.Ordinal).Select(n => Path.Combine(root, n)).FirstOrDefault(d => op.Steps.Any(s => FileOps.IsInside(s.To, d)));
+            // In _Videos and the like the folders are no days of their own. The reference folder must not lose its mark.
+            return first == null || FolderNode.IsSystemName(Path.GetFileName(root.TrimEnd('\\'))) || FileOps.IsInside(first, settings.ReferenceFolder) ? null : first;
+        }
+
+        /// <summary>Marks the main folder and opens a folder.</summary>
+        void ChangeBase(string marked, string open)
+        {
+            SetBase(marked);
+            int version = scanVersion;
+            OpenFolder(open);
+            if (version == scanVersion) LoadFolder(folder);
+            OpenTree();
         }
 
         /// <summary>Corrects the capture time in the files, for a camera whose clock was wrong.</summary>
@@ -2097,6 +2223,7 @@ namespace PhotoSorter
             foreach (PhotoItem p in changed) p.TakenRead = false;
             await ReadTakenDates();
             // The order can depend on it.
+            datesReady = all.All(p => p.TakenRead);
             ReapplyView();
             UpdateInfo();
             UpdatePreview();
@@ -2208,12 +2335,39 @@ namespace PhotoSorter
             ApplyView(made, current == null ? 0 : Math.Max(0, view.IndexOf(current)));
         }
 
+        /// <summary>State of the clipboard after cutting, or 0. With another one the cut files cannot be pasted any more.</summary>
+        uint cutNumber;
+
+        /// <summary>Shows these files and folders half transparent, and all others as usual.</summary>
+        void ShowCut(IEnumerable<string> paths)
+        {
+            cutNumber = 0;
+            Pasted.SetWaiting(paths);
+            foreach (PhotoItem p in all) p.CutChanged();
+            foreach (FolderNode n in Tree.Items.Cast<FolderNode>().SelectMany(r => r.Loaded())) n.CutChanged();
+            FadeBig();
+        }
+
+        void FadeBig() { Big.Opacity = Player.Opacity = current != null && current.IsCut ? 0.5 : 1; }
+
+        void WatchClipboard()
+        {
+            IntPtr window = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            System.Windows.Interop.HwndSource.FromHwnd(window).AddHook(delegate(IntPtr h, int message, IntPtr w, IntPtr l, ref bool handled)
+            {
+                if (message == ShellInterop.ClipboardChanged && cutNumber != 0 && cutNumber != ShellInterop.GetClipboardSequenceNumber()) ShowCut(new string[0]);
+                return IntPtr.Zero;
+            });
+            ShellInterop.AddClipboardFormatListener(window);
+            Closed += delegate { ShellInterop.RemoveClipboardFormatListener(window); };
+        }
+
         void OnCopy(bool cut)
         {
             DataObject data = PackSelection(cut);
             if (data == null) return;
-            try { Clipboard.SetDataObject(data, true); }
-            catch (System.Runtime.InteropServices.ExternalException) { ShowToast("Die Zwischenablage ist gerade belegt. Versuche es nochmal.", false); }
+            try { Clipboard.SetDataObject(data, true); cutNumber = ShellInterop.GetClipboardSequenceNumber(); }
+            catch (System.Runtime.InteropServices.ExternalException) { ShowCut(new string[0]); ShowToast("Die Zwischenablage ist gerade belegt. Versuche es nochmal.", false); }
         }
 
         /// <summary>The chosen folders, the folder clicked last or the chosen files for the clipboard. Null if there is nothing. Cut files move only when they are pasted.</summary>
@@ -2225,6 +2379,7 @@ namespace PhotoSorter
             if (cut && dirs.Exists(d => FileOps.Same(d, mainFolder))) { ShowToast("Der oberste Ordner lässt sich nicht ausschneiden.", false); return null; }
             string what = dirs.Count == 0 ? (paths.Count == 1 ? "1 Datei" : paths.Count + " Dateien") : dirs.Count == 1 ? "Ordner „" + Path.GetFileName(dirs[0].TrimEnd('\\')) + "“" : FoldersText(dirs.Count);
             ShowToast(what + (cut ? " ausgeschnitten" : " kopiert") + ". Zielordner anklicken und " + KeyMap.Current.Label("Paste") + " drücken.", false);
+            ShowCut(cut ? paths : new List<string>());
             return Pasted.Pack(paths, cut);
         }
 
@@ -2263,6 +2418,7 @@ namespace PhotoSorter
             string label = what + " eingefügt";
             List<KeyValuePair<string, int>> numbered = cut ? dirs.SelectMany(d => settings.NumberedInside(d)).ToList() : new List<KeyValuePair<string, int>>();
             if (cut && used != null) used();
+            if (cut) ShowCut(new string[0]);
             Operation op = dirs.Count > 0 ? await RunInit(delegate(Func<bool> stop, Action<string> say, Action<DuplicateSearch> searches)
             {
                 Operation total = FileOps.Paste(dirs.Concat(files).ToList(), into, cut, label, stop, n => say("Wird eingefügt: " + (n == 1 ? "1 Datei" : n + " Dateien")));
@@ -2367,6 +2523,14 @@ namespace PhotoSorter
             finally { redoing = false; }
             op.Label = last.Label;
             if (folder == null) return;
+            if (last.Marked != null && op.Steps.Count > 0 && Directory.Exists(last.Marked))
+            {
+                op.Marked = last.Marked;
+                op.MarkedBefore = BaseFolder;
+                op.OpenBefore = last.OpenBefore;
+                ChangeBase(last.Marked, last.Marked);
+                return;
+            }
             if (op.Steps.Any(s => s.IsFolder) || !Directory.Exists(show))
             {
                 while (!Directory.Exists(show) && !FileOps.Same(show, mainFolder)) show = Path.GetDirectoryName(show);
@@ -2403,6 +2567,13 @@ namespace PhotoSorter
             List<string> finished = last.Reopened.Where(p => Directory.Exists(p) && !settings.DoneFolders.Any(d => FileOps.Same(d, p))).ToList();
             if (finished.Count > 0) { settings.DoneFolders.AddRange(finished); SaveSettings(); }
             Finish(op, false);
+            string marked = settings.BaseFolders.Find(p => FileOps.IsInside(p, mainFolder));
+            // Not if the user chose another main folder since then.
+            if (last.Marked != null && op.Steps.Count > 0 && marked != null && (FileOps.Same(marked, last.Marked) || !Directory.Exists(marked)) && Directory.Exists(last.OpenBefore))
+            {
+                ChangeBase(last.MarkedBefore, folder == null || FileOps.IsInside(folder, last.OpenBefore) ? last.OpenBefore : folder);
+                return;
+            }
             if (op.Steps.Any(s => s.IsFolder)) { OpenFolder(show); LoadFolder(show); return; }
             if (folder != null && !Directory.Exists(folder)) { OpenFolder(home); return; }
             ApplySteps(op);
@@ -3659,11 +3830,11 @@ namespace PhotoSorter
         }
         readonly DispatcherTimer searchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
 
-        async void OnSortChanged(object sender, SelectionChangedEventArgs e)
+        void OnSortChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!ready) return;
             settings.SortBy = SortBox.SelectedIndex;
-            if (SortBox.SelectedIndex == 1) await ReadTakenDates();
+            datesReady = all.All(p => p.TakenRead);
             ReapplyView();
         }
 
@@ -4019,7 +4190,7 @@ namespace PhotoSorter
                 return false;
             }
             if (key == Key.OemPlus || key == Key.OemMinus) { if (IsSingle && Player.Source != null) StepSpeed(key == Key.OemPlus ? 1 : -1); return true; }
-            if (key == Key.F5) { SyncTree(); if (folder != null) LoadFolder(folder); return true; }
+            if (key == Key.F5) { KnownDates.Forget(); SyncTree(); if (folder != null) LoadFolder(folder); return true; }
             if (key == Key.F2) { RenameByKey(); return true; }
             if (key == Key.Escape && fullscreen && !IsSingle) { SetFullscreen(false); return true; }
             if (key == Key.Escape && !IsSingle && folder != null)

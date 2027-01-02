@@ -1046,9 +1046,14 @@ try {
     Use-GroupDate { param($d) $gdSeen.Day = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $gdSeen.Note = $d.FindName('Note').Text; $d.UpdateLayout(); Save-Shot $d '44-date.png'; $d.FindName('Month').IsChecked = $true; $gdSeen.Month = ($d.Groups | ForEach-Object Key) -join ','; $d.FindName('Year').IsChecked = $true; $gdSeen.Year = ($d.Groups | ForEach-Object Key) -join ',' }
     Assert-That 'Dates: day, month and year, HEIC as well' ($gdSeen.Day -eq '2022-12-31=1,2023-07-08=3' -and $gdSeen.Month -eq '2022-12,2023-07' -and $gdSeen.Year -eq '2022,2023' -and $gdSeen.Note -like '2 Dateien ohne*')
     Assert-That 'Closing the date dialog changes nothing' ((Get-Gd) -eq $gdBefore)
-    Use-GroupDate { param($d) $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }; Wait-For { $grid.Items.Count -eq 2 }
-    Assert-That 'Pictures are in the folder of their day, others stay, nothing is overwritten' ((Get-Gd) -eq ((('2022-12-31\drei.jpg', '2023-07-08\eins.jpg', '2023-07-08\eins_2.jpg', '2023-07-08\iphone.heic', '2023-07-08\zwei.jpg', 'ohne.jpg', 'text.txt') | Sort-Object) -join ',') -and (Get-Node '2022-12-31') -and -not (Get-Node '2022-12-31').Key)
-    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gd) -eq $gdBefore }; Wait-Ui 200; Assert-That 'One undo brings all back and removes the new folder' ((Get-Gd) -eq $gdBefore -and -not (Test-Path "$gd\2022-12-31") -and (Test-Path "$gd\2023-07-08"))
+    function Get-Main { $m = $w.GetType().GetProperty('BaseFolder', [Reflection.BindingFlags]'NonPublic,Instance').GetValue($w); if ($m) { Split-Path $m -Leaf } }
+    function Get-Open { Split-Path $w.GetType().GetField('folder', [Reflection.BindingFlags]'NonPublic,Instance').GetValue($w) -Leaf }
+    Use-GroupDate { param($d) $d.FindName('Ok').RaiseEvent((New-Object Windows.RoutedEventArgs ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) }; Wait-For { $grid.Items.Count -eq 1 }; Save-Shot $w '94-first-day.png'
+    Assert-That "Then the first date folder is open and the main folder: $(Get-Main), $($w.FindName('ToastText').Text)" ((Get-Main) -eq '2022-12-31' -and (Get-Open) -eq '2022-12-31' -and (Get-Node '2022-12-31').IsBase -and (Get-Node '2022-12-31').IsSelected -and $w.FindName('ToastText').Text -like '*Hauptordner: 2022-12-31*')
+    Assert-That 'Pictures are in the folder of their day, others stay, nothing is overwritten' ((Get-Gd) -eq ((('2022-12-31\drei.jpg', '2023-07-08\eins.jpg', '2023-07-08\eins_2.jpg', '2023-07-08\iphone.heic', '2023-07-08\zwei.jpg', 'ohne.jpg', 'text.txt') | Sort-Object) -join ',') -and (Get-Node '2022-12-31') -and -not (Get-Node '2023-07-08').Key)
+    [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gd) -eq $gdBefore -and $grid.Items.Count -eq 6 }; Wait-Ui 200; Assert-That "Undo marks and opens the folder from before: $(Get-Main)" ((Get-Main) -eq (Split-Path $gd -Leaf) -and (Get-Open) -eq (Split-Path $gd -Leaf) -and $grid.Items.Count -eq 6)
+    [void]$w.HandleKey('Y', $ctrl); Wait-For { (Get-Main) -eq '2022-12-31' -and $grid.Items.Count -eq 1 }; $again = (Get-Main) + (Get-Open); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gd) -eq $gdBefore -and $grid.Items.Count -eq 6 }; Wait-Ui 200; Assert-That "Redo marks it again, undo back once more: $again" ($again -eq '2022-12-312022-12-31' -and (Get-Main) -eq (Split-Path $gd -Leaf))
+    Assert-That 'One undo brings all back and removes the new folder' ((Get-Gd) -eq $gdBefore -and -not (Test-Path "$gd\2022-12-31") -and (Test-Path "$gd\2023-07-08"))
 
     # sort again: existing folders, files in the wrong one, videos
     $ga = Join-Path $root 'nach'; New-Item -ItemType Directory "$ga\2023-07-08 Fest", "$ga\2022-12-31", "$ga\2021-05-05 Mein", "$ga\2020" | Out-Null; $eins = "$gd\eins.jpg"
@@ -1061,11 +1066,11 @@ try {
     $ga0 = Get-Ga; $w.OpenRoot($ga); Wait-For { $grid.Items.Count -eq 5 }; $w.MarkBase($ga); Wait-For { $w.FindName('GroupDate').IsEnabled }
     Use-GroupDate { param($d) $gdSeen.Again = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $d.UpdateLayout(); Save-Shot $d '79-again.png'; $d.FindName('Again').IsChecked = $false; $gdSeen.Only = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ','; $d.FindName('Year').IsChecked = $true; $d.FindName('Again').IsChecked = $true; $gdSeen.AgainYear = ($d.Groups | ForEach-Object { "$($_.Key)=$($_.Value.Count)" }) -join ',' }
     Assert-That "Sort again: $($gdSeen.Again) / $($gdSeen.Only) / $($gdSeen.AgainYear)" ($gdSeen.Again -eq '2022-12-31=1,2023-07-08 Fest=3' -and $gdSeen.Only -eq '2022-12-31=1,2023-07-08 Fest=2' -and $gdSeen.AgainYear -eq '2022=1,2023=3')
-    Use-GroupDate { param($d) & $okClick $d }; Wait-For { $grid.Items.Count -eq 2 }; Wait-Ui 300; $ga1 = Get-Ga
+    Use-GroupDate { param($d) & $okClick $d }; Wait-For { (Get-Main) -eq '2022-12-31' -and $grid.Items.Count -eq 2 }; Wait-Ui 300; $ga1 = Get-Ga; Assert-That "Sort again: the first folder that got files is the main folder: $(Get-Main)" ((Get-Main) -eq '2022-12-31')
     Assert-That "Existing folders are used, wrong files move, folders of the user stay: $ga1" ($ga1 -eq ((('2020\jahr.jpg', '2021-05-05 Mein\bleibt.jpg', '2022-12-31\film.mp4', '2022-12-31\richtig.jpg', '2023-07-08 Fest\falsch.jpg', '2023-07-08 Fest\neu.jpg', '2023-07-08 Fest\VID_20230708_235900.mp4', 'alt.avi', 'null.mp4') | Sort-Object) -join ','))
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Ga) -eq $ga0 }; Wait-Ui 300; Assert-That 'Undo of sorting again' ((Get-Ga) -eq $ga0)
     (Get-Node '2022-12-31').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; Use-GroupDate { param($d) $gdSeen.One = $d.FindName('Units').Visibility; & $okClick $d }; Wait-For { $grid.Items.Count -eq 1 }; Wait-Ui 300
-    Assert-That 'From an open day folder files go to the folder beside it' ((Test-Path "$ga\2023-07-08 Fest\falsch.jpg") -and (Test-Path "$ga\2022-12-31\richtig.jpg") -and "$($gdSeen.One)" -eq 'Collapsed' -and $grid.Items.Count -eq 1)
+    Assert-That 'From an open day folder files go to the folder beside it' ((Test-Path "$ga\2023-07-08 Fest\falsch.jpg") -and (Test-Path "$ga\2022-12-31\richtig.jpg") -and "$($gdSeen.One)" -eq 'Collapsed' -and $grid.Items.Count -eq 1 -and (Get-Main) -eq 'nach' -and (Get-Open) -eq '2022-12-31')
     Invoke-Button 'GroupDate'; Wait-Ui 400; Assert-That 'Nothing to correct: a message instead of the dialog' ($w.FindName('ToastText').Text -like 'Alle Dateien mit*')
 
     # every date folder is initialized
@@ -1076,7 +1081,7 @@ try {
     Use-GroupDate { param($d) $d.UpdateLayout(); Save-Shot $d '81-date-init.png'; & $okClick $d }; Wait-For { $w.FindName('ToastText').Text -like '*initialisiert*' }; Wait-Ui 400; $gdSeen.With = $false; $gi1 = Get-Gi
     # one search for all folders: each has its own doublet, x.jpg has the same content as c.jpg but is in another date folder
     $want = ((('2022-12-31\__ToDelete\Doublets\d.jpg', '2022-12-31\_Videos\film.mp4', '2022-12-31\c.jpg', '2023-07-08\__ToDelete\Doublets\b.jpg', '2023-07-08\__ToDelete\Sonstiges\notiz.txt', '2023-07-08\_RAW\roh.ARW', '2023-07-08\_Videos\VID_20230708_100000.mp4', '2023-07-08\a.jpg', '2023-07-08\Eigene\x.jpg') | Sort-Object) -join ',')
-    Assert-That "Date folders are initialized, on by default, own subfolders stay: $gi1" ($gdSeen.Init -and $gi1 -eq $want)
+    Assert-That "Date folders are initialized, on by default, own subfolders stay: $gi1" ($gdSeen.Init -and $gi1 -eq $want -and (Get-Main) -eq '2022-12-31' -and (Get-Open) -eq '2022-12-31')
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-Gi) -eq $gi0 }; Wait-Ui 300; Assert-That 'One undo for grouping and initializing' ((Get-Gi) -eq $gi0 -and $grid.Items.Count -eq 6 -and -not (Test-Path "$gi\2023-07-08\_RAW"))
 
     # group by camera: one folder for each model, files without one stay
@@ -1369,14 +1374,34 @@ try {
     $po = $ops::Paste((List "$pq\Ordner"), $pf, $true, '', $no, [Action[int]]{ param($n) }, $true); $moved = (Get-All "$pf\Ordner") -eq $inside -and -not (Test-Path "$pq\Ordner"); [void]$ops::Undo($po)
     Assert-That "Paste: a cut folder from another drive, and undo $($po.Errors)" ($moved -and (Get-All $pq) -eq $qAll -and (Get-All $pf) -eq $pAll)
     # cut and copy inside the program, packed without the clipboard
-    $w.SelectIndex(0); Wait-Ui 100; $one = $grid.SelectedItem.Name; $cutData = $w.PackSelection($true); $note = $w.FindName('ToastText').Text; $still = (Get-All $pf) -eq $pAll
+    # What is drawn half transparent in the grid and the tree
+    function Get-Faded {
+        $names = New-Object Collections.Generic.List[string]; $todo = New-Object Collections.Queue; $todo.Enqueue($grid); $todo.Enqueue($w.FindName('Tree'))
+        while ($todo.Count) {
+            $v = $todo.Dequeue()
+            if ($v -is [Windows.Controls.DockPanel] -and $v.Opacity -eq 0.5 -and $v.DataContext.Name) { $names.Add($v.DataContext.Name) }
+            for ($i = 0; $i -lt [Windows.Media.VisualTreeHelper]::GetChildrenCount($v); $i++) { $todo.Enqueue([Windows.Media.VisualTreeHelper]::GetChild($v, $i)) }
+        }
+        $names -join ','
+    }
+    $w.SelectIndex(0); Wait-Ui 100; $one = $grid.SelectedItem.Name; $cutData = $w.PackSelection($true); Wait-Ui 100; $note = $w.FindName('ToastText').Text; $seeCut = Get-Faded; $cutName = $one; $seeBig = $w.FindName('Big').Opacity; Save-Shot $w '92-cut.png'; $still = (Get-All $pf) -eq $pAll
     (Get-Node 'Unter').IsSelected = $true; Wait-For { $grid.Items.Count -eq 0 }; Invoke-Paste $cutData
     Assert-That "Cut: the file moves to the other folder when it is pasted: $note" ($still -and $note -like '1 Datei ausgeschnitten*Strg+V*' -and (Test-Path "$pf\Unter\$one") -and -not (Test-Path "$pf\$one") -and $grid.Items.Count -eq 1)
     [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-All $pf) -eq $pAll }; Wait-Ui 200; Assert-That 'Cut: undo' ((Get-All $pf) -eq $pAll -and $grid.Items.Count -eq 0)
     (Get-Node 'paste').IsSelected = $true; Wait-For { $grid.Items.Count -gt 0 }; $w.SelectIndex(0); Wait-Ui 100; $one = $grid.SelectedItem.Name; $copyData = $w.PackSelection($false); (Get-Node 'Unter').IsSelected = $true; Wait-For { $grid.Items.Count -eq 0 }; Invoke-Paste $copyData
     Assert-That 'Copy: the original stays' ((Test-Path "$pf\Unter\$one") -and (Test-Path "$pf\$one")); [void]$w.HandleKey('Z', $ctrl); Wait-For { (Get-All $pf) -eq $pAll }; Wait-Ui 200
     New-Item -ItemType Directory "$pf\Zug" | Out-Null; [IO.File]::WriteAllText("$pf\Zug\z.txt", 'z'); [void]$w.HandleKey('F5', $none); Wait-For { Get-Node 'Zug' }
-    Push-Folder 'Zug'; Wait-Ui 300; $dirData = $w.PackSelection($true); $note = $w.FindName('ToastText').Text; Push-Folder 'Unter'; Wait-For { $grid.Items.Count -eq 0 }; Invoke-Paste $dirData
+    Assert-That "Cut files are half transparent, also as a single picture: $seeCut" ($seeCut -eq $cutName -and $seeBig -eq 0.5)
+    Assert-That 'Cut files look normal after they were pasted' ((Get-Faded) -eq '' -and $w.FindName('Big').Opacity -eq 1)
+    Push-Folder 'Zug'; Wait-Ui 300; $dirData = $w.PackSelection($true); Wait-Ui 100; $seeDir = Get-Faded; Save-Shot $w '93-cut-folder.png'; [void]$w.PackSelection($false); Wait-Ui 100; $seeCopy = Get-Faded
+    # Windows reports a change of the clipboard: sent by hand, the clipboard itself stays untouched
+    [void]$w.PackSelection($true); $number = $w.GetType().GetField('cutNumber', [Reflection.BindingFlags]'NonPublic,Instance')
+    $user32 = Add-Type -PassThru -Namespace CutTest -Name User32 -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l); [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();'
+    $handle = (New-Object Windows.Interop.WindowInteropHelper $w).Handle; $now = $user32::GetClipboardSequenceNumber()
+    $number.SetValue($w, [uint32]$now); [void]$user32::SendMessage($handle, 0x031D, [IntPtr]::Zero, [IntPtr]::Zero); Wait-Ui 100; $own = Get-Faded
+    $number.SetValue($w, [uint32]($now + 1)); [void]$user32::SendMessage($handle, 0x031D, [IntPtr]::Zero, [IntPtr]::Zero); Wait-Ui 100
+    Assert-That "Cut: ends when another program changes the clipboard, not by cutting itself: $own" ($own -eq 'Zug' -and (Get-Faded) -eq ''); $dirData = $w.PackSelection($true)
+    Assert-That "A cut folder is half transparent, copying something ends it: $seeDir" ($seeDir -eq 'Zug' -and $seeCopy -eq ''); $note = $w.FindName('ToastText').Text; Push-Folder 'Unter'; Wait-For { $grid.Items.Count -eq 0 }; Invoke-Paste $dirData
     Assert-That "Cut: after a click on a folder it is about the folder: $note" ($note -like 'Ordner*Zug*' -and (Test-Path "$pf\Unter\Zug\z.txt") -and -not (Test-Path "$pf\Zug") -and (Get-Node 'Zug'))
     [void]$w.HandleKey('Z', $ctrl); Wait-For { Test-Path "$pf\Zug\z.txt" }; Wait-Ui 300; Push-Folder 'paste'; Wait-Ui 300; Assert-That 'Cut: not the topmost folder' ($null -eq $w.PackSelection($true) -and $w.FindName('ToastText').Text -like 'Der oberste*')
     $pm = $ctrl; $px1 = [PhotoSorter.Core.KeyMap]::Current.Find('X', [ref]$pm).Id; $px2 = [PhotoSorter.Core.KeyMap]::Current.Find('C', [ref]$pm).Id; Assert-That 'Cut and copy: Ctrl+X, Ctrl+C' ($px1 -eq 'Cut' -and $px2 -eq 'Copy')
@@ -1496,6 +1521,25 @@ try {
     (Get-Node 'Ohne').IsSelected = $true; Wait-For { $w.FindName('EmptyText').Text -like '*ILCE-7M3*' }; Assert-That 'Camera filter: a folder without this camera says so, the list stays usable' ($grid.Items.Count -eq 0 -and $box.IsEnabled -and $w.FindName('EmptyText').Text -like '*ILCE-7M3*' -and $w.FindName('Empty').IsVisible); Save-Shot $w '82-camera-empty.png'
     (Get-Node 'cams').IsSelected = $true; Wait-For { $grid.Items.Count -eq 2 }; Assert-That 'Camera filter is still on when coming back' ($grid.Items.Count -eq 2 -and $box.SelectedIndex -eq 1)
     $box.SelectedIndex = 3; Wait-Ui 200; Assert-That 'Without camera' ($grid.Items.Count -eq 1 -and $grid.Items[0].Name -eq '4.jpg')
+
+    # files appear at once, capture times follow: 1 to 8 by name and file date, 8 to 1 by capture time
+    $known = [PhotoSorter.Core.KnownDates]; $late = "$cams\Spaet"; New-Item -ItemType Directory $late | Out-Null
+    foreach ($i in 1..8) {
+        $src = [Windows.Media.Imaging.BitmapFrame]::Create([Uri]"$cams\1.jpg", 'None', 'OnLoad'); $m = New-Object Windows.Media.Imaging.BitmapMetadata 'jpg'; $m.CameraModel = $(if ($i -eq 5) { 'iPhone 12' } else { 'ILCE-7M3' }); $m.DateTaken = ([DateTime]'2023-05-20').AddDays(-$i).ToString([Globalization.CultureInfo]::InvariantCulture)
+        $enc = New-Object Windows.Media.Imaging.JpegBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($src, $null, $m, $null)); $fs = [IO.File]::Create("$late\$i.jpg"); $enc.Save($fs); $fs.Close(); [IO.File]::SetLastWriteTime("$late\$i.jpg", ([DateTime]'2024-01-01').AddDays($i))
+    }
+    function Get-Names { ($grid.Items | ForEach-Object { $_.Name[0] }) -join '' }
+    function Open-Late([switch]$Again) { if (-not $Again) { $known::Forget() }; (Get-Node 'Ohne').IsSelected = $true; Wait-For { $grid.Items.Count -le 1 }; (Get-Node 'Spaet').IsSelected = $true }
+    $box.SelectedIndex = 0; $sortWas = $sortBox.SelectedIndex; $sortBox.SelectedIndex = 1; [void]$w.HandleKey('F5', $none); Wait-For { Get-Node 'Spaet' }
+    $known::Delay = 700; Open-Late; $clock = [Diagnostics.Stopwatch]::StartNew(); while ($grid.Items.Count -ne 8 -and $clock.ElapsedMilliseconds -lt 6000) { Wait-Ui 10 }; $took = $clock.ElapsedMilliseconds; $order = Get-Names
+    Assert-That "Files appear before their capture times are read: $order after $took ms" ($order -eq '12345678' -and $took -lt 650)
+    Wait-For { (Get-Names) -eq '87654321' }; Assert-That 'Then they are sorted by capture time, the first one is selected' ((Get-Names) -eq '87654321' -and $grid.SelectedIndex -eq 0 -and $grid.SelectedItems.Count -eq 1)
+    Open-Late -Again; Wait-For { $grid.Items.Count -eq 8 }; Assert-That 'Opened again: right order at once, nothing is read twice' ((Get-Names) -eq '87654321' -and @($grid.Items | Where-Object { -not $_.TakenRead }).Count -eq 0)
+    Open-Late; while ($grid.Items.Count -ne 8) { Wait-Ui 10 }; $w.SelectIndex(2); Wait-For { (Get-Names) -eq '87654321' }; Assert-That 'A file the user selected stays selected' ($grid.SelectedItem.Name -eq '3.jpg' -and $grid.SelectedItems.Count -eq 1 -and $grid.SelectedIndex -eq 5)
+    Open-Late; while ($grid.Items.Count -ne 8) { Wait-Ui 10 }; (Get-Node 'Ohne').IsSelected = $true; Wait-For { $grid.Items.Count -eq 1 }; Wait-Ui 1700; Assert-That 'Another folder meanwhile: its files stay' ((Get-Names) -eq '4')
+    (Get-Node 'Zwei').IsSelected = $true; Wait-For { $box.Items.Count -eq 3 }; $box.SelectedItem = $box.Items | Where-Object { $_.Tag -eq 'iPhone 12' }; Wait-Ui 100; $known::Forget(); (Get-Node 'Spaet').IsSelected = $true
+    Wait-For { $w.FindName('EmptyTitle').Text -like 'Kamera wird gesucht*' }; $hint = $w.FindName('EmptyTitle').Text; Wait-For { (Get-Names) -eq '5' }; Assert-That "Camera filter: its pictures appear as they are found: $hint" ($hint -like 'Kamera wird gesucht*' -and (Get-Names) -eq '5' -and -not $w.FindName('Empty').IsVisible)
+    Wait-For { @($grid.Items | Where-Object { -not $_.TakenRead }).Count -eq 0 }; Wait-Ui 1500; $known::Delay = 0; $sortBox.SelectedIndex = $sortWas; (Get-Node 'cams').IsSelected = $true; Wait-For { $box.Items.Count -eq 4 }; $box.SelectedIndex = 3; Wait-Ui 200
 
     # single picture as large as possible, strip toggle, full screen
     [void]$w.HandleKey('Enter', $none); Wait-Ui 500; $big = $w.FindName('Big'); $img = $big.Child; $bar = $w.FindName('StripToggle')

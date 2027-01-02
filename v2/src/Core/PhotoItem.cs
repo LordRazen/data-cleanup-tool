@@ -24,6 +24,9 @@ namespace PhotoSorter.Core
         public bool IsVideo { get { return Kind == MediaKind.Video; } }
         public bool IsFavorite { get { return FileOps.Same(Path.GetDirectoryName(FilePath), Favorites.Folder ?? "") || Favorites.CopiesOf(this).Count > 0; } }
         public void FavoriteChanged() { Raise("IsFavorite"); }
+        /// <summary>Cut, but not pasted so far.</summary>
+        public bool IsCut { get { return Pasted.Waits(FilePath); } }
+        public void CutChanged() { Raise("IsCut"); }
         public string Badge { get { return Path.GetExtension(FilePath).TrimStart('.').ToUpperInvariant(); } }
 
         BitmapSource thumb;

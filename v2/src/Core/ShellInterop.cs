@@ -97,6 +97,16 @@ namespace PhotoSorter.Core
         static extern uint GetCurrentThreadId();
         [DllImport("user32.dll")]
         static extern bool AttachThreadInput(uint from, uint to, bool attach);
+        /// <summary>The window gets ClipboardChanged as a message whenever any program changes the clipboard.</summary>
+        [DllImport("user32.dll")]
+        public static extern bool AddClipboardFormatListener(IntPtr window);
+        [DllImport("user32.dll")]
+        public static extern bool RemoveClipboardFormatListener(IntPtr window);
+        /// <summary>Another number after each change of the clipboard.</summary>
+        [DllImport("user32.dll")]
+        public static extern uint GetClipboardSequenceNumber();
+        public const int ClipboardChanged = 0x031D;
+
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
         [DllImport("shlwapi.dll", CharSet = CharSet.Unicode)]

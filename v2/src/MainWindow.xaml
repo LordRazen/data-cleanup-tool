@@ -5,11 +5,14 @@
         Background="{StaticResource Bg}" Foreground="{StaticResource Text}" FontFamily="Segoe UI" FontSize="13"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
     <Window.Resources>
+        <Style x:Key="FadesWhenCut" TargetType="FrameworkElement">
+            <Style.Triggers><DataTrigger Binding="{Binding IsCut}" Value="True"><Setter Property="Opacity" Value="0.5" /></DataTrigger></Style.Triggers>
+        </Style>
         <DataTemplate x:Key="StripItem">
-            <ContentControl Width="84" Height="62" Content="{Binding}" ContentTemplate="{StaticResource Picture}" ToolTip="{Binding Name}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+            <ContentControl Style="{StaticResource FadesWhenCut}" Width="84" Height="62" Content="{Binding}" ContentTemplate="{StaticResource Picture}" ToolTip="{Binding Name}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
         </DataTemplate>
         <HierarchicalDataTemplate DataType="{x:Type core:FolderNode}" ItemsSource="{Binding Children}">
-            <DockPanel ToolTip="{Binding FullPath}">
+            <DockPanel ToolTip="{Binding FullPath}" Style="{StaticResource FadesWhenCut}">
                 <ContentControl DockPanel.Dock="Right" Style="{StaticResource KeyCap}" Content="{Binding Key}" Margin="8,0,2,0" />
                 <Border DockPanel.Dock="Right" Background="{StaticResource Base}" CornerRadius="4" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsBase, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="Haupt" Foreground="{StaticResource OnAccent}" FontSize="11" FontWeight="SemiBold" ToolTip="Hauptordner: Tasten und Funktionen beziehen sich auf diesen Ordner" />
@@ -150,7 +153,7 @@
                     <TextBlock x:Name="BaseHint" Text="Noch kein Hauptordner: Ordner anklicken und H drücken. Sonst fragt die erste Funktion danach." Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="8,8,4,4" Visibility="Collapsed" />
                     <TextBlock Style="{StaticResource ClusterHead}" Text="Funktionsgruppen" />
                     <Button x:Name="GroupDate" HorizontalContentAlignment="Stretch" Padding="8,0" Click="OnGroupDate">
-                        <Button.ToolTip><c:Tip Title="Nach Datum gruppieren" Text="Verschiebt die Bilder und Videos des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum, zum Beispiel „2024-07-15“. Du wählst vorher Tag, Monat oder Jahr.&#10;Sortiert auch nach: Vorhandene Ordner werden mitbenutzt, und falsch einsortierte Dateien darin kommen in den richtigen.&#10;Auf Wunsch wird jeder Datumsordner gleich initialisiert.&#10;Dateien ohne Aufnahmedatum bleiben, wo sie sind.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
+                        <Button.ToolTip><c:Tip Title="Nach Datum gruppieren" Text="Verschiebt die Bilder und Videos des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum, zum Beispiel „2024-07-15“. Du wählst vorher Tag, Monat oder Jahr.&#10;Sortiert auch nach: Vorhandene Ordner werden mitbenutzt, und falsch einsortierte Dateien darin kommen in den richtigen.&#10;Auf Wunsch wird jeder Datumsordner gleich initialisiert.&#10;Danach ist der erste Datumsordner der Hauptordner.&#10;Dateien ohne Aufnahmedatum bleiben, wo sie sind.&#10;Strg+Z macht es rückgängig." /></Button.ToolTip>
                         <DockPanel>
                             <TextBlock Text="&#xE787;" FontFamily="{StaticResource Icons}" FontSize="15" Foreground="{StaticResource Accent}" VerticalAlignment="Center" Margin="0,0,10,0" />
                             <TextBlock Text="Nach Datum gruppieren" TextTrimming="CharacterEllipsis" />
@@ -302,7 +305,7 @@
                 </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <DockPanel ToolTip="{Binding FilePath}" ToolTipService.InitialShowDelay="900">
+                        <DockPanel Style="{StaticResource FadesWhenCut}" ToolTip="{Binding FilePath}" ToolTipService.InitialShowDelay="900">
                             <TextBlock DockPanel.Dock="Bottom" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextAlignment="Center" FontSize="12" Margin="2,5,2,0" />
                             <Grid>
                                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource Picture}" Focusable="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />

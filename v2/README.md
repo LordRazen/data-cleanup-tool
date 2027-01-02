@@ -84,13 +84,13 @@ Der durchgestrichene Stern daneben macht das Gegenteil: Er zeigt nur Dateien, di
 
 ## Ausschneiden, Kopieren, Einfügen
 
-**Von Ordner zu Ordner:** Bilder auswählen, **Strg+X** drücken, links den Zielordner anklicken, **Strg+V** drücken. Die Bilder werden erst beim Einfügen verschoben. Mit **Strg+C** statt Strg+X bleiben die Originale, und es entstehen Kopien. Direkt nach einem Klick auf einen Ordner (oder mit mehreren ausgewählten Ordnern) gelten beide Tasten für die Ordner. Das geht auch vom Programm in den Windows-Explorer.
+**Von Ordner zu Ordner:** Bilder auswählen, **Strg+X** drücken, links den Zielordner anklicken, **Strg+V** drücken. Die Bilder werden erst beim Einfügen verschoben. Bis dahin sind ausgeschnittene Bilder und Ordner halb durchsichtig. Kopierst du etwas anderes, auch in einem anderen Programm, sehen sie wieder normal aus, denn dann lassen sie sich nicht mehr einfügen. Mit **Strg+C** statt Strg+X bleiben die Originale, und es entstehen Kopien. Direkt nach einem Klick auf einen Ordner (oder mit mehreren ausgewählten Ordnern) gelten beide Tasten für die Ordner. Das geht auch vom Programm in den Windows-Explorer.
 
 **Aus dem Explorer:** Kopiere Dateien im Windows-Explorer mit Strg+C und drücke im Programm **Strg+V**: Sie kommen als Kopie in den geöffneten Ordner. Mit Strg+X ausgeschnittene Dateien werden verschoben. Auch ein Bild ohne Datei geht, zum Beispiel ein Screenshot oder „Bild kopieren“ im Browser. Es wird als PNG gespeichert und heißt `Eingefügt 2027-01-15 18-30-00.png`. Danach sind die neuen Dateien ausgewählt. Gibt es einen Namen schon, kommt `_2` dahinter, überschrieben wird nichts. Auch ganze Ordner gehen, mit allem darin. Gibt es einen Ordner mit dem Namen schon, kommt der neue als `Name_2` daneben, die Inhalte werden nicht vermischt. Bei großen Ordnern siehst du unten den Fortschritt und kannst abbrechen. Verknüpfungen in den Ordnern werden ausgelassen. Strg+Z macht es rückgängig.
 
 ## Reihenfolge der Bilder
 
-Die Bilder sind nach Aufnahmedatum sortiert, die ältesten zuerst. Bei Dateien ohne Aufnahmedatum zählt das Änderungsdatum. In der Liste oben kannst du stattdessen Name, Änderungsdatum oder Größe wählen, der Pfeil daneben kehrt die Reihenfolge um. Deine Wahl bleibt gespeichert.
+Die Bilder sind nach Aufnahmedatum sortiert, die ältesten zuerst. Bei Dateien ohne Aufnahmedatum zählt das Änderungsdatum. Beim ersten Öffnen eines großen Ordners siehst du die Dateien sofort, zunächst nach Änderungsdatum. Sobald alle Aufnahmedaten gelesen sind, ordnet das Programm sie einmal um. Deine Auswahl bleibt dabei. In der Liste oben kannst du stattdessen Name, Änderungsdatum oder Größe wählen, der Pfeil daneben kehrt die Reihenfolge um. Deine Wahl bleibt gespeichert.
 
 ## Nach Kamera filtern
 
@@ -188,6 +188,8 @@ Bild auswählen und **S** drücken, oder den Button links unten. Ein Fenster zei
 ## Nach Datum gruppieren
 
 Der Button links unten verschiebt die Bilder und Videos des gewählten Ordners in Unterordner nach ihrem Aufnahmedatum. Im Fenster wählst du einen Ordner pro Tag (`2024-07-15`), Monat (`2024-07`) oder Jahr (`2024`) und siehst vorher, welche Ordner entstehen. Es zählt nur das Datum, das die Kamera im Bild gespeichert hat (EXIF), nie das Dateidatum. Dateien ohne Aufnahmedatum bleiben im Ordner.
+
+**Danach** ist der erste Datumsordner geöffnet und als Hauptordner markiert, du kannst also gleich mit dem ersten Tag anfangen. Beim Nachsortieren ist es der erste, der Dateien bekommen hat. Strg+Z macht auch den vorherigen Hauptordner wieder zum Hauptordner.
 
 **Nachsortieren:** Du kannst die Funktion jederzeit wieder ausführen, auch wenn die Ordner schon da sind. Neue Dateien kommen in den vorhandenen Ordner, auch in einen, den du ergänzt hast, zum Beispiel `2024-07-15 Geburtstag`, wenn es für den Tag nur diesen gibt. Dateien, die in einem reinen Datumsordner am falschen Tag liegen, etwa nach „Aufnahmezeit verschieben“, kommen in den richtigen. Mit dem Haken im Fenster kannst du das abschalten. Ordner mit eigenem Namen räumt das Programm nie um. Hast du gerade selbst einen Tagesordner geöffnet, kommen falsche Dateien in die Ordner daneben. Leer gewordene Ordner bleiben stehen.
 

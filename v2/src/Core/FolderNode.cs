@@ -82,6 +82,10 @@ namespace PhotoSorter.Core
             set { if (isPicked == value) return; isPicked = value; Raise("IsPicked"); }
         }
 
+        /// <summary>Cut, but not pasted so far.</summary>
+        public bool IsCut { get { return Pasted.Waits(FullPath); } }
+        public void CutChanged() { Raise("IsCut"); }
+
         bool isBase;
         /// <summary>Marked by the user as the folder all functions work with.</summary>
         public bool IsBase
